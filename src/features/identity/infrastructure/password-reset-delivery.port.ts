@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { publicBaseUrl } from "@/lib/config/public-site";
 
+import { isDeployedEnvironment, komandaEnvironment } from "@/lib/config/environment";
+
 export type PasswordResetDelivery = (
   email: string,
   token: string,
@@ -21,7 +23,7 @@ export class ResendPasswordResetDelivery {
   constructor(
     private readonly apiKey: string,
     private readonly publicBaseUrl: string,
-    private readonly fromEmail: string = "invitations@komanda.com",
+    private readonly fromEmail: string = "invitations@kda.ar",
   ) {
     if (!apiKey || !publicBaseUrl) {
       throw new Error("Resend password reset delivery is not safely configured.");
@@ -110,10 +112,6 @@ export class FileCapturePasswordResetDelivery {
   }
 }
 
-function deploymentEnvironment() {
-  return process.env.KOMANDA_ENVIRONMENT ?? process.env.NODE_ENV ?? "development";
-}
-
 function createPasswordResetAdapter() {
   const delivery = process.env.IDENTITY_VERIFICATION_DELIVERY;
 
@@ -121,7 +119,7 @@ function createPasswordResetAdapter() {
     return new ResendPasswordResetDelivery(
       process.env.IDENTITY_VERIFICATION_RESEND_KEY ?? "",
       publicBaseUrl(),
-      process.env.IDENTITY_VERIFICATION_FROM_EMAIL ?? "invitations@komanda.com",
+      process.env.IDENTITY_VERIFICATION_FROM_EMAIL ?? "invitations@kda.ar",
     );
   }
 
@@ -133,14 +131,15 @@ function createPasswordResetAdapter() {
     );
   }
 
-  if (delivery === "capture" && deploymentEnvironment() === "staging") {
+  const environment = komandaEnvironment();
+  if (delivery === "capture" && environment === "staging") {
     return new FileCapturePasswordResetDelivery(
       process.env.IDENTITY_VERIFICATION_CAPTURE_PATH ??
         ".test-artifacts/password-reset.jsonl",
     );
   }
 
-  if (delivery === "capture" && process.env.NODE_ENV !== "production") {
+  if (delivery === "capture" && !isDeployedEnvironment()) {
     return new FileCapturePasswordResetDelivery(
       process.env.IDENTITY_VERIFICATION_CAPTURE_PATH ??
         ".test-artifacts/password-reset.jsonl",

@@ -6,13 +6,18 @@ import { buildStorefrontUrl } from "@/features/tenancy/utils/storefront-url";
 
 type Props = {
   product: SearchProductResult;
+  rootDomain?: string;
 };
 
-export function ProductSearchResultCard({ product }: Props) {
+export function ProductSearchResultCard({ product, rootDomain }: Props) {
   const options =
     typeof window !== "undefined"
-      ? { host: window.location.host, protocol: window.location.protocol }
-      : undefined;
+      ? {
+          host: window.location.host,
+          protocol: window.location.protocol,
+          rootDomain,
+        }
+      : { rootDomain };
 
   const baseUrl = buildStorefrontUrl(product.tenant.slug, options);
   const targetUrl = `${baseUrl}/order${product.storefrontPath}`;
@@ -77,7 +82,6 @@ export function ProductSearchResultCard({ product }: Props) {
           className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-[#f4f3f1] px-4 text-xs font-medium text-[#141416] transition hover:bg-white active:scale-[0.98]"
         >
           <span>Pedir en {product.tenant.name}</span>
-          <span aria-hidden="true">→</span>
         </a>
       </div>
     </article>

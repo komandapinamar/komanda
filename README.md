@@ -118,7 +118,7 @@ release or a forward fix; the legacy system is not a rollback target.
 
 Each tenant connects its seller account with OAuth. Payment sessions and signed
 webhooks use the tenant integration and the public site origin
-(`NEXT_PUBLIC_SITE_URL`, overridable via `KOMANDA_PUBLIC_BASE_URL`).
+(`KOMANDA_PUBLIC_BASE_URL`).
 
 ## Local Printing
 
@@ -134,6 +134,19 @@ Android client and are never discovered by the desktop agent.
 The authoritative model is PostgreSQL. Every catalog, cart, payment, order and
 printing record carries an explicit tenant boundary and is protected by RLS.
 
+## Environment Variables
+
+Two variables replace the previous duplicates:
+
+- `KOMANDA_ENV` (`prod` | `stg` | `test`) is the only environment switch the
+  application reads (`src/lib/config/environment.ts`). `NODE_ENV` is left to
+  Next.js and the test runner; do not set it in env files.
+- `KOMANDA_PUBLIC_BASE_URL` is the only public origin: it drives storefront
+  subdomains (`<slug>.<host>`), proxy tenant resolution, email links, problem
+  type URIs and Mercado Pago `back_urls`/webhooks. It is read at runtime, so the
+  same image works on staging and production. Client components receive the root
+  domain as a prop instead of reading env vars.
+
 ## Deployment Configuration
 
 Core uses the environment examples in `src/.env.staging.example` and
@@ -144,7 +157,13 @@ be the migration owner and must not have `BYPASSRLS`.
 
 Password recovery sends single-use reset links through Resend. Configure
 `IDENTITY_VERIFICATION_RESEND_KEY`, `IDENTITY_VERIFICATION_FROM_EMAIL` and
-`NEXT_PUBLIC_SITE_URL` on the application runtime.
+`KOMANDA_PUBLIC_BASE_URL` on the application runtime. The sender domain must be
+verified in Resend (Domains → DNS records): calls from an unverified domain fail
+with `403` and the reset mail is never delivered. The domain used by Komanda is
+`kda.ar`; add the `resend._domainkey` TXT, the `send` MX/TXT pair and the `rsend`
+CNAME in Cloudflare as **DNS only**, then run Verify in Resend. The failure is
+logged as `[password-recovery] delivery failed:` with the provider message while
+the public endpoint keeps answering generically to avoid account enumeration.
 
 Optional ready-order WhatsApp notifications require a Meta WhatsApp Business
 Cloud API token (`KOMANDA_WHATSAPP_ACCESS_TOKEN`), phone number ID

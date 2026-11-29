@@ -63,9 +63,9 @@ type VariableSpec = {
 
 const core = {
   KOMANDA_ENV: { description: "Entorno activo: prod | stg | test." },
-  KOMANDA_PUBLIC_BASE_URL: { description: "URL publica base de Komanda." },
-  NEXT_PUBLIC_SITE_URL: { description: "URL publica del storefront." },
-  STOREFRONT_ROOT_DOMAIN: { description: "Dominio raiz del storefront." },
+  KOMANDA_PUBLIC_BASE_URL: {
+    description: "Unico origen publico (storefront, emails, Mercado Pago).",
+  },
   KOMANDA_CORE_URL: { description: "URL interna del Core API." },
   KOMANDA_BUSINESS_SERVICE_TOKEN: {
     secret: true,
@@ -337,8 +337,6 @@ export const config = {
   isProduction: () => resolveEnvironment() === "prod",
   core: {
     publicBaseUrl: () => optional("KOMANDA_PUBLIC_BASE_URL"),
-    siteUrl: () => optional("NEXT_PUBLIC_SITE_URL"),
-    storefrontRootDomain: () => optional("STOREFRONT_ROOT_DOMAIN"),
     coreUrl: () => optional("KOMANDA_CORE_URL"),
     cronSecret: () => optional("CRON_SECRET"),
   },

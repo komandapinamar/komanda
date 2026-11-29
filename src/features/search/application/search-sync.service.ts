@@ -9,6 +9,8 @@ import { parseConfirmedLocation } from "@/features/directory/utils/directory-map
 import { SearchRepository } from "@/features/search/infrastructure/search.repository";
 import { fetchTenantReadiness } from "@/features/tenancy/application/tenant-readiness.service";
 
+import { isTestEnvironment } from "@/lib/config/environment";
+
 export class SearchProjectionSyncService {
   /**
    * Synchronizes tenant readiness, location, and metadata to public_search_tenants.
@@ -55,7 +57,7 @@ export class SearchProjectionSyncService {
         | { _isMockFunction?: boolean; mockReset?: unknown }
         | undefined;
       if (
-        process.env.NODE_ENV === "test" &&
+        isTestEnvironment() &&
         (!transaction ||
           !transaction.select ||
           typeof mockSelect?._isMockFunction === "boolean" ||

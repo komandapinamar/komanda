@@ -3,6 +3,7 @@ import { notFound, redirect } from "next/navigation";
 import { getPublicCatalog } from "@/features/shop/menu/services/menu.service";
 import { PublicTenantService, PublicTenantNotFoundError } from "@/features/tenancy/application/public-tenant.service";
 import { buildStorefrontUrl } from "@/features/tenancy/utils/storefront-url";
+import { publicRootDomain } from "@/lib/config/public-site";
 import { PublicDirectoryView } from "@/features/directory/web/PublicDirectoryView";
 
 export const dynamic = "force-dynamic";
@@ -16,12 +17,18 @@ export default async function Home() {
     const protocol = requestHeaders.get("x-forwarded-proto") ?? "http";
     const service = new PublicTenantService();
     const rawTenants = await service.listActiveDirectory();
+    const rootDomain = publicRootDomain();
     const directoryTenants = rawTenants.map((t) => ({
       ...t,
-      storefrontUrl: buildStorefrontUrl(t.slug, { host, protocol }),
+      storefrontUrl: buildStorefrontUrl(t.slug, { host, protocol, rootDomain }),
     }));
 
-    return <PublicDirectoryView tenants={directoryTenants} />;
+    return (
+      <PublicDirectoryView
+        tenants={directoryTenants}
+        rootDomain={rootDomain}
+      />
+    );
   }
 
   let catalog;

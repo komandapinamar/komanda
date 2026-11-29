@@ -1,5 +1,7 @@
 import { recordMetric } from "./telemetry";
 
+import { isTestEnvironment } from "@/lib/config/environment";
+
 export type MetricEvent =
   | "provisioning.completed"
   | "provisioning.failed"
@@ -51,7 +53,7 @@ export function emitMetric(event: MetricEvent, fields: MetricFields = {}) {
     emittedAt: new Date().toISOString(),
   };
 
-  if (process.env.NODE_ENV !== "test") {
+  if (!isTestEnvironment()) {
     console.info("[metric]", JSON.stringify(payload));
   }
 

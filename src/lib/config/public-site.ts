@@ -1,4 +1,4 @@
-const FALLBACK_PUBLIC_SITE_URL = "https://komanda.app";
+const FALLBACK_PUBLIC_SITE_URL = "https://kda.ar";
 
 function normalizeOrigin(value: string): string {
   const withProtocol = /^https?:\/\//i.test(value) ? value : `https://${value}`;
@@ -7,42 +7,27 @@ function normalizeOrigin(value: string): string {
 
 /**
  * Canonical public origin of the application, shared by Mercado Pago
- * back_urls/webhooks, email links and problem type URIs.
+ * back_urls/webhooks, email links, tenant subdomains and problem type URIs.
  *
- * `NEXT_PUBLIC_SITE_URL` is the single source of truth. In production the app
- * may live on a dedicated host (e.g. `app.komanda.app`) while the storefront
- * root is a different domain, so an explicit `KOMANDA_PUBLIC_BASE_URL` still
- * overrides it.
+ * `KOMANDA_PUBLIC_BASE_URL` is the single source of truth. It is read at
+ * runtime (not inlined at build) so the same Docker image works on staging and
+ * production; client code receives it as a prop instead of reading env vars.
  */
 export function publicBaseUrl(): string {
-  const explicit = process.env.KOMANDA_PUBLIC_BASE_URL?.trim();
-  if (explicit) return normalizeOrigin(explicit);
-
-  const site = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (site) return normalizeOrigin(site);
-
+  const configured = process.env.KOMANDA_PUBLIC_BASE_URL?.trim();
+  if (configured) return normalizeOrigin(configured);
   return FALLBACK_PUBLIC_SITE_URL;
 }
 
 /**
- * Root domain used to compose storefront URLs as `<slug>.<rootDomain>`.
- *
- * The menu slug is a subdomain label, so we need the bare host of the public
- * site URL — never the full origin or a path. This is the adjustment that
- * keeps the slug working when everything is unified into a single URL.
+ * Root domain used to compose storefront URLs as `<slug>.<rootDomain>` and to
+ * resolve tenant subdomains in the proxy. The menu slug is a subdomain label,
+ * so this is the bare host of the public URL — never a path or port.
  */
-export function storefrontRootDomain(): string {
-  const site = process.env.NEXT_PUBLIC_SITE_URL?.trim();
-  if (site) {
-    try {
-      return new URL(normalizeOrigin(site)).hostname.toLowerCase();
-    } catch {
-      // Fall through to the legacy override / default below.
-    }
+export function publicRootDomain(): string {
+  try {
+    return new URL(publicBaseUrl()).hostname.toLowerCase();
+  } catch {
+    return "localhost";
   }
-
-  const legacy = process.env.STOREFRONT_ROOT_DOMAIN?.trim().toLowerCase();
-  if (legacy) return legacy;
-
-  return "localhost";
 }

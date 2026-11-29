@@ -48,9 +48,10 @@ function assertBase64Key(name: string, errors: string[]) {
 }
 
 function deploymentEnvironment(errors: string[]): DeploymentEnvironment {
-  const current = value("KOMANDA_ENVIRONMENT");
-  if (current === "staging" || current === "production") return current;
-  errors.push("KOMANDA_ENVIRONMENT must be staging or production.");
+  const current = value("KOMANDA_ENV").toLowerCase();
+  if (current === "prod" || current === "production") return "production";
+  if (current === "stg" || current === "staging") return "staging";
+  errors.push("KOMANDA_ENV must be prod or stg.");
   return "staging";
 }
 
@@ -88,18 +89,27 @@ function verifyDatabase(errors: string[]) {
   }
 }
 
-function assertPublicOrigin(errors: string[]): URL | null {
-  if (!value("NEXT_PUBLIC_SITE_URL")) {
-    errors.push("NEXT_PUBLIC_SITE_URL is required.");
+function assertPublicOrigin(
+  environment: DeploymentEnvironment,
+  errors: string[],
+): URL | null {
+  if (!value("KOMANDA_PUBLIC_BASE_URL")) {
+    errors.push("KOMANDA_PUBLIC_BASE_URL is required.");
   }
-  const explicit = value("KOMANDA_PUBLIC_BASE_URL");
-  if (explicit) assertUrl("KOMANDA_PUBLIC_BASE_URL", errors);
+  let origin: URL | null = null;
   try {
-    return new URL(publicBaseUrl());
+    origin = new URL(publicBaseUrl());
   } catch {
-    errors.push("NEXT_PUBLIC_SITE_URL must be a valid URL.");
+    errors.push("KOMANDA_PUBLIC_BASE_URL must be a valid URL.");
     return null;
   }
+  if (environment === "production" && origin.protocol !== "https:") {
+    errors.push("KOMANDA_PUBLIC_BASE_URL must use https in production.");
+  }
+  if (environment === "production" && /^(localhost|127\.0\.0\.1|\[::1\])$/i.test(origin.hostname)) {
+    errors.push("KOMANDA_PUBLIC_BASE_URL cannot point at localhost in production.");
+  }
+  return origin;
 }
 
 function verifyMercadoPago(publicBaseUrlValue: URL | null, errors: string[]) {
@@ -122,6 +132,16 @@ function verifyVerificationDelivery(
     requireMinLength("IDENTITY_VERIFICATION_HTTP_TOKEN", 32, errors);
     return;
   }
+  if (delivery === "resend") {
+    requireMinLength("IDENTITY_VERIFICATION_RESEND_KEY", 16, errors);
+    const from = value("IDENTITY_VERIFICATION_FROM_EMAIL");
+    if (!from) {
+      errors.push("IDENTITY_VERIFICATION_FROM_EMAIL is required.");
+    } else if (!/^[^\s@]+@[^\s@]+$/.test(from)) {
+      errors.push("IDENTITY_VERIFICATION_FROM_EMAIL must be a valid email address.");
+    }
+    return;
+  }
   if (delivery === "capture" && environment === "staging") {
     requireValue("IDENTITY_VERIFICATION_CAPTURE_PATH", errors);
     return;
@@ -130,7 +150,7 @@ function verifyVerificationDelivery(
     errors.push("IDENTITY_VERIFICATION_DELIVERY=capture is prohibited in production.");
     return;
   }
-  errors.push("IDENTITY_VERIFICATION_DELIVERY must be http or staging-only capture.");
+  errors.push("IDENTITY_VERIFICATION_DELIVERY must be resend, http or staging-only capture.");
 }
 
 function verifyObjectStorage(errors: string[]) {
@@ -143,7 +163,7 @@ function verifyObjectStorage(errors: string[]) {
 function main() {
   const errors: string[] = [];
   const environment = deploymentEnvironment(errors);
-  const publicOrigin = assertPublicOrigin(errors);
+  const publicOrigin = assertPublicOrigin(environment, errors);
   requireMinLength("KOMANDA_BUSINESS_SERVICE_TOKEN", 32, errors);
   assertBase64Key("APP_ENCRYPTION_KEY_BASE64", errors);
   requireValue("APP_ENCRYPTION_KEY_VERSION", errors);

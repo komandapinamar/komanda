@@ -1,7 +1,8 @@
 import { multitenantProvisioningRequests } from "@/tests/fixtures/multitenant";
+import { isDeployedEnvironment } from "@/lib/config/environment";
 
 async function main() {
-  if (process.env.NODE_ENV === "production") {
+  if (isDeployedEnvironment()) {
     throw new Error("Acceptance fixtures are prohibited in production.");
   }
   if (process.env.KOMANDA_TEST_MODE !== "1") {

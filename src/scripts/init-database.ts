@@ -84,7 +84,7 @@ async function main() {
     throw new Error(
       `Refusing to initialise a remote database (${parsedDirect.hostname}). ` +
         "This command has no environment gate and no production confirmation, so it is restricted to local/empty databases. " +
-        "Use `pnpm db:prepare` (requires KOMANDA_ENVIRONMENT, DATABASE_EXPECTED_HOST and the production confirmation token).",
+        "Use `pnpm db:prepare` (requires KOMANDA_ENV, DATABASE_EXPECTED_HOST and the production confirmation token).",
     );
   }
 

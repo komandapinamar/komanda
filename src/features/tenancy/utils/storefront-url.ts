@@ -1,16 +1,26 @@
-import { storefrontRootDomain } from "@/lib/config/public-site";
+export type StorefrontUrlOptions = {
+  host?: string | null;
+  protocol?: string | null;
+  /** Configured public root domain. Server components pass it down so client
+   * code never reads environment variables. */
+  rootDomain?: string | null;
+};
 
 export function buildStorefrontUrl(
   slug: string,
-  options?: { host?: string | null; protocol?: string | null },
+  options?: StorefrontUrlOptions,
 ): string {
-  const rootDomain = storefrontRootDomain();
   const rawHost = options?.host?.split(",")[0]?.trim() || "";
   const [hostWithoutPort, port] = rawHost.split(":");
   const portSuffix = port ? `:${port}` : "";
+  const rootDomain =
+    options?.rootDomain?.trim().toLowerCase() ||
+    hostWithoutPort.toLowerCase() ||
+    "localhost";
 
   const isLocal =
     rootDomain === "localhost" ||
+    rootDomain.endsWith(".localhost") ||
     hostWithoutPort === "localhost" ||
     hostWithoutPort === "127.0.0.1";
 

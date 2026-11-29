@@ -16,14 +16,14 @@ describe("public directory media fallbacks", () => {
     expect(html).not.toContain("Cargando mapa...");
   });
 
-  it("includes a static poster behind the muted inline background video", () => {
+  it("renders the live dot-matrix background without a hidden video decoder", () => {
     const html = renderToStaticMarkup(createElement(PublicDirectoryView, { tenants: [] }));
-    expect(html).toContain("bg-cover bg-center");
     expect(html).toContain("overflow-x-clip");
     expect(html).toContain("h-[65px]");
     expect(html).toContain("Registrar Negocio");
-    expect(html).toContain('poster="/videos/directory-bg-poster.webp"');
-    expect(html).toContain("playsinline");
-    expect(html).toContain('muted=""');
+    // The procedural canvas is the only background layer; the old poster video
+    // stayed at opacity-0 yet kept decoding frames on mobile.
+    expect(html).toContain("<canvas");
+    expect(html).not.toContain("<video");
   });
 });

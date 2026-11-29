@@ -17,6 +17,8 @@ import {
 } from "@/lib/observability/request-context";
 import { nonDisclosingNotFound, problemResponse } from "@/lib/http/problem";
 
+import { isLocalEnvironment } from "@/lib/config/environment";
+
 type RouteContext = { params: Promise<{ tenantId: string }> };
 
 function logUnexpectedError(
@@ -47,7 +49,7 @@ function logUnexpectedError(
               ? databaseError.constraint
               : undefined,
           debugMessage:
-            process.env.NODE_ENV === "development" && error instanceof Error
+            isLocalEnvironment() && error instanceof Error
               ? error.message
               : undefined,
         },

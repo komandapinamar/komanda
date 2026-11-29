@@ -3,6 +3,8 @@ import "server-only";
 import { runtimePool } from "@/db";
 import { shutdownTelemetry } from "@/lib/observability/telemetry";
 
+import { isTestEnvironment } from "@/lib/config/environment";
+
 type ShutdownHook = () => Promise<void> | void;
 
 class GracefulShutdownManager {
@@ -52,7 +54,7 @@ class GracefulShutdownManager {
   }
 
   private registerSignalHandlers() {
-    if (process.env.NODE_ENV === "test") return;
+    if (isTestEnvironment()) return;
 
     const shutdown = async (signal: string) => {
       if (this.isShuttingDown) return;

@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { storefrontRootDomain } from "@/lib/config/public-site";
+import { publicRootDomain } from "@/lib/config/public-site";
 
 const TENANT_HINT_HEADER = "x-komanda-tenant-slug";
 
@@ -22,7 +22,7 @@ function slugFromRequest(request: NextRequest) {
     return normalizedSlug(host.slice(0, -".localhost".length));
   }
 
-  const rootDomain = storefrontRootDomain();
+  const rootDomain = publicRootDomain();
   if (!rootDomain || host === rootDomain || !host.endsWith(`.${rootDomain}`)) {
     return null;
   }
