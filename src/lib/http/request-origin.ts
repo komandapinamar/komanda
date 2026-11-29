@@ -1,4 +1,5 @@
 import { publicBaseUrl } from "@/lib/config/public-site";
+import { trustedProxyHost } from "@/lib/http/proxy-host";
 import { isProductionEnvironment } from "@/lib/config/environment";
 
 function firstForwardedValue(value: string | null) {
@@ -26,6 +27,12 @@ function isLoopbackHost(host: string) {
  */
 export function publicOriginFromRequest(request: Request): string {
   const headers = request.headers;
+  const trustedHost = trustedProxyHost(headers);
+  if (trustedHost) {
+    const forwardedProto = firstForwardedValue(headers.get("x-forwarded-proto"));
+    const protocol = forwardedProto === "http" ? "http" : "https";
+    return `${protocol}://${trustedHost}`;
+  }
   const forwardedHost = firstForwardedValue(headers.get("x-forwarded-host"));
   const host = forwardedHost ?? firstForwardedValue(headers.get("host"));
 
