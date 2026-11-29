@@ -14,15 +14,17 @@ import {
   IdempotencyInProgressError,
 } from "@/lib/idempotency/idempotency.service";
 import { nonDisclosingNotFound, problemResponse } from "@/lib/http/problem";
-import { publicBaseUrl } from "@/lib/config/public-site";
+import { publicOriginFromRequest } from "@/lib/http/request-origin";
 import { correlationIdFromRequest } from "@/lib/observability/request-context";
 
 type RouteContext = {
   params: Promise<{ tenantSlug: string; cartId: string }>;
 };
 
-function baseUrlFromRequest() {
-  return new URL(publicBaseUrl()).origin;
+function baseUrlFromRequest(request: Request) {
+  // Return payers to the host they are buying on (tenant subdomain included),
+  // so the cart and session stay on the same origin.
+  return new URL(publicOriginFromRequest(request)).origin;
 }
 
 function paymentSessionErrorResponse(error: unknown, correlationId: string) {
@@ -128,7 +130,7 @@ export async function POST(request: Request, context: RouteContext) {
       cartId,
       idempotencyKey,
       body: await request.json(),
-      baseUrl: baseUrlFromRequest(),
+      baseUrl: baseUrlFromRequest(request),
       correlationId,
     });
 
