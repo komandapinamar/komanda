@@ -6,7 +6,7 @@ import { isTestEnvironment } from "@/lib/config/environment";
 
 async function main() {
   if (!isTestEnvironment()) {
-    throw new Error("The test migration command requires KOMANDA_ENVIRONMENT=test.");
+    throw new Error("The test migration command requires KOMANDA_ENV=test.");
   }
   const connectionString = process.env.DATABASE_DIRECT_URL;
   if (!connectionString) throw new Error("DATABASE_DIRECT_URL is required.");

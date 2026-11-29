@@ -8,6 +8,8 @@ import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { Pool } from "pg";
 
+import { komandaEnvironment } from "@/lib/config/environment";
+
 const execFileAsync = promisify(execFile);
 const RESTORE_CONFIRMATION = "I_UNDERSTAND_THIS_RECREATES_A_STAGING_DATABASE";
 
@@ -165,8 +167,8 @@ async function dropDatabase(adminUrl: string, databaseName: string) {
 }
 
 async function main() {
-  if (required("KOMANDA_ENVIRONMENT") !== "staging") {
-    throw new Error("The restore drill is restricted to KOMANDA_ENVIRONMENT=staging.");
+  if (komandaEnvironment() !== "staging") {
+    throw new Error("The restore drill is restricted to KOMANDA_ENV=stg.");
   }
   if (required("CONFIRM_DATABASE_RESTORE_DRILL") !== RESTORE_CONFIRMATION) {
     throw new Error(

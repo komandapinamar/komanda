@@ -8,6 +8,7 @@ import { Pool } from "pg";
 import { bootstrapRuntimeRole } from "./database-role-bootstrap";
 import { verifyDatabaseRoles } from "./verify-database-roles";
 import { verifyMigrationJournal } from "./verify-migration-journal";
+import { komandaEnvironment } from "@/lib/config/environment";
 
 type DatabaseEnvironment = "staging" | "production";
 type DatabaseProvider = "gcp" | "external";
@@ -21,11 +22,11 @@ function required(name: string) {
 }
 
 function databaseEnvironment(): DatabaseEnvironment {
-  const value = required("KOMANDA_ENVIRONMENT");
-  if (value !== "staging" && value !== "production") {
-    throw new Error("KOMANDA_ENVIRONMENT must be staging or production.");
+  const environment = komandaEnvironment();
+  if (environment !== "staging" && environment !== "production") {
+    throw new Error("KOMANDA_ENV must be prod or stg.");
   }
-  return value;
+  return environment;
 }
 
 function databaseProvider(): DatabaseProvider {
