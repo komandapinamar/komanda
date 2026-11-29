@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import type { PublicDirectoryTenant } from "@/features/tenancy/application/public-tenant.service";
@@ -10,6 +10,7 @@ import type { SearchResultData } from "@/features/search/domain/search.schemas";
 import { ProductSearchResultCard } from "@/features/directory/web/ProductSearchResultCard";
 import { OpeningHoursSummary } from "@/features/directory/web/OpeningHoursSummary";
 import { AsciiVideoOverlay } from "@/features/directory/web/AsciiVideoOverlay";
+import { DirectoryHeader } from "@/features/directory/web/DirectoryHeader";
 import { buildStorefrontUrl } from "@/features/tenancy/utils/storefront-url";
 
 export type DirectoryTenantItem = PublicDirectoryTenant & {
@@ -18,128 +19,18 @@ export type DirectoryTenantItem = PublicDirectoryTenant & {
 
 type Props = {
   tenants: DirectoryTenantItem[];
+  /** Public root domain, resolved on the server so client code never reads env vars. */
+  rootDomain?: string;
 };
 
-const BACKGROUND_VIDEO_PLAYBACK_RATE = 1.15;
-
-export function PublicDirectoryView({ tenants }: Props) {
+export function PublicDirectoryView({ tenants, rootDomain }: Props) {
   const [searchTerm, setSearchTerm] = useState("");
-  const headerSlotRef = useRef<HTMLDivElement>(null);
-  const [isPinned, setIsPinned] = useState(false);
-  const [isScrolled, setIsScrolled] = useState(false);
-  const [showRegister, setShowRegister] = useState(true);
-  const videoRef = useRef<HTMLVideoElement>(null);
-  const autoplayBlocked = useRef(false);
-  const [videoPlaying, setVideoPlaying] = useState(false);
 
   const [isSearching, setIsSearching] = useState(false);
   const [searchError, setSearchError] = useState<string | null>(null);
   const [searchResults, setSearchResults] = useState<SearchResultData | null>(
     null,
   );
-
-  useEffect(() => {
-    let lastScrollY = Math.max(
-      window.scrollY,
-      document.documentElement.scrollTop,
-      document.body.scrollTop,
-    );
-    const onScroll = () => {
-      const scrollY = Math.max(
-        window.scrollY,
-        document.documentElement.scrollTop,
-        document.body.scrollTop,
-      );
-      const pinned =
-        (headerSlotRef.current?.getBoundingClientRect().top ?? 1) < 0 ||
-        scrollY > 12;
-      setIsPinned(pinned);
-      setIsScrolled(scrollY > 28);
-      if (scrollY <= 28) {
-        setShowRegister(true);
-        lastScrollY = scrollY;
-      } else if (Math.abs(scrollY - lastScrollY) > 8) {
-        setShowRegister(scrollY < lastScrollY);
-        lastScrollY = scrollY;
-      }
-    };
-    window.addEventListener("scroll", onScroll, { passive: true });
-    document.addEventListener("scroll", onScroll, {
-      capture: true,
-      passive: true,
-    });
-    const frame = window.requestAnimationFrame(onScroll);
-    return () => {
-      window.removeEventListener("scroll", onScroll);
-      document.removeEventListener("scroll", onScroll, true);
-      window.cancelAnimationFrame(frame);
-    };
-  }, []);
-
-  useEffect(() => {
-    const video = videoRef.current;
-    if (!video) return;
-    const motionPreference = window.matchMedia(
-      "(prefers-reduced-motion: reduce)",
-    );
-    video.defaultMuted = true;
-    video.muted = true;
-    video.defaultPlaybackRate = BACKGROUND_VIDEO_PLAYBACK_RATE;
-    video.playbackRate = BACKGROUND_VIDEO_PLAYBACK_RATE;
-
-    const applySlowPlaybackRate = () => {
-      video.defaultPlaybackRate = BACKGROUND_VIDEO_PLAYBACK_RATE;
-      video.playbackRate = BACKGROUND_VIDEO_PLAYBACK_RATE;
-    };
-
-    const play = () => {
-      if (
-        document.hidden ||
-        motionPreference.matches ||
-        autoplayBlocked.current
-      )
-        return;
-      applySlowPlaybackRate();
-      video.play().catch((error: unknown) => {
-        if (error instanceof DOMException && error.name === "NotAllowedError") {
-          autoplayBlocked.current = true;
-        }
-        setVideoPlaying(false);
-      });
-    };
-    const onMotionChange = () => {
-      if (motionPreference.matches) {
-        video.pause();
-        setVideoPlaying(false);
-      } else {
-        play();
-      }
-    };
-    const onVisibilityChange = () => {
-      if (!document.hidden) play();
-    };
-    if (motionPreference.matches) {
-      video.pause();
-    } else {
-      play();
-    }
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    window.addEventListener("pageshow", play);
-    if (motionPreference.addEventListener) {
-      motionPreference.addEventListener("change", onMotionChange);
-    } else {
-      motionPreference.addListener(onMotionChange);
-    }
-    return () => {
-      document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("pageshow", play);
-      if (motionPreference.removeEventListener) {
-        motionPreference.removeEventListener("change", onMotionChange);
-      } else {
-        motionPreference.removeListener(onMotionChange);
-      }
-    };
-  }, []);
 
   // Debounced server search with AbortController (AD-7)
   useEffect(() => {
@@ -227,99 +118,17 @@ export function PublicDirectoryView({ tenants }: Props) {
 
   return (
     <div className="relative flex min-h-svh flex-col justify-between overflow-x-clip bg-[#141416] text-[#f4f3f1] antialiased">
-      {/* Background Video & Live Dot Matrix Layer */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[100svh] overflow-hidden bg-[#141416] bg-cover bg-center">
-        <video
-          ref={videoRef}
-          autoPlay
-          loop
-          muted
-          playsInline
-          webkit-playsinline="true"
-          preload="auto"
-          poster="/videos/directory-bg-poster.webp"
-          onLoadedMetadata={(e) => {
-            e.currentTarget.defaultPlaybackRate = BACKGROUND_VIDEO_PLAYBACK_RATE;
-            e.currentTarget.playbackRate = BACKGROUND_VIDEO_PLAYBACK_RATE;
-          }}
-          onPlay={(e) => {
-            e.currentTarget.defaultPlaybackRate = BACKGROUND_VIDEO_PLAYBACK_RATE;
-            e.currentTarget.playbackRate = BACKGROUND_VIDEO_PLAYBACK_RATE;
-          }}
-          onPlaying={() => setVideoPlaying(true)}
-          onPause={() => setVideoPlaying(false)}
-          onError={() => setVideoPlaying(false)}
-          className={`h-full w-full object-cover opacity-0 ${videoPlaying ? "data-[playing=true]:opacity-0" : ""}`}
-        >
-          <source src="/videos/directory-bg.mp4" type="video/mp4" />
-          <source src="/videos/directory-bg.webm" type="video/webm" />
-        </video>
-        <AsciiVideoOverlay videoRef={videoRef} />
+      {/* Live dot-matrix background. The overlay is procedural, so the old
+          invisible video layer only decoded frames every scroll tick and made
+          mobile scrolling stutter. */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[100svh] overflow-hidden bg-[#141416]">
+        <AsciiVideoOverlay />
       </div>
 
       {/* Architectural Dabbit Stage Container */}
       <div className="relative z-10 flex min-h-svh w-full flex-1 flex-col justify-between 2xl:mx-auto 2xl:max-w-[1440px] 2xl:border-x 2xl:border-white/[0.08]">
         <div>
-          {/* Dynamic Scroll-Reactive Floating Liquid Glass Pill Navigation */}
-          <div ref={headerSlotRef} className="relative z-30 h-[65px]">
-            <header
-              className={`${
-                isPinned ? "fixed inset-x-0 top-3 z-50" : "relative pt-4"
-              } px-5 sm:px-8 lg:px-10 transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)]`}
-            >
-              <div
-                className={`liquid-prism-ring liquid-glass-pill mx-auto flex items-center justify-between rounded-full transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] ${
-                  isScrolled
-                    ? "max-w-md px-3.5 py-1.5 scale-[0.95] shadow-[0_18px_40px_-8px_rgba(0,0,0,0.75)]"
-                    : "max-w-5xl px-6 py-3 scale-100"
-                }`}
-              >
-                <div className="flex items-center gap-2.5 pl-1">
-                  <Link
-                    className={`komanda-logo font-sans font-normal tracking-tighter text-white normal-case transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:opacity-80 ${
-                      isScrolled ? "text-base" : "text-2xl"
-                    }`}
-                    href="/"
-                  >
-                    Komanda
-                  </Link>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <Link
-                    href="/login"
-                    className={`rounded-full font-medium text-[#d4d4dc] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-white/[0.06] hover:text-white ${
-                      isScrolled
-                        ? "px-2.5 py-1 text-[11px]"
-                        : "px-4 py-1.5 text-xs"
-                    }`}
-                  >
-                    Ingresar
-                  </Link>
-                  <div
-                    aria-hidden={isPinned && !showRegister}
-                    className={`flex items-center overflow-hidden transition-[max-width,opacity,transform] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none ${
-                      isPinned && !showRegister
-                        ? "pointer-events-none max-w-0 translate-x-2 opacity-0"
-                        : "max-w-48 translate-x-0 opacity-100"
-                    }`}
-                  >
-                    <Link
-                      href="/register"
-                      tabIndex={isPinned && !showRegister ? -1 : undefined}
-                      className={`inline-flex items-center justify-center whitespace-nowrap rounded-full bg-[#f4f3f1] font-medium text-[#141416] transition-all duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-white active:scale-[0.98] ${
-                        isScrolled
-                          ? "h-7 px-3 text-[11px]"
-                          : "h-9 px-4 text-xs"
-                      }`}
-                    >
-                      Registrar Negocio
-                    </Link>
-                  </div>
-                </div>
-              </div>
-            </header>
-          </div>
+          <DirectoryHeader />
 
           {/* Dabbit Editorial Split Hero with High-Contrast Backing Cards */}
           <section className="grid w-full grid-cols-1 gap-6 border-b border-white/[0.08] px-5 pt-10 pb-12 sm:px-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-stretch lg:px-10 lg:pt-14 lg:pb-14">
@@ -419,6 +228,7 @@ export function PublicDirectoryView({ tenants }: Props) {
                     <ProductSearchResultCard
                       key={product.itemId}
                       product={product}
+                      rootDomain={rootDomain}
                     />
                   ))}
                 </div>
@@ -449,7 +259,7 @@ export function PublicDirectoryView({ tenants }: Props) {
                     const storefrontUrl =
                       "storefrontUrl" in tenant
                         ? (tenant as DirectoryTenantItem).storefrontUrl
-                        : `${buildStorefrontUrl(tenant.slug, typeof window !== "undefined" ? { host: window.location.host, protocol: window.location.protocol } : undefined)}/order`;
+                        : `${buildStorefrontUrl(tenant.slug, typeof window !== "undefined" ? { host: window.location.host, protocol: window.location.protocol, rootDomain } : { rootDomain })}/order`;
                     const directoryTenant = directoryById.get(tenant.id);
                     const openingHours = directoryTenant?.openingHours ?? null;
                     const contactPhone = directoryTenant?.contactPhone ?? null;

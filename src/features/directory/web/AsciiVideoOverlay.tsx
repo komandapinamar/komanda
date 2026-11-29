@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef } from "react";
 
 // 4x4 Bayer ordered dithering matrix from atlasum.net
 const BAYER_4X4 = [
@@ -16,11 +16,7 @@ const TWO_PI = Math.PI * 2;
  * Renders the procedural Warp + 4x4 Bayer-dithered dot matrix animation
  * from atlasum.net (pure dots, no ASCII symbols), tuned to the graphite & warm-stone palette.
  */
-export function AsciiVideoOverlay({
-  videoRef: _videoRef,
-}: {
-  videoRef: RefObject<HTMLVideoElement | null>;
-}) {
+export function AsciiVideoOverlay() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -38,23 +34,54 @@ export function AsciiVideoOverlay({
     let height = 0;
     let columns = 0;
     let rows = 0;
-    let cellSize = 5;
+    let cellSize = 6;
     let frame = 0;
+    let resizeFrame = 0;
     let lastPaint = -Infinity;
 
+    const ALPHA_LEVELS = 10;
+    const MIN_ALPHA = 0.04;
+    const MAX_ALPHA = 0.62;
+    const alphaStep = (MAX_ALPHA - MIN_ALPHA) / ALPHA_LEVELS;
+
     const resize = () => {
+      resizeFrame = 0;
       const bounds = canvas.getBoundingClientRect();
-      width = Math.max(1, bounds.width);
-      height = Math.max(1, bounds.height);
+      const nextWidth = Math.max(1, Math.round(bounds.width));
+      const nextHeight = Math.max(1, Math.round(bounds.height));
       const ratio = Math.min(window.devicePixelRatio || 1, 1.5);
-      canvas.width = Math.round(width * ratio);
-      canvas.height = Math.round(height * ratio);
+      const pixelWidth = Math.round(nextWidth * ratio);
+      const pixelHeight = Math.round(nextHeight * ratio);
+
+      // Mobile URL bars fire ResizeObserver while scrolling; reallocating the
+      // canvas on every tick is what froze the animation on touch devices.
+      if (
+        nextWidth === width &&
+        nextHeight === height &&
+        canvas.width === pixelWidth &&
+        canvas.height === pixelHeight
+      ) {
+        return;
+      }
+
+      width = nextWidth;
+      height = nextHeight;
+      canvas.width = pixelWidth;
+      canvas.height = pixelHeight;
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
 
-      cellSize = width < 768 ? 5 : 6;
+      cellSize = width < 768 ? 7 : 6;
       columns = Math.max(1, Math.floor(width / cellSize));
       rows = Math.max(1, Math.floor(height / cellSize));
       lastPaint = -Infinity;
+      // Resizing clears the canvas. Repaint even when reduced motion stops
+      // the animation loop, so the static background stays visible.
+      sync();
+    };
+
+    const scheduleResize = () => {
+      if (resizeFrame) return;
+      resizeFrame = window.requestAnimationFrame(resize);
     };
 
     const paint = (time: number) => {
@@ -64,7 +91,8 @@ export function AsciiVideoOverlay({
         frame = window.requestAnimationFrame(paint);
       }
 
-      if (time - lastPaint < 1000 / 40) return;
+      const frameBudget = width < 768 ? 1000 / 30 : 1000 / 40;
+      if (time - lastPaint < frameBudget) return;
       lastPaint = time;
 
       if (!width || !height) return;
@@ -82,6 +110,15 @@ export function AsciiVideoOverlay({
       const halfRows = rows * 0.5;
       const uvScale = cellSize * 0.0032;
 
+      // Thousands of individual arc()+fill() calls per frame is what dropped
+      // mobile frames. Accumulate dots into one path per alpha bucket and fill
+      // each bucket once.
+      const alphaPaths: Path2D[] = [];
+      for (let level = 0; level < ALPHA_LEVELS; level++) {
+        alphaPaths.push(new Path2D());
+      }
+      const ambientPath = new Path2D();
+
       for (let y = 0; y < rows; y++) {
         const cy = (y + 0.5) * cellHeight;
         const ny = (y - halfRows) / Math.max(1, halfRows);
@@ -97,10 +134,8 @@ export function AsciiVideoOverlay({
           const radialDist = Math.sqrt(nx * nx * 0.85 + ny * ny * 0.95);
           if (radialDist >= 1.05) {
             if (isAmbientRow && (x & 3) === 0) {
-              context.fillStyle = "rgba(244, 243, 241, 0.05)";
-              context.beginPath();
-              context.arc(cx, cy, 0.85, 0, TWO_PI);
-              context.fill();
+              ambientPath.moveTo(cx + 0.85, cy);
+              ambientPath.arc(cx, cy, 0.85, 0, TWO_PI);
             }
             continue;
           }
@@ -135,22 +170,32 @@ export function AsciiVideoOverlay({
 
           if (dithered < 0.5) {
             if (isAmbientRow && (x & 3) === 0) {
-              context.fillStyle = "rgba(244, 243, 241, 0.06)";
-              context.beginPath();
-              context.arc(cx, cy, 0.85, 0, TWO_PI);
-              context.fill();
+              ambientPath.moveTo(cx + 0.85, cy);
+              ambientPath.arc(cx, cy, 0.85, 0, TWO_PI);
             }
             continue;
           }
 
-          const alpha = Math.min(0.62, (0.22 + shape * 0.44) * vignette);
-          if (alpha < 0.04) continue;
+          const alpha = Math.min(MAX_ALPHA, (0.22 + shape * 0.44) * vignette);
+          if (alpha < MIN_ALPHA) continue;
 
-          context.fillStyle = `rgba(244, 243, 241, ${alpha})`;
-          context.beginPath();
-          context.arc(cx, cy, dotRadius, 0, TWO_PI);
-          context.fill();
+          const level = Math.min(
+            ALPHA_LEVELS - 1,
+            Math.floor((alpha - MIN_ALPHA) / alphaStep),
+          );
+          const path = alphaPaths[level];
+          path.moveTo(cx + dotRadius, cy);
+          path.arc(cx, cy, dotRadius, 0, TWO_PI);
         }
+      }
+
+      context.fillStyle = "rgba(244, 243, 241, 0.055)";
+      context.fill(ambientPath);
+      for (let level = 0; level < ALPHA_LEVELS; level++) {
+        context.fillStyle = `rgba(244, 243, 241, ${
+          MIN_ALPHA + (level + 0.5) * alphaStep
+        })`;
+        context.fill(alphaPaths[level]);
       }
     };
 
@@ -162,16 +207,19 @@ export function AsciiVideoOverlay({
       }
     };
 
-    const observer = new ResizeObserver(resize);
+    const observer = new ResizeObserver(scheduleResize);
     observer.observe(canvas);
     resize();
     sync();
 
     document.addEventListener("visibilitychange", sync);
+    motionPreference.addEventListener("change", sync);
     return () => {
       window.cancelAnimationFrame(frame);
+      window.cancelAnimationFrame(resizeFrame);
       observer.disconnect();
       document.removeEventListener("visibilitychange", sync);
+      motionPreference.removeEventListener("change", sync);
     };
   }, []);
 

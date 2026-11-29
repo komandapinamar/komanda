@@ -114,6 +114,23 @@ video::-webkit-media-controls-start-playback-button {
     0 12px 32px -6px rgba(0, 0, 0, 0.6);
 }
 
+/*
+ * Mobile GPUs recompute the background blur on every animation frame of the
+ * dot matrix. The surfaces are already ~94% opaque, so a smaller radius keeps
+ * the liquid glass look and restores smooth scrolling/animation on phones.
+ */
+@media (max-width: 767px) {
+  .liquid-glass-card {
+    backdrop-filter: blur(10px) saturate(150%);
+    -webkit-backdrop-filter: blur(10px) saturate(150%);
+  }
+
+  .liquid-glass-pill {
+    backdrop-filter: blur(12px) saturate(150%);
+    -webkit-backdrop-filter: blur(12px) saturate(150%);
+  }
+}
+
 /* Prismatic chromatic edge refraction inspired by dabbit.app */
 :where(.liquid-prism-ring) {
   position: relative;
