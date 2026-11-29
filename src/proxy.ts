@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { publicRootDomain } from "@/lib/config/public-site";
+import { requestHost } from "@/lib/http/proxy-host";
 
 const TENANT_HINT_HEADER = "x-komanda-tenant-slug";
 
@@ -13,9 +14,7 @@ function slugFromRequest(request: NextRequest) {
   const pathMatch = request.nextUrl.pathname.match(/^\/storefronts\/([^/]+)/);
   if (pathMatch) return normalizedSlug(pathMatch[1] ?? null);
 
-  const host = (request.headers.get("x-forwarded-host") ?? request.headers.get("host"))
-    ?.split(":")[0]
-    .toLowerCase();
+  const host = requestHost(request.headers)?.split(":")[0].toLowerCase();
   if (!host) return null;
 
   if (host.endsWith(".localhost")) {

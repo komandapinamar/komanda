@@ -51,6 +51,20 @@ describe("publicOriginFromRequest", () => {
     expect(publicOriginFromRequest(request)).toBe("https://app.komanda.app");
   });
 
+
+  it("uses the trusted tenant proxy host when the shared secret matches", () => {
+    vi.stubEnv("KOMANDA_PROXY_SECRET", "s3cret");
+
+    const request = callbackRequest({
+      "x-komanda-original-host": "refill.kda.ar",
+      "x-komanda-proxy-secret": "s3cret",
+      "x-forwarded-host": "komanda-production.up.railway.app",
+      "x-forwarded-proto": "https",
+    });
+
+    expect(publicOriginFromRequest(request)).toBe("https://refill.kda.ar");
+  });
+
   it("falls back to the canonical public origin in production without a host", () => {
     vi.stubEnv("KOMANDA_ENV", "prod");
     vi.stubEnv("KOMANDA_PUBLIC_BASE_URL", "https://kda.ar");
