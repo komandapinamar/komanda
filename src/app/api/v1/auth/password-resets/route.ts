@@ -12,8 +12,15 @@ export async function POST(request: Request) {
     const { email } = schema.parse(await request.json());
     try {
       await new PasswordRecoveryService().request(email);
-    } catch {
+    } catch (error) {
       emitMetric("identity.password_reset.delivery_failed", { result: "failed" });
+      // The API intentionally answers the same way for unknown accounts, but
+      // operators still need the provider error (invalid Resend domain/key,
+      // missing configuration) in the logs.
+      console.warn(
+        "[password-recovery] delivery failed:",
+        error instanceof Error ? error.message : "unknown error",
+      );
     }
     return Response.json({ message: "Si existe una cuenta activa, recibirás un correo con instrucciones." }, {
       headers: { "Cache-Control": "no-store", "X-Correlation-Id": correlationId },
