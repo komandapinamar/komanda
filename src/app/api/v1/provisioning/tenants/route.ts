@@ -12,6 +12,8 @@ import {
 } from "@/lib/observability/request-context";
 import { problemResponse } from "@/lib/http/problem";
 
+import { isLocalEnvironment } from "@/lib/config/environment";
+
 export const runtime = "nodejs";
 
 export async function POST(request: Request) {
@@ -86,7 +88,7 @@ export async function POST(request: Request) {
                 ? databaseError.constraint
                 : undefined,
             debugMessage:
-              process.env.NODE_ENV === "development" && error instanceof Error
+              isLocalEnvironment() && error instanceof Error
                 ? error.message
                 : undefined,
           },

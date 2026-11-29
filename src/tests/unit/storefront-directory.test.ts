@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { buildStorefrontUrl } from "@/features/tenancy/utils/storefront-url";
 import {
   buildGoogleMapsDirectUrl,
@@ -7,23 +7,16 @@ import {
 } from "@/features/directory/utils/directory-maps";
 
 describe("buildStorefrontUrl", () => {
-  const originalEnv = process.env.NEXT_PUBLIC_SITE_URL;
-
-  afterEach(() => {
-    process.env.NEXT_PUBLIC_SITE_URL = originalEnv;
-  });
-
   it("builds localhost subdomain URL with port for local development", () => {
-    process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
     const url = buildStorefrontUrl("chikenstop", {
       host: "localhost:3000",
       protocol: "http",
+      rootDomain: "localhost",
     });
     expect(url).toBe("http://chikenstop.localhost:3000");
   });
 
   it("preserves custom local ports from host header", () => {
-    process.env.NEXT_PUBLIC_SITE_URL = "http://localhost:3000";
     const url = buildStorefrontUrl("burger-place", {
       host: "127.0.0.1:8080",
       protocol: "http",
@@ -31,26 +24,25 @@ describe("buildStorefrontUrl", () => {
     expect(url).toBe("http://burger-place.localhost:8080");
   });
 
-  it("builds production subdomain URL using https and root domain", () => {
-    process.env.NEXT_PUBLIC_SITE_URL = "https://komanda.app";
+  it("builds production subdomain URL using https and the configured root domain", () => {
     const url = buildStorefrontUrl("chikenstop", {
-      host: "komanda.app",
+      host: "kda.ar",
       protocol: "https",
+      rootDomain: "kda.ar",
     });
-    expect(url).toBe("https://chikenstop.komanda.app");
+    expect(url).toBe("https://chikenstop.kda.ar");
   });
 
   it("builds staging subdomain URL using the configured public site host", () => {
-    process.env.NEXT_PUBLIC_SITE_URL = "https://staging.komanda.app";
     const url = buildStorefrontUrl("demo-store", {
       host: "staging.komanda.app",
       protocol: "https",
+      rootDomain: "staging.komanda.app",
     });
     expect(url).toBe("https://demo-store.staging.komanda.app");
   });
 
-  it("accepts a protocol-less public site URL and normalizes the host", () => {
-    process.env.NEXT_PUBLIC_SITE_URL = "komanda.app";
+  it("derives the root domain from the request host when none is configured", () => {
     const url = buildStorefrontUrl("chikenstop", {
       host: "komanda.app",
       protocol: "https",
@@ -59,9 +51,9 @@ describe("buildStorefrontUrl", () => {
   });
 
   it("handles normalized slugs properly without trailing slashes", () => {
-    process.env.NEXT_PUBLIC_SITE_URL = "https://komanda.app";
     const url = buildStorefrontUrl("tenant-mock", {
       host: "komanda.app",
+      rootDomain: "komanda.app",
     });
     expect(url).toBe("https://tenant-mock.komanda.app");
   });

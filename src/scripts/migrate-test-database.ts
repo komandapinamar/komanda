@@ -2,10 +2,11 @@ import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
 import { EXPECTED_PROTECTED_TABLES } from "./verify-database-roles";
+import { isTestEnvironment } from "@/lib/config/environment";
 
 async function main() {
-  if (process.env.NODE_ENV !== "test") {
-    throw new Error("The test migration command requires NODE_ENV=test.");
+  if (!isTestEnvironment()) {
+    throw new Error("The test migration command requires KOMANDA_ENVIRONMENT=test.");
   }
   const connectionString = process.env.DATABASE_DIRECT_URL;
   if (!connectionString) throw new Error("DATABASE_DIRECT_URL is required.");

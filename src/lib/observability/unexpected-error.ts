@@ -1,5 +1,7 @@
 import { safeLogFields } from "@/lib/observability/request-context";
 
+import { isLocalEnvironment } from "@/lib/config/environment";
+
 type ErrorLike = {
   name?: unknown;
   code?: unknown;
@@ -38,7 +40,7 @@ export function logUnexpectedError(
           // En producción nunca se registra el mensaje: los errores de Drizzle
           // incluyen la consulta y sus parámetros, que pueden contener PII.
           debugMessage:
-            process.env.NODE_ENV === "development" && error instanceof Error
+            isLocalEnvironment() && error instanceof Error
               ? error.message
               : undefined,
         },

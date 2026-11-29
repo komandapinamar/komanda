@@ -3,8 +3,10 @@ import {
   mockProvisioningRequest,
 } from "@/tests/fixtures/mock-provisioning";
 
+import { isDeployedEnvironment } from "@/lib/config/environment";
+
 async function main() {
-  if (process.env.NODE_ENV === "production") {
+  if (isDeployedEnvironment()) {
     throw new Error("Dev tenant bootstrap is prohibited in production.");
   }
   if (process.env.KOMANDA_TEST_MODE !== "1") {

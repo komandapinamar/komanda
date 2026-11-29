@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
+import { isDeployedEnvironment } from "@/lib/config/environment";
 
 type RouteContext = { params: Promise<{ path: string[] }> };
 
@@ -12,7 +13,7 @@ globalForE2e.__komandaMercadoPagoCodes = oauthCodes;
 function enabled() {
   return (
     process.env.KOMANDA_TEST_MODE === "1" &&
-    process.env.NODE_ENV !== "production"
+    !isDeployedEnvironment()
   );
 }
 

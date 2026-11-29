@@ -88,7 +88,7 @@ describe("provision tenant orchestration", () => {
     const source = await import("node:fs/promises").then(({ readFile }) =>
       readFile("scripts/seed-dev-tenant.ts", "utf8"),
     );
-    expect(source).toContain('process.env.NODE_ENV === "production"');
+    expect(source).toContain("isDeployedEnvironment()");
     expect(source).toContain("Dev tenant bootstrap is prohibited in production.");
   });
 });

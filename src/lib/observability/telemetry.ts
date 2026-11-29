@@ -12,6 +12,8 @@ import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
 import { config, ConfigurationError } from "@/lib/config";
 import type { MetricFields } from "./metrics";
 
+import { isTestEnvironment } from "@/lib/config/environment";
+
 const operations = [
   "order.create_direct", "order.create_items", "order.create_paid", "payment.collect_cash",
   "payment.webhook", "payment.reconcile", "print.claim", "print.report",
@@ -105,7 +107,7 @@ function release(events: PendingEvent[]) {
   for (const event of events) {
     // Preserve the console envelope operators already rely on, now emitted
     // when the enclosing operation commits rather than before it.
-    if (process.env.NODE_ENV !== "test") {
+    if (!isTestEnvironment()) {
       console.info("[metric]", JSON.stringify({
         event: event.event,
         tenantId: event.fields.tenantId,

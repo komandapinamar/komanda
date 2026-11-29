@@ -1,5 +1,7 @@
 import { publicBaseUrl } from "@/lib/config/public-site";
 
+import { isDeployedEnvironment, komandaEnvironment } from "@/lib/config/environment";
+
 export type VerificationDelivery = {
   deliver(input: {
     email: string;
@@ -90,7 +92,7 @@ export class ResendVerificationDelivery implements VerificationDelivery {
   constructor(
     private readonly apiKey: string,
     private readonly publicBaseUrl: string,
-    private readonly fromEmail: string = "invitations@komanda.com",
+    private readonly fromEmail: string = "invitations@kda.ar",
   ) {
     if (!apiKey || !publicBaseUrl) {
       throw new Error("Resend verification delivery is not safely configured.");
@@ -133,9 +135,7 @@ export class ResendVerificationDelivery implements VerificationDelivery {
   }
 }
 
-function deploymentEnvironment() {
-  return process.env.KOMANDA_ENVIRONMENT ?? process.env.NODE_ENV ?? "development";
-}
+
 
 export function verificationDeliveryFromEnvironment(): VerificationDelivery {
   const delivery = process.env.IDENTITY_VERIFICATION_DELIVERY;
@@ -144,7 +144,7 @@ export function verificationDeliveryFromEnvironment(): VerificationDelivery {
     return new ResendVerificationDelivery(
       process.env.IDENTITY_VERIFICATION_RESEND_KEY ?? "",
       publicBaseUrl(),
-      process.env.IDENTITY_VERIFICATION_FROM_EMAIL ?? "invitations@komanda.com",
+      process.env.IDENTITY_VERIFICATION_FROM_EMAIL ?? "invitations@kda.ar",
     );
   }
 
@@ -156,14 +156,15 @@ export function verificationDeliveryFromEnvironment(): VerificationDelivery {
     );
   }
 
-  if (delivery === "capture" && deploymentEnvironment() === "staging") {
+  const environment = komandaEnvironment();
+  if (delivery === "capture" && environment === "staging") {
     return new FileCaptureVerificationDelivery(
       process.env.IDENTITY_VERIFICATION_CAPTURE_PATH ??
         ".test-artifacts/verification.jsonl",
     );
   }
 
-  if (delivery === "capture" && process.env.NODE_ENV !== "production") {
+  if (delivery === "capture" && !isDeployedEnvironment()) {
     return new FileCaptureVerificationDelivery(
       process.env.IDENTITY_VERIFICATION_CAPTURE_PATH ??
         ".test-artifacts/verification.jsonl",

@@ -3,6 +3,7 @@ import "server-only";
 import { Pool } from "pg";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "@/db/schema";
+import { isProductionEnvironment } from "@/lib/config/environment";
 
 const databaseUrl = process.env.DATABASE_URL;
 
@@ -37,7 +38,7 @@ export const runtimePool =
     idleTimeoutMillis: 30_000,
   });
 
-if (process.env.NODE_ENV !== "production") {
+if (!isProductionEnvironment()) {
   globalForDb.__komandaDbPool = runtimePool;
 }
 

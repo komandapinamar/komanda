@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { isTestEnvironment } from "@/lib/config/environment";
 
 type RoleAudit = {
   current_user: string;
@@ -51,6 +52,7 @@ export const EXPECTED_PROTECTED_TABLES = [
   "storefront_sessions",
   "tenant_counters",
   "tenant_entitlement_snapshots",
+  "tenant_gastronomy_settings",
   "tenant_locations",
   "tenant_memberships",
   "tenant_settings",
@@ -102,6 +104,7 @@ export const REQUIRED_TENANT_NOT_NULL_TABLES = [
   "storefront_sessions",
   "tenant_counters",
   "tenant_entitlement_snapshots",
+  "tenant_gastronomy_settings",
   "tenant_locations",
   "tenant_memberships",
   "tenant_settings",
@@ -217,7 +220,7 @@ export async function verifyDatabaseRoles(input?: {
   if (!runtimeUrl || !migrationUrl) {
     throw new Error("DATABASE_URL and DATABASE_DIRECT_URL are both required.");
   }
-  if (runtimeUrl === migrationUrl && process.env.NODE_ENV !== "test") {
+  if (runtimeUrl === migrationUrl && !isTestEnvironment()) {
     throw new Error("Runtime and migration database URLs must use distinct roles.");
   }
 

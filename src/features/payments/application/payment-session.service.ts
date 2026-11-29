@@ -32,6 +32,8 @@ import {
 } from "@/features/orders/domain/order-scheduling";
 import type { MercadoPagoTokens } from "@/features/payments/infrastructure/mercadopago-oauth.client";
 
+import { isDeployedEnvironment } from "@/lib/config/environment";
+
 export class PaymentSessionCartUnavailableError extends Error {}
 export class PaymentSessionConflictError extends Error {}
 export class PaymentSessionProviderUnavailableError extends Error {}
@@ -125,7 +127,7 @@ function mercadoPagoApiBaseUrl() {
   if (!configured) return "https://api.mercadopago.com";
   if (
     process.env.KOMANDA_TEST_MODE !== "1" ||
-    process.env.NODE_ENV === "production"
+    isDeployedEnvironment()
   ) {
     throw new Error(
       "MERCADOPAGO_API_BASE_URL can only override Mercado Pago in test mode.",
