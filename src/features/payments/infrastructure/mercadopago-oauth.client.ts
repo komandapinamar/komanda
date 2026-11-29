@@ -1,3 +1,34 @@
+import { publicBaseUrl } from "@/lib/config/public-site";
+import { isDeployedEnvironment } from "@/lib/config/environment";
+
+const OAUTH_CALLBACK_PATH = "/api/v1/integrations/mercadopago/oauth/callback";
+
+function isLoopbackUrl(value: string) {
+  try {
+    const hostname = new URL(value).hostname.toLowerCase();
+    return (
+      hostname === "localhost" ||
+      hostname === "127.0.0.1" ||
+      hostname === "[::1]" ||
+      hostname === "::1"
+    );
+  } catch {
+    return true;
+  }
+}
+
+/** Callback registered in the Mercado Pago application. Defaults to the
+ * canonical public origin instead of letting a stale local value leak into
+ * production authorization URLs. */
+function oauthRedirectUri() {
+  const configured = process.env.MERCADOPAGO_REDIRECT_URI?.trim();
+  const value = configured || new URL(OAUTH_CALLBACK_PATH, publicBaseUrl()).toString();
+  if (isDeployedEnvironment() && isLoopbackUrl(value)) {
+    throw new Error("MERCADOPAGO_REDIRECT_URI cannot point at localhost in production.");
+  }
+  return value;
+}
+
 export type MercadoPagoTokens = {
   accessToken: string;
   refreshToken: string;
@@ -21,7 +52,7 @@ function testEndpoint(name: string, fallback: string) {
   if (!value) return fallback;
   if (
     process.env.KOMANDA_TEST_MODE !== "1" ||
-    process.env.NODE_ENV === "production"
+    isDeployedEnvironment()
   ) {
     throw new Error(`${name} can only override Mercado Pago in test mode.`);
   }
@@ -207,8 +238,8 @@ export class MercadoPagoOAuthClient {
 export function mercadoPagoOAuthClientFromEnvironment() {
   const clientId = process.env.MERCADOPAGO_CLIENT_ID;
   const clientSecret = process.env.MERCADOPAGO_CLIENT_SECRET;
-  const redirectUri = process.env.MERCADOPAGO_REDIRECT_URI;
-  if (!clientId || !clientSecret || !redirectUri) {
+  const redirectUri = oauthRedirectUri();
+  if (!clientId || !clientSecret) {
     throw new Error("Mercado Pago OAuth is not configured.");
   }
   return new MercadoPagoOAuthClient({ clientId, clientSecret, redirectUri });

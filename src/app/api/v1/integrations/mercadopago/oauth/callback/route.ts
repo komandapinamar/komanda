@@ -7,10 +7,11 @@ import {
   mercadopagoFailureReason,
 } from "@/features/payments/web/integration-http";
 import { problemResponse } from "@/lib/http/problem";
+import { publicOriginFromRequest } from "@/lib/http/request-origin";
 import { correlationIdFromRequest } from "@/lib/observability/request-context";
 
 export function redirectTo(request: Request, path: string) {
-  const url = new URL(path, request.url);
+  const url = new URL(path, publicOriginFromRequest(request));
   if (url.hostname === "localhost" && url.protocol === "https:") {
     url.protocol = "http:";
   }
@@ -39,7 +40,10 @@ function settingsRedirect(
   tenantId: string,
   query: { mercadopago: string; reason?: string },
 ) {
-  const target = new URL(`/admin/${tenantId}/settings`, request.url);
+  const target = new URL(
+    `/admin/${tenantId}/settings`,
+    publicOriginFromRequest(request),
+  );
   target.searchParams.set("mercadopago", query.mercadopago);
   if (query.reason) {
     target.searchParams.set("reason", query.reason);
