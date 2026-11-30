@@ -1,44 +1,79 @@
 import { expect, test } from "@playwright/test";
 
-for (const width of [390, 1280]) {
-  test(`directory keeps its original header at the top while scrolling at ${width}px`, async ({ page }) => {
+for (const width of [320, 360, 390, 640, 1280]) {
+  test(`directory header fits and keeps only the requested navigation at ${width}px`, async ({ page }) => {
     await page.setViewportSize({ width, height: 844 });
     await page.goto("/");
 
-    const header = page.locator("header").filter({ has: page.getByRole("link", { name: "Komanda", exact: true }) });
-    await expect(header).toHaveCount(1);
-    await expect(header.getByRole("link", { name: "Registrar Negocio" })).toBeVisible();
-    const appearance = () => header.evaluate((element) => {
-      const style = getComputedStyle(element);
-      return {
-        background: style.backgroundColor,
-        border: style.borderBottomColor,
-        borderWidth: style.borderBottomWidth,
-        padding: style.paddingTop,
-        height: element.getBoundingClientRect().height,
-      };
-    });
-    const originalAppearance = await appearance();
+    const header = page.locator("header");
+    const logo = header.getByRole("link", { name: "Komanda", exact: true });
+    await expect(header.getByRole("link")).toHaveCount(1);
+    await expect(header).toHaveCSS("background-color", "rgb(0, 0, 0)");
+    await expect(logo).toHaveAttribute("href", "/");
 
+    const assertFits = async () => {
+      for (const link of [logo]) {
+        await expect(link).toBeVisible();
+        const box = (await link.boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(0);
+        expect(box.x + box.width).toBeLessThanOrEqual(width);
+      }
+      const logoBox = (await logo.boundingBox())!;
+      expect(logoBox.x + logoBox.width / 2).toBeCloseTo(width / 2, 0);
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+    };
+    await assertFits();
+    const originalHeight = (await header.boundingBox())!.height;
     await page.evaluate(() => {
       document.body.style.minHeight = "2000px";
-      window.scrollTo(0, 350);
+      window.scrollTo({ top: 350, behavior: "instant" });
     });
-    await expect(header).toHaveClass(/fixed/);
-    await expect(header.getByRole("link", { name: "Registrar Negocio" })).toBeHidden();
-    expect(await header.evaluate((element) => element.getBoundingClientRect().top)).toBe(0);
-    expect(await appearance()).toEqual(originalAppearance);
-
-    await page.evaluate(() => window.scrollTo(0, 200));
-    await expect(header.getByRole("link", { name: "Registrar Negocio" })).toBeVisible();
-    await expect(header).toHaveClass(/fixed/);
-    expect(await appearance()).toEqual(originalAppearance);
-
-    await page.evaluate(() => window.scrollTo(0, 350));
-    await expect(header.getByRole("link", { name: "Registrar Negocio" })).toBeHidden();
-
-    await page.evaluate(() => window.scrollTo(0, 0));
-    await expect(header).not.toHaveClass(/fixed/);
-    await expect(header.getByRole("link", { name: "Registrar Negocio" })).toBeVisible();
+    expect((await header.boundingBox())!.y).toBeLessThan(0);
+    expect((await header.boundingBox())!.height).toBe(originalHeight);
+    const border = page.getByTestId("directory-viewport-border");
+    await expect(border).toHaveCSS("position", "fixed");
+    const borderBox = (await border.boundingBox())!;
+    const inset = width < 768 ? 8 : 16;
+    expect(borderBox.x).toBe(inset);
+    expect(borderBox.y).toBe(inset);
+    expect(borderBox.width).toBe(width - inset * 2);
   });
 }
+
+test("directory preserves its original animated background and content inside a black frame", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator("canvas")).toHaveCount(1);
+  await expect(page.getByRole("heading", { name: "Pedí, pagá y disfrutá sin filas." })).toBeVisible();
+  await expect(page.getByText("Explorá comercios y cartas digitales en vivo.", { exact: false })).toBeVisible();
+  await expect(page.getByPlaceholder("Buscá productos, negocios o ubicaciones...")).toBeVisible();
+  const heroCards = page.locator("main > section").first().locator(".liquid-glass-card");
+  await expect(heroCards).toHaveCount(2);
+  for (const card of await heroCards.all()) {
+    await expect(card).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  }
+  for (const card of await page.getByTestId("search-business-card").all()) {
+    await expect(card).toHaveCSS("background-color", "rgb(0, 0, 0)");
+  }
+  const frame = page.locator("main").locator("..");
+  await expect(frame).toHaveCSS("border-top-color", "rgb(0, 0, 0)");
+  await expect(frame).toHaveCSS("border-top-width", "2px");
+  await expect(frame).toHaveCSS("border-radius", "32px");
+  await expect(page.locator('img[src*="directory-restaurant"]')).toHaveCount(0);
+  await expect(page.getByText("Algo rico, cerca tuyo.")).toHaveCount(0);
+});
+
+test("directory search and clearing still filter the commerce list", async ({ page }) => {
+  await page.route("**/api/v1/search?*", (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({ success: true, data: { products: [], businesses: [] } }),
+    }),
+  );
+  await page.goto("/");
+  const search = page.getByRole("searchbox", { name: "Buscá productos, negocios o ubicaciones" });
+  await search.fill("un producto");
+  await expect(page.getByText("0 productos · 0 locales")).toBeVisible();
+  await page.getByRole("button", { name: "Limpiar", exact: true }).click();
+  await expect(search).toHaveValue("");
+});

@@ -12,6 +12,7 @@ import { OpeningHoursSummary } from "@/features/directory/web/OpeningHoursSummar
 import { AsciiVideoOverlay } from "@/features/directory/web/AsciiVideoOverlay";
 import { DirectoryHeader } from "@/features/directory/web/DirectoryHeader";
 import { buildStorefrontUrl } from "@/features/tenancy/utils/storefront-url";
+import styles from "./DirectoryLanding.module.css";
 
 export type DirectoryTenantItem = PublicDirectoryTenant & {
   storefrontUrl: string;
@@ -117,22 +118,16 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
     : fallbackFilteredTenants.length;
 
   return (
-    <div className="relative flex min-h-svh flex-col justify-between overflow-x-clip bg-[#141416] text-[#f4f3f1] antialiased">
-      {/* Live dot-matrix background. The overlay is procedural, so the old
-          invisible video layer only decoded frames every scroll tick and made
-          mobile scrolling stutter. */}
-      <div className="pointer-events-none fixed inset-x-0 top-0 z-0 h-[100svh] overflow-hidden bg-[#141416]">
-        <AsciiVideoOverlay />
-      </div>
-
-      {/* Architectural Dabbit Stage Container */}
-      <div className="relative z-10 flex min-h-svh w-full flex-1 flex-col justify-between 2xl:mx-auto 2xl:max-w-[1440px] 2xl:border-x 2xl:border-white/[0.08]">
-        <div>
-          <DirectoryHeader />
-
-          {/* Dabbit Editorial Split Hero with High-Contrast Backing Cards */}
+    <div className="relative flex min-h-svh flex-col justify-between overflow-x-clip bg-black text-[#f4f3f1] antialiased">
+      <DirectoryHeader />
+      <div className={styles.viewportBorder} aria-hidden="true" data-testid="directory-viewport-border" />
+      <div className={`${styles.frame} relative z-10 flex min-h-svh flex-1 flex-col justify-between`}>
+        <div className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[100svh] overflow-hidden bg-[#141416]">
+          <AsciiVideoOverlay />
+        </div>
+        <main id="contenido">
           <section className="grid w-full grid-cols-1 gap-6 border-b border-white/[0.08] px-5 pt-10 pb-12 sm:px-8 lg:grid-cols-[1.15fr_0.85fr] lg:items-stretch lg:px-10 lg:pt-14 lg:pb-14">
-            <div className="liquid-prism-ring liquid-glass-card flex flex-col justify-center rounded-3xl p-6 sm:p-8 text-pretty">
+            <div className={`${styles.blackCard} liquid-prism-ring liquid-glass-card flex flex-col justify-center rounded-3xl p-6 sm:p-8 text-pretty`}>
               <div className="space-y-3">
                 <h1 className="text-3xl font-medium tracking-tight text-[#f4f3f1] sm:text-5xl lg:text-balance">
                   Pedí, pagá y disfrutá sin filas.
@@ -143,10 +138,8 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
                 </p>
               </div>
             </div>
-
-            {/* Liquid Glass Loupe Search Module */}
             <div className="flex w-full flex-col justify-center">
-              <div className="liquid-prism-ring liquid-glass-card flex h-full flex-col justify-center rounded-3xl p-5 sm:p-6">
+              <div className={`${styles.blackCard} liquid-prism-ring liquid-glass-card flex h-full flex-col justify-center rounded-3xl p-5 sm:p-6`}>
                 <div className="relative flex items-center">
                   <svg
                     className="pointer-events-none absolute left-4 size-4 text-[#c2c2cc]"
@@ -163,6 +156,7 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
                   </svg>
                   <input
                     type="search"
+                    aria-label="Buscá productos, negocios o ubicaciones"
                     value={searchTerm}
                     onChange={(e) => setSearchTerm(e.target.value)}
                     placeholder="Buscá productos, negocios o ubicaciones..."
@@ -176,8 +170,8 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
                 </div>
 
                 <div className="mt-3.5 flex items-center justify-between px-2 text-xs font-medium text-[#d4d4dc] tabular-nums">
-                  <span className="flex items-center gap-2">
-                    <span className="size-2 rounded-full bg-emerald-400" />
+                  <span className="flex items-center gap-2" aria-live="polite" aria-atomic="true">
+                    <span className="size-2 rounded-full bg-emerald-400" aria-hidden="true" />
                     {hasSearchQuery
                       ? isServerSearchActive
                         ? `${products.length} productos · ${businesses.length} locales`
@@ -196,7 +190,7 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
                 </div>
 
                 {searchError && (
-                  <div className="mt-3 rounded-2xl border border-amber-400/30 bg-[#1c1610]/95 px-3.5 py-2.5 text-left text-xs text-amber-100">
+                  <div className="mt-3 rounded-2xl border border-amber-400/30 bg-[#1c1610]/95 px-3.5 py-2.5 text-left text-xs text-amber-100" role="alert">
                     <p className="font-medium">
                       Búsqueda en vivo no disponible: {searchError}
                     </p>
@@ -210,7 +204,7 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
           </section>
 
           {/* Search Results / Tenants Architectural Grid */}
-          <section className="w-full px-5 py-10 sm:px-8 lg:px-10 space-y-12">
+          <section id="comercios" aria-label="Comercios y resultados" className={`${styles.results} w-full px-5 py-10 sm:px-8 lg:px-10 space-y-12`}>
             {/* SECTION 1: PRODUCTOS */}
             {isServerSearchActive && products.length > 0 && (
               <div className="space-y-5">
@@ -268,7 +262,7 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
                       <article
                         key={tenant.id}
                         data-testid="search-business-card"
-                        className="liquid-prism-ring liquid-glass-card flex flex-col justify-between rounded-3xl p-6 sm:p-7 transition duration-300 ease-out hover:-translate-y-0.5"
+                        className={`${styles.blackCard} liquid-prism-ring liquid-glass-card flex flex-col justify-between rounded-3xl p-6 sm:p-7 transition duration-300 ease-out hover:-translate-y-0.5`}
                       >
                         <div>
                           {/* Card Header */}
@@ -414,7 +408,7 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
               </div>
             )}
           </section>
-        </div>
+        </main>
 
         {/* High-Contrast Dabbit Footer */}
         <footer className="mt-auto flex w-full flex-col items-start justify-between gap-4 border-t border-white/[0.1] bg-[#141416]/95 px-5 py-6 text-xs text-[#c2c2cc] backdrop-blur-xl sm:flex-row sm:items-center sm:px-8 lg:px-10">

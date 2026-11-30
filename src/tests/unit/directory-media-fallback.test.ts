@@ -16,14 +16,15 @@ describe("public directory media fallbacks", () => {
     expect(html).not.toContain("Cargando mapa...");
   });
 
-  it("renders the live dot-matrix background without a hidden video decoder", () => {
+  it("preserves the live dot-matrix background without a hidden video decoder", () => {
     const html = renderToStaticMarkup(createElement(PublicDirectoryView, { tenants: [] }));
     expect(html).toContain("overflow-x-clip");
-    expect(html).toContain("h-[65px]");
-    expect(html).toContain("Registrar Negocio");
-    // The procedural canvas is the only background layer; the old poster video
-    // stayed at opacity-0 yet kept decoding frames on mobile.
+    expect(html).toContain('id="comercios"');
+    expect(html).toContain('aria-label="Principal"');
+    expect(html).toContain("Pedí, pagá y disfrutá sin filas.");
+    expect(html).toContain("Buscá productos, negocios o ubicaciones...");
     expect(html).toContain("<canvas");
+    expect(html).not.toContain("directory-restaurant");
     expect(html).not.toContain("<video");
   });
 });
