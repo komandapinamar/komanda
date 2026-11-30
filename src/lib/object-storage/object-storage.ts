@@ -81,7 +81,9 @@ export class S3ObjectStorage implements ObjectStorage {
       Bucket: this.bucket,
       Key: key,
       ContentType: input.mimeType,
-      ContentLength: input.byteSize,
+      // No firmar Content-Length: algunos proxys/edges (Railway, HTTP/2)
+      // lo normalizan y rompen la firma SigV4. El tamaño se verifica después
+      // descargando el objeto en verifyObject.
       ChecksumSHA256: input.checksumSha256Base64,
       Metadata: { tenantId: input.tenantId, assetId: input.assetId },
     });
