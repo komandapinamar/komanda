@@ -100,7 +100,7 @@ export function AsciiVideoOverlay() {
       // Fast, fluid warp time progression
       const t = time * 0.00055;
 
-      context.fillStyle = "#141416";
+      context.fillStyle = "#f4f3f1";
       context.fillRect(0, 0, width, height);
 
       const cellWidth = width / columns;
@@ -189,10 +189,10 @@ export function AsciiVideoOverlay() {
         }
       }
 
-      context.fillStyle = "rgba(244, 243, 241, 0.055)";
+      context.fillStyle = "rgba(20, 20, 22, 0.055)";
       context.fill(ambientPath);
       for (let level = 0; level < ALPHA_LEVELS; level++) {
-        context.fillStyle = `rgba(244, 243, 241, ${
+        context.fillStyle = `rgba(20, 20, 22, ${
           MIN_ALPHA + (level + 0.5) * alphaStep
         })`;
         context.fill(alphaPaths[level]);
