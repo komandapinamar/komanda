@@ -141,6 +141,7 @@ video::-webkit-media-controls-start-playback-button {
   position: absolute;
   inset: 0;
   border-radius: inherit;
+  corner-shape: inherit;
   padding: 1.25px;
   background: conic-gradient(
     from 140deg at 50% 50%,

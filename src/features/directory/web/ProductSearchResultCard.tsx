@@ -3,6 +3,7 @@
 import Image from "next/image";
 import type { SearchProductResult } from "@/features/search/domain/search.schemas";
 import { buildStorefrontUrl } from "@/features/tenancy/utils/storefront-url";
+import styles from "./DirectoryLanding.module.css";
 
 type Props = {
   product: SearchProductResult;
@@ -26,7 +27,7 @@ export function ProductSearchResultCard({ product, rootDomain }: Props) {
     <article
       data-testid="search-product-card"
       data-item-id={product.itemId}
-      className="liquid-prism-ring liquid-glass-card flex flex-col justify-between rounded-3xl p-5 transition duration-300 ease-out hover:-translate-y-0.5"
+      className={`${styles.blackCard} liquid-prism-ring liquid-glass-card flex flex-col justify-between p-5 transition duration-300 ease-out hover:-translate-y-0.5`}
     >
       <div>
         <div className="flex items-start justify-between gap-3.5">
@@ -49,7 +50,7 @@ export function ProductSearchResultCard({ product, rootDomain }: Props) {
           </div>
 
           {product.imageUrl ? (
-            <div className="relative size-18 shrink-0 overflow-hidden rounded-2xl bg-[#202024] ring-1 ring-white/15">
+            <div className={`${styles.cardInner} relative size-18 shrink-0 overflow-hidden bg-[#202024] ring-1 ring-white/15`}>
               <Image
                 src={product.imageUrl}
                 alt={product.name}
@@ -60,7 +61,7 @@ export function ProductSearchResultCard({ product, rootDomain }: Props) {
               />
             </div>
           ) : (
-            <div className="flex size-18 shrink-0 items-center justify-center rounded-2xl bg-[#101013] text-xl text-[#c2c2cc] ring-1 ring-white/12">
+            <div className={`${styles.cardInner} flex size-18 shrink-0 items-center justify-center bg-[#101013] text-xl text-[#c2c2cc] ring-1 ring-white/12`}>
               ✦
             </div>
           )}
@@ -79,7 +80,7 @@ export function ProductSearchResultCard({ product, rootDomain }: Props) {
       <div className="mt-5">
         <a
           href={targetUrl}
-          className="inline-flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-[#f4f3f1] px-4 text-xs font-medium text-[#141416] transition hover:bg-white active:scale-[0.98]"
+          className={`${styles.primaryAction} inline-flex h-9 w-full items-center justify-center gap-1.5 bg-[#f4f3f1] px-4 text-xs font-medium text-[#141416] transition hover:bg-white active:scale-[0.98]`}
         >
           <span>Pedir en {product.tenant.name}</span>
         </a>

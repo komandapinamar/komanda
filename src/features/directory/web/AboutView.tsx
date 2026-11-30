@@ -37,7 +37,7 @@ export function AboutView() {
   return (
     <div className={styles.page} lang="es-AR">
       <a href="#contenido" className={styles.skipLink}>Saltar al contenido</a>
-      <DirectoryHeader />
+      <DirectoryHeader currentPage="about" />
       <div className={styles.viewportBorder} aria-hidden="true" />
 
       <main id="contenido" tabIndex={-1} className={styles.frame}>
