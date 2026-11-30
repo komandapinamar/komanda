@@ -132,15 +132,29 @@ export function objectStorageFromEnvironment(): ObjectStorage {
   const region = process.env.OBJECT_STORAGE_REGION;
   const accessKeyId = process.env.OBJECT_STORAGE_ACCESS_KEY_ID;
   const secretAccessKey = process.env.OBJECT_STORAGE_SECRET_ACCESS_KEY;
-  if (!bucket || !region || !accessKeyId || !secretAccessKey) {
+  if (!bucket || !region) {
     throw new Error("Object storage is not configured.");
   }
+  if (Boolean(accessKeyId) !== Boolean(secretAccessKey)) {
+    throw new Error(
+      "OBJECT_STORAGE_ACCESS_KEY_ID and OBJECT_STORAGE_SECRET_ACCESS_KEY must be set together or omitted for an IAM role.",
+    );
+  }
+  // En EC2 con instance profile no se pasan credenciales: el SDK resuelve la
+  // cadena por defecto (IMDS/rol de IAM). En local o fuera de AWS se pasan
+  // explícitamente.
+  const credentials =
+    accessKeyId && secretAccessKey
+      ? { accessKeyId, secretAccessKey }
+      : undefined;
   return new S3ObjectStorage(
     new S3Client({
       region,
-      endpoint: process.env.OBJECT_STORAGE_ENDPOINT,
+      // En AWS se omite el endpoint para que el SDK use el endpoint regional
+      // de S3; un string vacío en el .env no debe interpretarse como endpoint.
+      endpoint: process.env.OBJECT_STORAGE_ENDPOINT?.trim() || undefined,
       forcePathStyle: process.env.OBJECT_STORAGE_FORCE_PATH_STYLE === "true",
-      credentials: { accessKeyId, secretAccessKey },
+      ...(credentials ? { credentials } : {}),
     }),
     bucket,
   );
