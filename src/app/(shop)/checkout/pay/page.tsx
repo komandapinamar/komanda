@@ -617,10 +617,9 @@ export default function CheckoutPayPage() {
         <button
           type="button"
           onClick={() => router.push("/order")}
-          className="inline-flex h-9 items-center justify-center gap-1.5 rounded-full border border-white/15 bg-white/[0.05] px-4 text-xs font-medium text-[#f4f3f1] transition hover:bg-white/[0.12] cursor-pointer"
+          className="inline-flex h-9 items-center justify-center rounded-full border border-white/15 bg-white/[0.05] px-4 text-xs font-medium text-[#f4f3f1] transition hover:bg-white/[0.12] cursor-pointer"
         >
-          <span aria-hidden="true">←</span>
-          <span>Seguir comprando</span>
+          Seguir comprando
         </button>
       </header>
 

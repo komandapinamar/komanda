@@ -122,7 +122,7 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
       <DirectoryHeader />
       <div className={styles.viewportBorder} aria-hidden="true" data-testid="directory-viewport-border" />
       <div className={`${styles.frame} relative z-10 flex min-h-svh flex-1 flex-col justify-between`}>
-        <div className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-[100svh] overflow-hidden bg-[#f4f3f1]">
+        <div className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-dvh overflow-hidden bg-[#f4f3f1] md:h-svh">
           <AsciiVideoOverlay />
         </div>
         <main id="contenido">

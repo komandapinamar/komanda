@@ -163,18 +163,6 @@ export default function ReelsMenuView({
     setIsCartOpen(false);
   }, []);
 
-  const scrollFeedByStep = useCallback((direction: -1 | 1) => {
-    if (typeof document === "undefined") return;
-    const container = document.querySelector(
-      '[data-testid="reel-feed-container"]',
-    ) as HTMLElement | null;
-    if (!container) return;
-    container.scrollBy({
-      top: direction * container.clientHeight,
-      behavior: "smooth",
-    });
-  }, []);
-
   return (
     <div
       data-testid="reels-menu-view"
@@ -264,50 +252,6 @@ export default function ReelsMenuView({
             </div>
           ) : null}
         </div>
-
-        {/* Desktop PC Navigation Controls positioned absolutely outside the centered md:max-w-md frame */}
-        {items.length > 1 ? (
-          <div className="pointer-events-auto absolute left-[calc(50%+15.25rem)] top-1/2 hidden -translate-y-1/2 flex-col gap-2.5 md:flex">
-            <button
-              type="button"
-              onClick={() => scrollFeedByStep(-1)}
-              aria-label="Plato anterior"
-              title="Plato anterior"
-              className="liquid-glass-pill flex size-11 items-center justify-center rounded-full text-[#f4f3f1] transition duration-200 hover:scale-105 hover:border-white/30 active:scale-95 cursor-pointer"
-            >
-              <svg
-                className="size-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="m18 15-6-6-6 6" />
-              </svg>
-            </button>
-            <button
-              type="button"
-              onClick={() => scrollFeedByStep(1)}
-              aria-label="Siguiente plato"
-              title="Siguiente plato"
-              className="liquid-glass-pill flex size-11 items-center justify-center rounded-full text-[#f4f3f1] transition duration-200 hover:scale-105 hover:border-white/30 active:scale-95 cursor-pointer"
-            >
-              <svg
-                className="size-4"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-              >
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </button>
-          </div>
-        ) : null}
       </div>
 
       {/* Floating contextual checkout bar */}
