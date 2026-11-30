@@ -100,8 +100,18 @@ export function DirectoryHeader() {
 
           <div className="flex min-w-0 shrink-0 items-center gap-1 sm:gap-2">
             <Link
+              href="/about"
+              className={`hidden shrink-0 whitespace-nowrap rounded-full font-medium text-[#d4d4dc] transition-[padding,font-size,background-color,color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-white/[0.06] hover:text-white motion-reduce:transition-none sm:inline-flex ${
+                isScrolled
+                  ? "px-2.5 py-1 text-[11px]"
+                  : "px-2 py-2 text-xs sm:px-4 sm:py-1.5"
+              }`}
+            >
+              Nosotros
+            </Link>
+            <Link
               href="/login"
-              className={`shrink-0 whitespace-nowrap rounded-full font-medium text-[#d4d4dc] transition-[padding,font-size,background-color,color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none hover:bg-white/[0.06] hover:text-white ${
+              className={`hidden shrink-0 whitespace-nowrap rounded-full font-medium text-[#d4d4dc] transition-[padding,font-size,background-color,color] duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] motion-reduce:transition-none hover:bg-white/[0.06] hover:text-white ${
                 isScrolled
                   ? "px-2.5 py-1 text-[11px]"
                   : "px-2 py-2 text-xs sm:px-4 sm:py-1.5"

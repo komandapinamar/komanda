@@ -1,0 +1,490 @@
+.page {
+  --gutter: clamp(1.25rem, 5vw, 4rem);
+  --paper: #f4f3f1;
+  --ink: #181818;
+  --muted: #5e5751;
+  --rule: #d8d2ca;
+  --accent: #913e28;
+  --motion: cubic-bezier(0.32, 0.72, 0, 1);
+  background: #000;
+  color: var(--ink);
+}
+
+.frame {
+  position: relative;
+  z-index: 10;
+  margin: 0 16px 16px;
+  overflow: clip;
+  border: 2px solid #000;
+  border-radius: 32px;
+  background: var(--paper);
+  clip-path: inset(0 round 32px);
+}
+
+.viewportBorder {
+  position: fixed;
+  inset: 16px;
+  z-index: 30;
+  pointer-events: none;
+  border-radius: 32px;
+  box-shadow: 0 0 0 32px #000;
+}
+
+.wrap {
+  width: min(100%, 80rem);
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+}
+
+.page a:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: 4px;
+}
+
+.page [aria-current="page"] {
+  opacity: 1;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.skipLink {
+  position: absolute;
+  z-index: 50;
+  top: 16px;
+  left: 16px;
+  padding: 8px 12px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.skipLink:not(:focus) {
+  clip-path: inset(50%);
+}
+
+.hero {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  align-content: end;
+  justify-items: start;
+  gap: 24px;
+  min-height: clamp(32rem, 78svh, 52rem);
+  padding: 48px var(--gutter);
+  overflow: clip;
+  background: #181818;
+  color: var(--paper);
+}
+
+.eyebrow {
+  color: var(--accent);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1rem;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+}
+
+.heroTitle {
+  max-width: 680px;
+  font-size: 2.25rem;
+  font-weight: 600;
+  line-height: 2.5rem;
+  letter-spacing: -0.055em;
+  text-wrap: balance;
+}
+
+.heroTitle span {
+  display: block;
+}
+
+.scrollLink,
+.primaryLink {
+  display: inline-flex;
+  gap: 12px;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 9999px;
+  font-weight: 600;
+  transition: background-color 300ms var(--motion), transform 300ms var(--motion);
+}
+
+.hero .scrollLink {
+  background-color: rgb(20 20 24 / 72%);
+  color: var(--paper);
+}
+
+.hero .scrollLink:hover {
+  background-color: rgb(20 20 24 / 92%);
+}
+
+.scrollLink:active,
+.primaryLink:active {
+  transform: scale(0.98);
+}
+
+.photo {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: #272727;
+}
+
+.photo::after {
+  position: absolute;
+  inset: 0;
+  background: rgb(0 0 0 / 32%);
+  content: "";
+}
+
+.photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 65% center;
+}
+
+.manifesto {
+  display: grid;
+  justify-items: center;
+  gap: 24px;
+  padding-block: 80px;
+  text-align: center;
+}
+
+.manifesto h2,
+.sectionHeading h2,
+.closing h2 {
+  max-width: 680px;
+  font-size: 2.25rem;
+  font-weight: 600;
+  line-height: 2.5rem;
+  letter-spacing: -0.05em;
+  text-wrap: balance;
+}
+
+.beforeShift {
+  display: grid;
+  align-items: start;
+  gap: 32px;
+  padding-block: 48px;
+}
+
+.beforeShift h2 {
+  max-width: 14ch;
+  font-size: clamp(2rem, 4vw, 3rem);
+  line-height: 1.05;
+  letter-spacing: -.045em;
+  text-wrap: balance;
+}
+.beforeShift dl > div { border-top: 1px solid var(--rule); padding-block: 24px; }
+.beforeShift dt { font-size: 1.25rem; font-weight: 600; }
+.beforeShift dd { max-width: 55ch; margin-top: 8px; color: var(--muted); text-wrap: pretty; }
+.closing { padding-block: 24px 64px; }
+
+.journey {
+  padding-block: 48px 80px;
+}
+
+.journeyHeading {
+  scroll-margin-top: 96px;
+}
+
+.sectionHeading {
+  display: grid;
+  gap: 12px;
+  margin-bottom: 32px;
+}
+
+.journeyGrid {
+  display: grid;
+  align-items: start;
+  gap: 32px;
+}
+
+.ticketPhoto {
+  --ticket-height: min(62svh, 35rem);
+  position: relative;
+  height: var(--ticket-height);
+  overflow: clip;
+  border-radius: 24px;
+  background: var(--ink);
+}
+
+.ticketPhoto img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 54%;
+}
+
+.adoptionChart a { text-decoration: underline; }
+
+.adoption {
+  display: grid;
+  align-items: center;
+  gap: 32px;
+  padding-block: 64px;
+}
+
+.adoption h2 {
+  margin-bottom: 24px;
+  font-size: clamp(2.25rem, 5vw, 3.75rem);
+  line-height: 1.05;
+  letter-spacing: -.05em;
+  text-wrap: balance;
+}
+
+.adoptionChart {
+  display: grid;
+  gap: 24px;
+  padding: clamp(20px, 4vw, 40px);
+  border-radius: 24px;
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.adoptionChart figcaption { font-weight: 600; }
+.adoptionChart dl { display: grid; gap: 16px; }
+.adoptionChart dt, .adoptionChart p { color: #d8d2ca; font-size: .875rem; }
+.adoptionChart dd { display: grid; gap: 8px; }
+.adoptionChart dd span {
+  width: var(--share);
+  height: 8px;
+  border-radius: 9999px;
+  background: #e4c2a9;
+  transform-origin: left;
+}
+
+.chapter {
+  display: grid;
+  align-items: center;
+  border-top: 1px solid var(--rule);
+  padding-block: 32px;
+}
+
+.chapter h3 {
+  margin-block: 12px;
+  font-size: 1.875rem;
+  font-weight: 600;
+  line-height: 2.25rem;
+  letter-spacing: -0.04em;
+  text-wrap: balance;
+}
+
+.chapterCopy {
+  max-width: 42ch;
+  color: var(--muted);
+  font-size: 1.125rem;
+  line-height: 1.75rem;
+  text-wrap: pretty;
+}
+
+.closing > div {
+  display: grid;
+  justify-items: start;
+  gap: 24px;
+  padding: 48px 24px;
+  border-radius: 24px;
+  background: #e9e4dd;
+}
+
+.primaryLink {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.primaryLink:hover {
+  background: var(--accent);
+}
+
+.page .primaryLink:focus-visible {
+  outline-color: var(--ink);
+}
+
+.footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 24px;
+  padding-block: 48px;
+  color: var(--paper);
+}
+
+.footer :global(.komanda-logo) {
+  color: var(--paper);
+}
+
+.footer nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px 24px;
+  font-size: 0.875rem;
+  line-height: 1.25rem;
+}
+
+.footer nav a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+@media (max-width: 47.999rem) {
+  .frame {
+    margin: 0 8px 8px;
+    border-radius: 24px;
+    clip-path: inset(0 round 24px);
+  }
+
+  .viewportBorder {
+    inset: 8px;
+    border-radius: 24px;
+    box-shadow: 0 0 0 8px #000;
+  }
+}
+
+@media (max-width: 24rem) {
+  .heroTitle { font-size: 1.875rem; line-height: 2.25rem; }
+}
+
+@media (min-width: 40rem) {
+  .hero { padding: 80px max(var(--gutter), calc((100% - 80rem) / 2 + var(--gutter))); }
+  .heroTitle { font-size: 3.75rem; line-height: 1; }
+  .manifesto { padding-block: 96px; }
+  .manifesto h2,
+  .sectionHeading h2,
+  .closing h2 { font-size: 3.75rem; line-height: 1; }
+  .closing > div { padding: 64px; }
+}
+
+@media (min-width: 56rem) {
+  .adoption, .beforeShift {
+    grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+    gap: 64px;
+    padding-block: 80px;
+  }
+  .journeyGrid { grid-template-columns: 1.2fr 1fr; gap: 48px; }
+  .chapter h3 { font-size: 2.25rem; line-height: 2.5rem; }
+}
+
+@media (min-width: 56rem) and (min-height: 34rem) and (prefers-reduced-motion: no-preference) {
+  .ticketPhoto {
+    position: sticky;
+    top: calc((100svh - var(--ticket-height)) / 2);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :global(html):has(.page) {
+    scroll-snap-type: y proximity;
+    scroll-padding-block: 5.5rem 1rem;
+  }
+
+  .hero, .snapPanel, .footer {
+    scroll-snap-align: start;
+  }
+
+  .snapPanel {
+    min-height: calc(100svh - 8.5rem);
+    align-content: center;
+  }
+
+  .journey { scroll-margin-top: 4rem; }
+
+  .heroTitle span {
+    animation: title-in 900ms var(--motion) backwards;
+  }
+
+  .heroTitle span:nth-child(2) {
+    animation-delay: 110ms;
+  }
+
+  .scrollLink {
+    animation: reveal 800ms 220ms var(--motion) backwards;
+  }
+
+  @supports (animation-timeline: view()) {
+    .adoptionChart dd span {
+      animation: draw-bar var(--motion) both;
+      animation-timeline: view();
+      animation-range: entry 0% cover 35%;
+    }
+    .photo img {
+      animation: photo-drift both;
+      animation-timeline: --hero;
+      animation-range: entry 0% exit 100%;
+    }
+
+    .hero {
+      view-timeline-name: --hero;
+    }
+
+    .page [data-reveal] {
+      animation: reveal both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 80%;
+    }
+
+    .manifesto h2 {
+      view-timeline-name: --manifesto;
+    }
+
+    .manifesto h2 span {
+      animation: word-in var(--motion) both;
+      animation-timeline: --manifesto;
+      animation-range: cover calc(8% + var(--word-index) * 2%) cover calc(16% + var(--word-index) * 2%);
+    }
+  }
+}
+
+@media (min-width: 56rem) and (prefers-reduced-motion: no-preference) {
+  .journeyHeading { scroll-margin-top: 0; }
+}
+
+@media (max-width: 55.999rem) and (prefers-reduced-motion: no-preference) {
+  .journeyHeading { margin-bottom: 24px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :global(html):has(.page),
+  :global(body):has(.page) {
+    scroll-behavior: auto;
+  }
+
+  .scrollLink,
+  .primaryLink {
+    transition: none;
+  }
+  .scrollLink:active,
+  .primaryLink:active {
+    transform: none;
+  }
+}
+
+@media (forced-colors: active) {
+  .heroTitle {
+    background: none;
+    color: CanvasText;
+  }
+}
+
+@keyframes title-in {
+  from { clip-path: inset(0 0 100%); translate: 0 24px; }
+  to { clip-path: inset(-4px); }
+}
+
+@keyframes photo-drift {
+  from { transform: scale(1.15) translateY(-4%); }
+  to { transform: scale(1.15) translateY(4%); }
+}
+
+@keyframes reveal {
+  from { opacity: 0.35; translate: 0 24px; }
+}
+
+@keyframes word-in {
+  from { color: #817970; }
+}
+
+@keyframes draw-bar {
+  from { transform: scaleX(0); }
+}

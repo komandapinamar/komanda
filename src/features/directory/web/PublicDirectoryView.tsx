@@ -425,6 +425,12 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
           </div>
           <div className="flex items-center gap-4">
             <Link
+              className="font-medium text-[#d4d4dc] transition hover:text-white"
+              href="/about"
+            >
+              Nosotros
+            </Link>
+            <Link
               className="komanda-logo font-sans text-sm font-normal tracking-tighter text-white normal-case transition hover:opacity-80"
               href="/login"
             >
