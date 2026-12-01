@@ -33,6 +33,8 @@ The outbox dispatcher is deployed separately from Next.js and Fastify and never 
 | Worker | Command | What it does |
 | --- | --- | --- |
 | Outbox dispatcher | `npm run outbox:dispatch` | Claims pending `outbox_events` with a lease, applies the consumer registered for the event type and publishes the event. Also self-heals a missing kitchen ticket for `print.intent.created`. |
+| WhatsApp delivery | `npm run whatsapp:dispatch` | Sends queued order notifications through Meta as a separate service. |
+
 The dispatcher accepts `--once` to run a single round and exit:
 
 ```bash
@@ -169,11 +171,13 @@ Optional ready-order WhatsApp notifications require a Meta WhatsApp Business
 Cloud API token (`KOMANDA_WHATSAPP_ACCESS_TOKEN`), phone number ID
 (`KOMANDA_WHATSAPP_PHONE_NUMBER_ID`) and an approved `es_AR` template
 (`KOMANDA_WHATSAPP_READY_TEMPLATE`) whose body has one text placeholder for the
-purchase number. Configure `CRON_SECRET` on the application and the same value
-in the repository's GitHub Actions secrets, plus a `KOMANDA_PUBLIC_BASE_URL`
-Actions secret. The `dispatch-ready-whatsapp` workflow invokes the protected
-endpoint every five minutes; without this schedule, opted-in messages stay in
-the outbox queue. Failed deliveries retry up to five times.
+purchase number. Set these variables and the runtime `DATABASE_URL` on the
+dedicated `komanda-whatsapp` service. On Railway, use the `/src` Docker build
+context and start command `npm run whatsapp:dispatch`; no public domain is
+required. With Docker Compose, configure `src/.env.production` (or mounted
+secrets) and run `docker compose -f docker-compose.prod.yml up -d worker-whatsapp`.
+The worker checks PostgreSQL at startup and waits five minutes between rounds.
+Failed deliveries go to the dead-letter queue after five attempts.
 
 Express owners can optionally enable pending cash-order alerts by saving their
 Argentine mobile in Backoffice settings. A new `admin_direct` cash order is queued
@@ -182,8 +186,8 @@ rechecks the current phone, preset, payment and fulfillment status. The central
 Meta integration also requires an approved `es_AR` template configured as
 `KOMANDA_WHATSAPP_OWNER_CASH_TEMPLATE` with four body variables in this order:
 business name, purchase number, amount/currency, and item summary. The same
-platform access token, phone number ID, cron secret and five-minute scheduler are
-reused. Delivery is best effort on the five-minute schedule, not immediate; removing
+platform access token, phone number ID, and worker are reused. Each configured
+template enables its own job. Delivery is best effort; removing
 the phone suppresses queued alerts. Existing inactive Slack settings are retained
 for rollback and are no longer used for order alerts.
 The approved template should clearly say that a customer placed this order and
