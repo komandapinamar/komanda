@@ -72,3 +72,30 @@ está caída.
 
 Ninguno va en el repo: el token y el chat ID viven en los dashboards; la ping
 URL vive en el `.env` del servidor.
+
+## Escrituras de PostgreSQL en Grafana
+
+El pool de ejecución de Komanda envía `database.write` y `database.transaction`
+al endpoint OTLP existente bajo `/v1/logs`. El token de Grafana Cloud debe
+tener `logs:write` además de los permisos para métricas y trazas.
+
+En **Explore → Loki**, para ver fallos al guardar productos:
+
+```logql
+{service_name="komanda-web"} |= "database.write" | db_collection_name="catalog_items" | outcome="failed"
+```
+
+El registro incluye operación, tabla conocida, filas afectadas cuando aplica,
+SQLSTATE y restricción cuando PostgreSQL los informa. Si la operación tiene
+contexto de tenant o correlación, esos identificadores se exportan protegidos
+por HMAC. No se envían consultas, valores ni mensajes de excepción.
+
+`executed` indica que una sentencia se ejecutó dentro de una transacción.
+Buscá el mismo `komanda_db_transaction_id` para ver si el resultado fue
+`committed`, `rolled_back` o `unknown` si se perdió la conexión sin confirmar
+el desenlace. Las escrituras fuera de una transacción explícita registran
+`committed` al completarse. Un fallo del exportador no bloquea la base; esta
+telemetría no es un registro de auditoría duradero. El alcance es el pool de
+la aplicación y sus workers, incluidas escrituras directas y SQL con CTE;
+no es un registro de migraciones, tareas de administración ni de las
+escrituras internas que PostgreSQL realiza por triggers.

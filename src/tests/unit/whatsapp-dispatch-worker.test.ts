@@ -1,14 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const { dispatchReady, dispatchOwnerCash, runWorkerLoop, closePool } = vi.hoisted(() => ({
+const { dispatchReady, dispatchOwnerCash, runWorkerLoop, closePool, initializeTelemetry, shutdownTelemetry } = vi.hoisted(() => ({
   dispatchReady: vi.fn(),
   dispatchOwnerCash: vi.fn(),
   runWorkerLoop: vi.fn(async ({ run }: { run: () => Promise<unknown> }) => ({ last: await run() })),
   closePool: vi.fn(),
+  initializeTelemetry: vi.fn(),
+  shutdownTelemetry: vi.fn(),
 }));
 
 vi.mock("@/workers/runtime/worker-runtime", () => ({ runWorkerLoop }));
 vi.mock("@/lib/config", () => ({ loadRuntimeConfig: vi.fn() }));
+vi.mock("@/lib/observability/telemetry", () => ({ initializeTelemetry, shutdownTelemetry }));
 vi.mock("@/db", () => ({ runtimePool: { end: closePool } }));
 vi.mock("@/features/orders/application/dispatch-ready-whatsapp.job", () => ({ dispatchReadyWhatsApp: dispatchReady }));
 vi.mock("@/features/orders/application/dispatch-owner-cash-whatsapp.job", () => ({ dispatchOwnerCashWhatsApp: dispatchOwnerCash }));
@@ -32,8 +35,14 @@ describe("dedicated WhatsApp delivery worker", () => {
     expect(dispatchReady).toHaveBeenCalledOnce();
     expect(dispatchOwnerCash).toHaveBeenCalledOnce();
     expect(runWorkerLoop).toHaveBeenCalledTimes(2);
-    expect(runWorkerLoop).toHaveBeenCalledWith(expect.objectContaining({ once: true, name: "whatsapp-ready" }));
+    expect(runWorkerLoop).toHaveBeenCalledWith(expect.objectContaining({
+      once: true,
+      name: "whatsapp-ready",
+      shutdownTelemetryOnExit: false,
+    }));
     expect(closePool).toHaveBeenCalledOnce();
+    expect(initializeTelemetry).toHaveBeenCalledWith("komanda-whatsapp");
+    expect(shutdownTelemetry).toHaveBeenCalledOnce();
   });
 
   it("keeps the queue pending when shared Meta credentials are missing", async () => {
