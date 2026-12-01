@@ -17,7 +17,7 @@ export default async function AdminPage({
   }
 
   return (
-    <main className="grid min-h-dvh place-items-center bg-background-full bg-[url('/images/ko-pop-print.webp')] bg-size-[clamp(30rem,75vw,66rem)_auto] bg-center p-4 sm:p-8">
+    <main className="grid min-h-dvh place-items-center bg-background-full bg-[url('/images/ko-pop-print.webp')] bg-size-[clamp(18rem,48vw,39rem)_auto] bg-center p-4 sm:p-8">
       <AdminLoginForm google={typeof google === "string" ? google : undefined} />
     </main>
   );
