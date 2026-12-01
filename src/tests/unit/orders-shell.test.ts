@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
 import React from "react";
-import { renderToString } from "react-dom/server";
+import { renderToReadableStream, renderToString } from "react-dom/server";
 import { TenantPresetProvider } from "@/features/tenancy/web/tenant-preset-context";
 import { OrdersShell } from "@/features/tenancy/web/shells/orders-shell";
 
 describe("OrdersShell OCP", () => {
-  it("renders Express sales summaries and the same operational stages as POS", () => {
-    const html = renderToString(
+  it("renders Express sales summaries and the same operational stages as POS", async () => {
+    const stream = await renderToReadableStream(
       React.createElement(
         TenantPresetProvider,
         { preset: "express_retail" },
@@ -16,6 +16,8 @@ describe("OrdersShell OCP", () => {
         }),
       ),
     );
+    await stream.allReady;
+    const html = await new Response(stream).text();
 
     expect(html).toContain("Total Facturado");
     expect(html).toContain("Cobros Digitales");
@@ -25,8 +27,8 @@ describe("OrdersShell OCP", () => {
     expect(html).toContain("3. Entrega");
   });
 
-  it("renders AdminOrdersLive for gastronomy with kitchen statuses", () => {
-    const html = renderToString(
+  it("renders AdminOrdersLive for gastronomy with kitchen statuses", async () => {
+    const stream = await renderToReadableStream(
       React.createElement(
         TenantPresetProvider,
         { preset: "gastronomy" },
@@ -36,6 +38,8 @@ describe("OrdersShell OCP", () => {
         }),
       ),
     );
+    await stream.allReady;
+    const html = await new Response(stream).text();
 
     expect(html).toContain("Activos");
     expect(html).toContain("esperando entrega");

@@ -63,6 +63,44 @@ describe("trusted tenant context resolvers", () => {
 });
 
 describe("revocable session service", () => {
+  it("writes session activity only when at least five minutes old and still rechecks membership", async () => {
+    const now = new Date("2026-07-05T12:00:00.000Z");
+    const session = {
+      sessionId: "session-a",
+      userId: "user-a",
+      email: "owner.a@example.test",
+      userStatus: "active" as const,
+      expiresAt: new Date("2026-07-05T20:00:00.000Z"),
+      revokedAt: null,
+      lastSeenAt: new Date("2026-07-05T11:55:00.001Z"),
+    };
+    const repository: SessionRepository = {
+      findCredentialByEmail: vi.fn(),
+      insertSession: vi.fn(),
+      findSessionByDigest: vi.fn(async () => session),
+      touchSession: vi.fn(),
+      revokeSession: vi.fn(),
+      findLiveMembership: vi.fn().mockResolvedValueOnce({
+        id: "membership-a",
+        tenantId: "tenant-a",
+        role: "owner",
+        status: "active",
+        tenantStatus: "active",
+        tenantName: "Tenant A",
+        tenantSlug: "tenant-a",
+      }).mockResolvedValueOnce(null),
+      listLiveMemberships: vi.fn(),
+    };
+    const service = new SessionService(repository, async () => true, () => now);
+
+    await service.authorizeTenant("token", "tenant-a");
+    expect(repository.touchSession).not.toHaveBeenCalled();
+    session.lastSeenAt = new Date("2026-07-05T11:55:00.000Z");
+    await expect(service.authorizeTenant("token", "tenant-a")).rejects.toBeInstanceOf(TenantAccessDeniedError);
+    expect(repository.touchSession).toHaveBeenCalledExactlyOnceWith("session-a", "user-a", now);
+    expect(repository.findLiveMembership).toHaveBeenCalledTimes(2);
+  });
+
   it("persists only a digest and rechecks the live membership", async () => {
     let insertedDigest = "";
     const repository: SessionRepository = {

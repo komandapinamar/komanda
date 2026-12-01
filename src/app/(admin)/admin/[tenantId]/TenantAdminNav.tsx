@@ -24,6 +24,7 @@ function NavItem({ item }: { item: TenantAdminNavItem }) {
   return (
     <Link
       href={item.href}
+      prefetch={false}
       aria-current={isActive ? "page" : undefined}
       className={`inline-flex h-8 items-center justify-center rounded-lg px-3 text-body-medium transition outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring ${
         isActive

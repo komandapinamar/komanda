@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import BusinessRegistrationWizard from "@/features/identity/web/BusinessRegistrationWizard";
-import { coreSessionService } from "@/features/identity/web/authenticated-session";
+import { adminRenderSession } from "@/features/identity/web/admin-render-session";
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 
 export default async function RegisterPage() {
@@ -8,7 +8,7 @@ export default async function RegisterPage() {
   let authenticatedEmail: string | undefined;
   if (token) {
     try {
-      authenticatedEmail = (await coreSessionService().resolve(token)).email;
+      authenticatedEmail = (await adminRenderSession.resolve(token)).email;
     } catch {
       // Expired or invalid session proceeds to register
     }

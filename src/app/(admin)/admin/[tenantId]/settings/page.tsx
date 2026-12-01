@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { coreSessionService } from "@/features/identity/web/authenticated-session";
+import { adminRenderSession } from "@/features/identity/web/admin-render-session";
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 import { canAccess } from "@/lib/authorization/permissions";
 import { TenantSettingsService } from "@/features/tenancy/application/tenant-settings.service";
@@ -101,7 +101,7 @@ export default async function TenantSettingsPage({
   if (!token) redirect("/login");
   let authority;
   try {
-    authority = await coreSessionService().authorizeTenant(token, tenantId);
+    authority = await adminRenderSession.authorizeTenant(token, tenantId);
   } catch {
     notFound();
   }

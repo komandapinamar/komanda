@@ -1,7 +1,7 @@
 import {cookies, headers} from "next/headers";
 import { redirect } from "next/navigation";
 import {logoutAdmin} from "@/features/identity/web/logout.action";
-import {coreSessionService} from "@/features/identity/web/authenticated-session";
+import {adminRenderSession} from "@/features/identity/web/admin-render-session";
 import {SESSION_COOKIE_NAME} from "@/features/identity/web/session-cookie";
 
 import type { Metadata } from "next";
@@ -25,7 +25,7 @@ export default async function AdminLayout({
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
 
   const isAdminLoggedIn = token
-      ? await coreSessionService().resolve(token).then(() => true).catch(() => false)
+      ? await adminRenderSession.resolve(token).then(() => true).catch(() => false)
       : false;
 
   return (

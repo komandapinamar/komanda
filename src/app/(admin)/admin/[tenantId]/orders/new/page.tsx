@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { CatalogService } from "@/features/catalog/application/catalog.service";
-import { coreSessionService } from "@/features/identity/web/authenticated-session";
+import { adminRenderSession } from "@/features/identity/web/admin-render-session";
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 import { canAccess } from "@/lib/authorization/permissions";
 import { AdminDirectOrderForm } from "@/features/orders/web/AdminDirectOrderForm";
@@ -17,7 +17,7 @@ export default async function NewDirectOrderPage({
   if (!token) redirect("/login");
   let authority;
   try {
-    authority = await coreSessionService().authorizeTenant(token, tenantId);
+    authority = await adminRenderSession.authorizeTenant(token, tenantId);
   } catch {
     notFound();
   }

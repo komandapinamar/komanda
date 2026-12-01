@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { coreSessionService } from "@/features/identity/web/authenticated-session";
+import { adminRenderSession } from "@/features/identity/web/admin-render-session";
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 import { TenantPresetProvider } from "@/features/tenancy/web/tenant-preset-context";
 import { AdminNavShell } from "@/features/tenancy/web/shells/admin-nav-shell";
@@ -20,7 +20,7 @@ export default async function TenantAdminLayout({
   if (!token) redirect("/login");
   let authority;
   try {
-    authority = await coreSessionService().authorizeTenant(token, tenantId);
+    authority = await adminRenderSession.authorizeTenant(token, tenantId);
   } catch {
     notFound();
   }

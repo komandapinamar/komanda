@@ -2,7 +2,7 @@ import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { RiAddLine, RiArrowRightSLine } from "@remixicon/react";
-import { coreSessionService } from "@/features/identity/web/authenticated-session";
+import { adminRenderSession } from "@/features/identity/web/admin-render-session";
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 import { PublicTenantService } from "@/features/tenancy/application/public-tenant.service";
 import { canAccess } from "@/lib/authorization/permissions";
@@ -15,7 +15,7 @@ export default async function SelectBusinessPage() {
   if (!token) redirect("/login");
   let memberships;
   try {
-    memberships = await coreSessionService().listTenants(token);
+    memberships = await adminRenderSession.listTenants(token);
   } catch {
     redirect("/login");
   }

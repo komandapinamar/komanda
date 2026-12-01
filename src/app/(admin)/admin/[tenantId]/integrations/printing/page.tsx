@@ -3,7 +3,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { tenantLocations } from "@/db/schema";
 import { withTenantTransaction } from "@/db/tenant-transaction";
-import { coreSessionService } from "@/features/identity/web/authenticated-session";
+import { adminRenderSession } from "@/features/identity/web/admin-render-session";
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 import { canAccess } from "@/lib/authorization/permissions";
 import { PrintingIntegrationPanel } from "@/features/printing/web/PrintingIntegrationPanel";
@@ -19,7 +19,7 @@ export default async function TenantPrintingIntegrationPage({
   if (!token) redirect("/login");
   let authority;
   try {
-    authority = await coreSessionService().authorizeTenant(token, tenantId);
+    authority = await adminRenderSession.authorizeTenant(token, tenantId);
   } catch {
     notFound();
   }

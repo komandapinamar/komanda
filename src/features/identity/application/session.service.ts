@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { Role, TenantPreset } from "@/db/schema/platform";
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+export const SESSION_ACTIVITY_INTERVAL_MS = 5 * 60 * 1000;
 
 export type SessionIdentity = {
   sessionId: string;
@@ -11,6 +12,7 @@ export type SessionIdentity = {
   userStatus: "pending_verification" | "active" | "disabled";
   expiresAt: Date;
   revokedAt: Date | null;
+  lastSeenAt?: Date;
 };
 
 export type LiveMembership = {
@@ -123,7 +125,9 @@ export class SessionService {
     ) {
       throw new InvalidSessionError("Invalid session.");
     }
-    await this.repository.touchSession(session.sessionId, session.userId, now);
+    if (!session.lastSeenAt || now.getTime() - session.lastSeenAt.getTime() >= SESSION_ACTIVITY_INTERVAL_MS) {
+      await this.repository.touchSession(session.sessionId, session.userId, now);
+    }
     return session;
   }
 

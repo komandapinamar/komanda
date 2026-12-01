@@ -55,7 +55,7 @@ export default async function ForBusinessesPage() {
             <p className="mt-4 max-w-2xl text-pretty text-lg text-[#c2c2cc]">
               Conectá tu carta QR con el mostrador y la cocina para seguir cada pedido desde que entra hasta que se entrega.
             </p>
-            <Link href="/register" className="mt-6 inline-block rounded-xl bg-white px-3 py-2 text-base font-semibold text-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+            <Link href="/register" prefetch={false} className="mt-6 inline-block rounded-xl bg-white px-3 py-2 text-base font-semibold text-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
               Creá la carta de tu local
             </Link>
           </div>
@@ -98,7 +98,7 @@ export default async function ForBusinessesPage() {
               </div>
             ))}
           </dl>
-          <Link href="/register" className="mt-8 inline-block rounded-xl bg-white px-3 py-2 text-base font-semibold text-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+          <Link href="/register" prefetch={false} className="mt-8 inline-block rounded-xl bg-white px-3 py-2 text-base font-semibold text-black focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
             Creá la carta de tu local
           </Link>
         </section>
@@ -106,7 +106,7 @@ export default async function ForBusinessesPage() {
       <footer className="mx-auto flex max-w-7xl flex-wrap gap-4 px-6 pb-8 text-sm text-[#c2c2cc] md:px-8">
         <Link href="/about" className="underline underline-offset-4">Sobre Komanda</Link>
         <Link href="/" className="underline underline-offset-4">Ver comercios</Link>
-        <Link href="/login" className="underline underline-offset-4">Entrar a Komanda Business</Link>
+        <Link href="/login" prefetch={false} className="underline underline-offset-4">Entrar a Komanda Business</Link>
       </footer>
     </div>
   );

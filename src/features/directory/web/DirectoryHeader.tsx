@@ -17,6 +17,7 @@ export function DirectoryHeader({ currentPage }: { currentPage?: "about" } = {})
         </Link>
         <Link
           href="/login"
+          prefetch={false}
           className={`komanda-logo ${styles.navLink} ${styles.navRight}`}
         >
           Business

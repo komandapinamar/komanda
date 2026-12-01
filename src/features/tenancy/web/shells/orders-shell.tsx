@@ -1,9 +1,15 @@
 "use client";
 
+import { lazy } from "react";
 import { useTenantPreset } from "@/features/tenancy/web/tenant-preset-context";
-import AdminOrdersLive from "@/features/orders/web/AdminOrdersLive";
-import { ExpressOrdersLive } from "@/features/orders/web/ExpressOrdersLive";
 import type { AdminDashboardOrder } from "@/types/types";
+
+const AdminOrdersLive = lazy(() => import("@/features/orders/web/AdminOrdersLive"));
+const ExpressOrdersLive = lazy(() =>
+  import("@/features/orders/web/ExpressOrdersLive").then(({ ExpressOrdersLive }) => ({
+    default: ExpressOrdersLive,
+  })),
+);
 
 export function OrdersShell({
   tenantId,

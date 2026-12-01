@@ -5,6 +5,7 @@ import {
   type TenantTransaction,
 } from "@/db/tenant-transaction";
 import type { TenantContext } from "@/lib/tenant-context/types";
+import type { TenantPreset } from "@/db/schema/platform";
 import { appendAuditEvent } from "@/lib/audit/audit.service";
 import { appendOutboxEvent } from "@/lib/outbox/outbox.service";
 import {
@@ -169,6 +170,19 @@ export class CatalogService {
       const repository = new CatalogRepository(transaction, context.tenantId);
       await requireCatalogManagement(repository);
       return repository.listItemsWithMedia();
+    });
+  }
+
+  loadEditor(context: TenantContext, preset: TenantPreset) {
+    return withTenantTransaction(context, async (transaction) => {
+      const repository = new CatalogRepository(transaction, context.tenantId);
+      await requireCatalogManagement(repository);
+      const includeMenuExtras = preset !== "express_retail";
+      const categories = await repository.listCategories();
+      const items = await repository.listItemsWithMedia(includeMenuExtras);
+      const addonGroups = includeMenuExtras ? await repository.listAddonGroupsWithOptions() : [];
+      const combos = includeMenuExtras ? await repository.listCombosWithItems() : [];
+      return { categories, items, addonGroups, combos };
     });
   }
 

@@ -380,6 +380,7 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
                     </p>
                     <Link
                       href="/login"
+                      prefetch={false}
                       className="inline-flex h-9 items-center justify-center rounded-full bg-[#f4f3f1] px-5 text-sm font-medium text-[#141416] transition hover:bg-white"
                     >
                       Ir al panel de administración
@@ -424,6 +425,7 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
             <Link
               className="komanda-logo font-sans text-sm font-normal tracking-tighter text-white normal-case transition hover:opacity-80"
               href="/login"
+              prefetch={false}
             >
               Komanda Business
             </Link>
