@@ -3,6 +3,11 @@ import { tenantOrders } from "@/db/schema";
 import { withTenantIdTransaction } from "@/db/tenant-transaction";
 import { PublicOrderStatus } from "@/features/orders/web/PublicOrderStatus";
 
+import type { Metadata } from "next";
+import { noIndex } from "@/lib/config/public-seo";
+
+export const metadata: Metadata = { robots: noIndex };
+
 const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export default async function OrderStatusPage({

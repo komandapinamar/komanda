@@ -15,6 +15,7 @@ export interface ClassicMenuViewProps {
   categories: Category[];
   items: MenuItem[];
   tenantSlug?: string;
+  tenantName?: string;
   orderingAvailable?: boolean;
   preset?: TenantPreset;
   showReelsLink?: boolean;
@@ -24,6 +25,7 @@ export default function ClassicMenuView({
   categories,
   items,
   tenantSlug,
+  tenantName,
   orderingAvailable = true,
   preset = "gastronomy",
   showReelsLink = false,
@@ -144,7 +146,7 @@ export default function ClassicMenuView({
                 </h2>
               ) : null}
               <h1 className="text-3xl font-medium tracking-tight sm:text-4xl">
-                Vidriera Digital y Precios
+                Vidriera Digital y Precios{tenantName ? ` de ${tenantName}` : ""}
               </h1>
               <p
                 data-testid="storefront-express-legend"
@@ -163,7 +165,7 @@ export default function ClassicMenuView({
                 </h2>
               ) : null}
               <h1 className="text-3xl font-medium tracking-tight sm:text-4xl">
-                Nuestro menu
+                {tenantName ? `Menú de ${tenantName}` : "Nuestro menu"}
               </h1>
               <p className="max-w-2xl text-sm text-[#9b9ba4] sm:text-base">
                 Selecciona categorias y agregá productos al carrito.

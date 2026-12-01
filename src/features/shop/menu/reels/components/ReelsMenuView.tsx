@@ -19,6 +19,7 @@ export interface ReelsMenuViewProps {
   categories: Category[];
   items: MenuItem[];
   tenantSlug?: string;
+  tenantName?: string;
   orderingAvailable?: boolean;
 }
 
@@ -26,6 +27,7 @@ export default function ReelsMenuView({
   categories,
   items,
   tenantSlug,
+  tenantName,
   orderingAvailable = true,
 }: ReelsMenuViewProps) {
   const cartContext = useOptionalCart();
@@ -170,6 +172,7 @@ export default function ReelsMenuView({
     >
       {tenantSlug ? <MenuAnalyticsTracker tenantSlug={tenantSlug} /> : null}
 
+      {tenantName ? <h1 className="sr-only">Menú de {tenantName}</h1> : null}
       <ReelFeedContainer>
         {/* Reels vertical feed */}
         {feedItems.length > 0 ? (

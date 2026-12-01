@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 
 export const metadata: Metadata = {
   title: "Komanda",
-  description: "Your ticketing home",
+  description: "Encontrá comercios, explorá sus cartas y hacé tu pedido online con Komanda.",
 };
 
 export const viewport: Viewport = {
@@ -29,7 +29,7 @@ export default async function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en">
+    <html lang="es-AR">
       <body
         className={`${instrumentSans.className} ${instrumentSans.variable} ${geistMono.variable} bg-[var(--color-accent-primary)] antialiased overflow-x-hidden`}
       >
