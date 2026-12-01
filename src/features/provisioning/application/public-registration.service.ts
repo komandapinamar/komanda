@@ -166,7 +166,7 @@ export class PublicRegistrationService {
           }
           userId = existingUser.id;
         } else if (existingUser) {
-          const passwordMatches = await this.verifyPassword(
+          const passwordMatches = existingUser.passwordHash && await this.verifyPassword(
             registrationPassword!,
             existingUser.passwordHash,
           );

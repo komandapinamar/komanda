@@ -127,7 +127,7 @@ export class DatabaseProvisioningRepository {
           .limit(1);
         if (
           existingUser &&
-          !(await input.verifyExistingPassword(existingUser.passwordHash))
+          (!existingUser.passwordHash || !(await input.verifyExistingPassword(existingUser.passwordHash)))
         ) {
           throw new ProvisioningConflictError("Owner identity cannot be linked.");
         }

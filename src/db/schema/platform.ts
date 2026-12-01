@@ -97,7 +97,8 @@ export const users = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     email: text("email").notNull(),
     normalizedEmail: text("normalized_email").notNull(),
-    passwordHash: text("password_hash").notNull(),
+    passwordHash: text("password_hash"),
+    googleSubject: text("google_subject").unique(),
     status: text("status")
       .$type<UserStatus>()
       .default("pending_verification")

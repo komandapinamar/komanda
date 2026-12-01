@@ -18,6 +18,7 @@ import type { LocationAddress } from "@/features/location/application/location.s
 import { Button } from "@/components/base/buttons/button";
 import { Chip } from "@/components/base/badges/chip";
 import { Divider } from "@/components/base/divider/divider";
+import { GoogleLoginButton } from "./GoogleLoginButton";
 import { CheckboxGlyph } from "@/components/base/checkbox/checkbox-glyph";
 
 type Preset = "gastronomy" | "express_retail";
@@ -138,6 +139,17 @@ export default function BusinessRegistrationWizard({
       </div>
 
       <div className="rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-8">
+        {step === 1 &&
+          (authenticatedEmail ? (
+            <p className="mb-6 text-body-2-regular text-text-secondary">
+              Vas a usar la cuenta {authenticatedEmail}.
+            </p>
+          ) : (
+            <div className="mb-6 flex flex-col gap-4">
+              <GoogleLoginButton />
+              <Divider>o registrate con email</Divider>
+            </div>
+          ))}
         {/* BoardUI Step Indicator */}
         <div className="mb-7 grid grid-cols-3 gap-2 rounded-2lg bg-background-full p-1.5">
           {steps.map((item) => {
