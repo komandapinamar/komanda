@@ -4,6 +4,11 @@ import {logoutAdmin} from "@/features/identity/web/logout.action";
 import {coreSessionService} from "@/features/identity/web/authenticated-session";
 import {SESSION_COOKIE_NAME} from "@/features/identity/web/session-cookie";
 
+import type { Metadata } from "next";
+import { noIndex } from "@/lib/config/public-seo";
+
+export const metadata: Metadata = { robots: noIndex };
+
 export default async function AdminLayout({
   children,
 }: {

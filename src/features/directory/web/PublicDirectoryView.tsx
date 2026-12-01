@@ -429,9 +429,9 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
             </Link>
             <Link
               className="font-medium text-[#d4d4dc] transition hover:text-white"
-              href="/register"
+              href="/para-comercios"
             >
-              Sumar mi comercio
+              Para comercios
             </Link>
           </div>
         </footer>

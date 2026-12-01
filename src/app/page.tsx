@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { getPublicCatalog } from "@/features/shop/menu/services/menu.service";
@@ -5,8 +6,19 @@ import { PublicTenantService, PublicTenantNotFoundError } from "@/features/tenan
 import { buildStorefrontUrl } from "@/features/tenancy/utils/storefront-url";
 import { publicRootDomain } from "@/lib/config/public-site";
 import { PublicDirectoryView } from "@/features/directory/web/PublicDirectoryView";
+import { noIndex, platformUrl, publicPageMetadata } from "@/lib/config/public-seo";
 
 export const dynamic = "force-dynamic";
+
+export async function generateMetadata(): Promise<Metadata> {
+  if ((await headers()).has("x-komanda-tenant-slug")) return { robots: noIndex };
+
+  return publicPageMetadata(
+    platformUrl("/"),
+    "Komanda | Cartas y pedidos online de comercios",
+    "Encontrá comercios, consultá sus cartas y pedí online para retirar. Explorá los locales que ya reciben pedidos con Komanda.",
+  );
+}
 
 export default async function Home() {
   const requestHeaders = await headers();
@@ -18,16 +30,22 @@ export default async function Home() {
     const service = new PublicTenantService();
     const rawTenants = await service.listActiveDirectory();
     const rootDomain = publicRootDomain();
-    const directoryTenants = rawTenants.map((t) => ({
-      ...t,
-      storefrontUrl: buildStorefrontUrl(t.slug, { host, protocol, rootDomain }),
-    }));
+    const directoryTenants = rawTenants.map((tenant) => {
+      const origin = buildStorefrontUrl(tenant.slug, { host, protocol, rootDomain });
+      return {
+        ...tenant,
+        storefrontUrl: tenant.categoriesCount > 0 ? new URL("/order", origin).href : origin,
+      };
+    });
+    const website = { "@context": "https://schema.org", "@type": "WebSite", name: "Komanda", url: platformUrl("/") };
 
     return (
-      <PublicDirectoryView
-        tenants={directoryTenants}
-        rootDomain={rootDomain}
-      />
+      <>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{
+          __html: JSON.stringify(website).replace(/</g, "\\u003c"),
+        }} />
+        <PublicDirectoryView tenants={directoryTenants} rootDomain={rootDomain} />
+      </>
     );
   }
 

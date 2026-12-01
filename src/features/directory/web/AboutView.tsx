@@ -172,6 +172,7 @@ export function AboutView() {
         <Link href="/" className="komanda-logo text-2xl">Komanda</Link>
         <nav aria-label="Más de Komanda">
           <Link href="/">Ver comercios</Link>
+          <Link href="/para-comercios">Para comercios</Link>
           <Link href="/login">Entrar a Business</Link>
         </nav>
       </footer>
