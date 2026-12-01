@@ -38,6 +38,8 @@ export type WorkerDefinition<T> = {
   registerSignals?: boolean;
   /** Cierra el pool de base al terminar. Desactivarlo en tests. */
   closePool?: boolean;
+  /** El proceso compartido puede esperar a todos sus loops antes de exportar. */
+  shutdownTelemetryOnExit?: boolean;
 };
 
 function createInterruptibleSleeper() {
@@ -84,6 +86,7 @@ export async function runWorkerLoop<T>(
     signal,
     registerSignals = true,
     closePool = true,
+    shutdownTelemetryOnExit = true,
   } = definition;
 
   const sleeper = createInterruptibleSleeper();
@@ -149,7 +152,6 @@ export async function runWorkerLoop<T>(
     await sleep(intervalMs);
   }
 
-  await shutdownTelemetry();
   if (registerSignals) {
     process.removeListener("SIGTERM", onSigterm);
     process.removeListener("SIGINT", onSigint);
@@ -162,6 +164,7 @@ export async function runWorkerLoop<T>(
       console.error(`[worker:${name}] Error closing the database pool:`, error);
     }
   }
+  if (shutdownTelemetryOnExit) await shutdownTelemetry();
 
   console.info(`[worker:${name}] Stopped after ${iterations} iteration(s).`);
   return { iterations, last, lastError };

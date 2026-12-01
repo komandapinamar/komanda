@@ -26,19 +26,32 @@ export async function runExpireUnpaidCashOrdersScript() {
   return result;
 }
 
+async function main() {
+  const { loadRuntimeConfig } = await import("@/lib/config");
+  loadRuntimeConfig({ role: "worker" });
+  const { initializeTelemetry, shutdownTelemetry } = await import("@/lib/observability/telemetry");
+  await initializeTelemetry("komanda-expire-unpaid");
+  const { runtimePool } = await import("@/db");
+  try {
+    await runExpireUnpaidCashOrdersScript();
+  } finally {
+    try {
+      await runtimePool.end();
+    } finally {
+      await shutdownTelemetry();
+    }
+  }
+}
+
 if (
   process.argv[1] &&
   (process.argv[1].endsWith("expire-unpaid-cash-orders.ts") ||
     process.argv[1].endsWith("expire-unpaid-cash-orders.js"))
 ) {
-  runExpireUnpaidCashOrdersScript()
-    .then(() => {
-      process.exit(0);
-    })
-    .catch((error) => {
-      process.stderr.write(
-        `[expire-unpaid-cash-orders] Error: ${error instanceof Error ? error.message : String(error)}\n`,
-      );
-      process.exit(1);
-    });
+  main().catch((error) => {
+    process.stderr.write(
+      `[expire-unpaid-cash-orders] Error: ${error instanceof Error ? error.message : String(error)}\n`,
+    );
+    process.exitCode = 1;
+  });
 }

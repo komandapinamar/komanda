@@ -1,14 +1,21 @@
+import { EventEmitter } from "node:events";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { context, metrics, propagation, trace } from "@opentelemetry/api";
+import { logs } from "@opentelemetry/api-logs";
+import { InMemoryLogRecordExporter } from "@opentelemetry/sdk-logs";
+import type { Pool } from "pg";
 import { InMemorySpanExporter } from "@opentelemetry/sdk-trace-base";
 import { InMemoryMetricExporter, AggregationTemporality, DataPointType } from "@opentelemetry/sdk-metrics";
 
-const exporters = vi.hoisted(() => ({ spans: undefined as unknown, metrics: undefined as unknown }));
+const exporters = vi.hoisted(() => ({ spans: undefined as unknown, metrics: undefined as unknown, logs: undefined as unknown }));
 vi.mock("@opentelemetry/exporter-trace-otlp-proto", () => ({
   OTLPTraceExporter: vi.fn(function () { return exporters.spans; }),
 }));
 vi.mock("@opentelemetry/exporter-metrics-otlp-proto", () => ({
   OTLPMetricExporter: vi.fn(function () { return exporters.metrics; }),
+}));
+vi.mock("@opentelemetry/exporter-logs-otlp-proto", () => ({
+  OTLPLogExporter: vi.fn(function () { return exporters.logs; }),
 }));
 
 let telemetry: typeof import("@/lib/observability/telemetry");
@@ -22,6 +29,7 @@ beforeEach(async () => {
   metricExporter = new InMemoryMetricExporter(AggregationTemporality.CUMULATIVE);
   exporters.spans = spans;
   exporters.metrics = metricExporter;
+  exporters.logs = new InMemoryLogRecordExporter();
   vi.stubEnv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://127.0.0.1:4318");
   vi.stubEnv("OTEL_TRACES_SAMPLER_ARG", "1");
   vi.stubEnv("KOMANDA_TELEMETRY_IDENTIFIER_KEY", "synthetic-key-that-is-at-least-32-characters");
@@ -34,9 +42,74 @@ afterEach(async () => {
   metrics.disable();
   context.disable();
   propagation.disable();
+  logs.disable();
 });
 
 describe("manual server telemetry", () => {
+  it("exports unsampled writes and transaction outcomes without SQL or values", async () => {
+    vi.stubEnv("OTEL_TRACES_SAMPLER_ARG", "0");
+    await telemetry.initializeTelemetry();
+    const exporter = exporters.logs as InMemoryLogRecordExporter;
+    const captured: ReturnType<typeof exporter.getFinishedLogRecords> = [];
+    vi.spyOn(exporter, "export").mockImplementation((batch, done) => {
+      captured.push(...batch);
+      done({ code: 0 });
+    });
+
+    const { observeDatabaseWrites } = await import("@/db/write-observer");
+    const pool = new EventEmitter();
+    const databaseError = Object.assign(new Error("contains a private product name"), {
+      code: "23505",
+      constraint: "catalog_items_tenant_name_active_uidx",
+    });
+    const client = Object.assign(new EventEmitter(), {
+      query: vi.fn((text: string, callback?: (error: null, result: { command: string; rowCount: number }) => void) => {
+        if (text.includes("duplicate")) return Promise.reject(databaseError);
+        const result = {
+          command: text.startsWith("WITH") ? "UPDATE" : text.split(" ")[0],
+          rowCount: 1,
+        };
+        if (callback) return callback(null, result);
+        return Promise.resolve(result);
+      }),
+    });
+    observeDatabaseWrites(pool as unknown as Pool, new Set(["catalog_items"]));
+    pool.emit("connect", client);
+
+    await telemetry.withDatabaseLogContext({ correlationId: "private-correlation" }, async () => {
+      await client.query("BEGIN");
+      await client.query("SELECT * FROM catalog_items");
+      await client.query("WITH picked AS (SELECT id FROM catalog_items FOR UPDATE) UPDATE catalog_items SET price = 1");
+      await expect(client.query("INSERT INTO catalog_items VALUES ('duplicate')")).rejects.toBe(databaseError);
+      await client.query("ROLLBACK");
+    });
+    await client.query("BEGIN");
+    await client.query("INSERT INTO catalog_items VALUES ('private product')");
+    await client.query("COMMIT");
+    const callback = vi.fn();
+    client.query("DELETE FROM catalog_items WHERE name = 'private product'", callback);
+    expect(callback).toHaveBeenCalledWith(null, { command: "DELETE", rowCount: 1 });
+    await telemetry.shutdownTelemetry();
+
+    expect(captured.map((entry) => [entry.body, entry.attributes["db.operation.name"], entry.attributes.outcome]))
+      .toEqual([
+        ["database.write", "UPDATE", "executed"],
+        ["database.write", "INSERT", "failed"],
+        ["database.transaction", "ROLLBACK", "rolled_back"],
+        ["database.write", "INSERT", "executed"],
+        ["database.transaction", "COMMIT", "committed"],
+        ["database.write", "DELETE", "committed"],
+      ]);
+    expect(captured[1].attributes).toMatchObject({
+      "db.collection.name": "catalog_items",
+      "db.response.status_code": "23505",
+      "komanda.db.constraint": "catalog_items_tenant_name_active_uidx",
+      "komanda.db.transaction_id": captured[2].attributes["komanda.db.transaction_id"],
+      "komanda.correlationId": expect.stringMatching(/^[a-f0-9]{64}$/),
+    });
+    expect(JSON.stringify(captured.map((entry) => entry.attributes))).not.toMatch(/private|duplicate|SELECT/);
+  });
+
   it("executes business work exactly once if instrumentation itself fails", async () => {
     vi.spyOn(trace, "getTracer").mockImplementation(() => { throw new Error("telemetry failure"); });
     const run = vi.fn().mockResolvedValue({ authorized: true });

@@ -3,6 +3,7 @@ import "server-only";
 import { sql } from "drizzle-orm";
 import { db } from "@/db";
 import type { TenantContext } from "@/lib/tenant-context/types";
+import { withDatabaseLogContext } from "@/lib/observability/telemetry";
 
 export type TenantTransaction = Parameters<
   Parameters<typeof db.transaction>[0]
@@ -12,6 +13,13 @@ export type PlatformServiceContext = {
   serviceId: string;
   correlationId: string;
 };
+
+function transactionWithLogContext<T>(
+  identifiers: { tenantId?: string; correlationId?: string },
+  callback: (transaction: TenantTransaction) => Promise<T>,
+) {
+  return withDatabaseLogContext(identifiers, () => db.transaction(callback));
+}
 
 export async function setTenantTransactionContext(
   transaction: TenantTransaction,
@@ -26,7 +34,7 @@ export async function withPlatformServiceTransaction<T>(
   context: PlatformServiceContext,
   callback: (transaction: TenantTransaction) => Promise<T>,
 ) {
-  return db.transaction(async (transaction) => {
+  return transactionWithLogContext({ correlationId: context.correlationId }, async (transaction) => {
     await transaction.execute(
       sql`select
         set_config('app.tenant_id', '', true),
@@ -48,7 +56,7 @@ export async function withIdentityTransaction<T>(
   },
   callback: (transaction: TenantTransaction) => Promise<T>,
 ) {
-  return db.transaction(async (transaction) => {
+  return transactionWithLogContext({ tenantId: input.tenantId, correlationId: input.correlationId }, async (transaction) => {
     await transaction.execute(
       sql`select
         set_config('app.tenant_id', ${input.tenantId ?? ""}, true),
@@ -81,7 +89,7 @@ export async function withTenantTransaction<T>(
   context: TenantContext,
   callback: (transaction: TenantTransaction) => Promise<T>,
 ): Promise<T> {
-  return db.transaction(async (transaction) => {
+  return transactionWithLogContext({ tenantId: context.tenantId, correlationId: context.correlationId }, async (transaction) => {
     const actor = actorSettings(context);
 
     await transaction.execute(
@@ -101,7 +109,7 @@ export async function withTenantIdTransaction<T>(
   tenantId: string,
   callback: (transaction: TenantTransaction) => Promise<T>,
 ): Promise<T> {
-  return db.transaction(async (transaction) => {
+  return transactionWithLogContext({ tenantId }, async (transaction) => {
     await transaction.execute(
       sql`select set_config('app.tenant_id', ${tenantId}, true)`,
     );

@@ -3,12 +3,15 @@ import "server-only";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { createHmac } from "node:crypto";
 import { metrics, ROOT_CONTEXT, SpanStatusCode, trace, type Attributes } from "@opentelemetry/api";
+import { logs, SeverityNumber } from "@opentelemetry/api-logs";
 import { NodeSDK } from "@opentelemetry/sdk-node";
 import { resourceFromAttributes } from "@opentelemetry/resources";
 import { BatchSpanProcessor, TraceIdRatioBasedSampler } from "@opentelemetry/sdk-trace-base";
 import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
 import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
 import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
+import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
+import { BatchLogRecordProcessor } from "@opentelemetry/sdk-logs";
 import { config, ConfigurationError } from "@/lib/config";
 import type { MetricFields } from "./metrics";
 
@@ -20,21 +23,29 @@ const operations = [
   "print.enqueue", "outbox.deliver",
 ] as const;
 export type Operation = typeof operations[number];
-const serviceNames = ["komanda-web", "komanda-fastify", "komanda-outbox", "komanda-reconcile"] as const;
+const serviceNames = [
+  "komanda-web", "komanda-fastify", "komanda-outbox", "komanda-reconcile",
+  "komanda-whatsapp", "komanda-expire-unpaid",
+] as const;
 const identities = ["tenantId", "orderId", "paymentAttemptId", "attemptId", "jobId", "correlationId", "eventId"] as const;
 type Identifiers = Partial<Record<typeof identities[number], string | undefined>>;
 type PendingEvent = { event: string; fields: MetricFields };
 type TelemetryState = {
   pending: AsyncLocalStorage<PendingEvent[]>;
+  databaseContext: AsyncLocalStorage<Identifiers>;
   sdk?: NodeSDK;
   starting?: Promise<void>;
   stopping?: Promise<void>;
   record?: (event: string, fields: MetricFields) => void;
+  databaseLog?: ReturnType<typeof logs.getLogger>;
 };
 // Next instrumentation and route bundles can load separate copies of this module.
 // Share lifecycle and deferred events across those copies and development reloads.
 const processState = globalThis as typeof globalThis & { __komandaTelemetry?: TelemetryState };
-const state = processState.__komandaTelemetry ??= { pending: new AsyncLocalStorage<PendingEvent[]>() };
+const state = processState.__komandaTelemetry ??= {
+  pending: new AsyncLocalStorage<PendingEvent[]>(),
+  databaseContext: new AsyncLocalStorage<Identifiers>(),
+};
 const pending = state.pending;
 
 // These finite vocabularies are the entire metric-label contract.
@@ -82,6 +93,31 @@ function protectedAttributes(fields: Identifiers): Attributes {
 
 export function operationIdentifiers(fields: Identifiers) {
   try { trace.getActiveSpan()?.setAttributes(protectedAttributes(fields)); } catch { /* Best effort. */ }
+}
+
+export function withDatabaseLogContext<T>(identifiers: Identifiers, run: () => T): T {
+  return state.databaseContext.run(identifiers, run);
+}
+
+export function databaseLogContext() {
+  return state.databaseContext.getStore();
+}
+
+export function recordDatabaseLog(
+  event: "database.write" | "database.transaction",
+  attributes: Attributes,
+  identifiers: Identifiers | undefined,
+) {
+  bestEffort(() => {
+    const failed = attributes.outcome === "failed" || attributes.outcome === "unknown";
+    state.databaseLog?.emit({
+      eventName: event,
+      body: event,
+      severityNumber: failed ? SeverityNumber.ERROR : SeverityNumber.INFO,
+      severityText: failed ? "ERROR" : "INFO",
+      attributes: { ...attributes, ...protectedAttributes(identifiers ?? {}) },
+    });
+  });
 }
 
 export function recordMetric(event: string, fields: MetricFields) {
@@ -275,10 +311,20 @@ export function initializeTelemetry(serviceName = config.telemetry.serviceName()
           exportIntervalMillis: 15000, exportTimeoutMillis: 3000,
         }),
         instrumentations: [],
-        logRecordProcessors: [],
+        logRecordProcessors: [new BatchLogRecordProcessor(new OTLPLogExporter({
+          url: `${settings.endpoint}/v1/logs`,
+          headers: settings.headers,
+          timeoutMillis: 2000,
+        }), {
+          maxQueueSize: 2048,
+          maxExportBatchSize: 256,
+          scheduledDelayMillis: 5000,
+          exportTimeoutMillis: 2000,
+        })],
         textMapPropagator: { inject() {}, extract: (context) => context, fields: () => [] },
       });
       state.sdk.start();
+      state.databaseLog = logs.getLogger("komanda.database");
       // Use API after SDK registration; no instruments/exporters exist while disabled.
       const meter = sdkMeter();
       const events = meter.createCounter("komanda.events", { description: "Best-effort event counts, not a financial ledger" });
@@ -298,6 +344,7 @@ export function initializeTelemetry(serviceName = config.telemetry.serviceName()
       diagnostics = `[telemetry] ${settings.serviceName} (${settings.environment}) -> ${new URL(settings.endpoint).host}`;
     } catch (error) {
       state.record = undefined;
+      state.databaseLog = undefined;
       // Configuration problems are fatal in prod/stg: telemetry is required.
       const report = error instanceof ConfigurationError ? error.problems : ["Unexpected telemetry initialization failure."];
       // In test, an absent endpoint simply disables export; an explicitly
@@ -325,7 +372,11 @@ export function shutdownTelemetry(): Promise<void> {
         new Promise<void>((resolve) => { timer = setTimeout(resolve, 3500); timer.unref(); }),
       ]);
     } catch { /* Best effort. */ }
-    finally { if (timer) clearTimeout(timer); state.record = undefined; }
+    finally {
+      if (timer) clearTimeout(timer);
+      state.record = undefined;
+      state.databaseLog = undefined;
+    }
   })();
   return state.stopping;
 }

@@ -24,6 +24,8 @@ export async function runWhatsAppDispatchScript(once = process.argv.includes("--
     throw new Error("Configure at least one WhatsApp template.");
   }
 
+  const { initializeTelemetry, shutdownTelemetry } = await import("@/lib/observability/telemetry");
+  await initializeTelemetry("komanda-whatsapp");
   const { runWorkerLoop } = await import("@/workers/runtime/worker-runtime");
   const { runtimePool } = await import("@/db");
 
@@ -40,6 +42,7 @@ export async function runWhatsAppDispatchScript(once = process.argv.includes("--
         intervalMs: 5 * 60 * 1000,
         once,
         closePool: false,
+        shutdownTelemetryOnExit: false,
         run,
       }),
     ));
@@ -48,7 +51,11 @@ export async function runWhatsAppDispatchScript(once = process.argv.includes("--
       if (result.value.lastError) throw result.value.lastError;
     }
   } finally {
-    await runtimePool.end();
+    try {
+      await runtimePool.end();
+    } finally {
+      await shutdownTelemetry();
+    }
   }
 }
 
