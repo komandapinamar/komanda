@@ -1,6 +1,6 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
-import { coreSessionService } from "@/features/identity/web/authenticated-session";
+import { adminRenderSession } from "@/features/identity/web/admin-render-session";
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 import { canAccess } from "@/lib/authorization/permissions";
 import { DiscountService } from "@/features/discounts/application/discount.service";
@@ -18,7 +18,7 @@ export default async function DiscountsPage({
 
   let authority;
   try {
-    authority = await coreSessionService().authorizeTenant(token, tenantId);
+    authority = await adminRenderSession.authorizeTenant(token, tenantId);
   } catch {
     notFound();
   }

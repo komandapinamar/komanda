@@ -1,8 +1,7 @@
 import "server-only";
 
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
-import { sql } from "drizzle-orm";
+import { and, eq, isNull, lte, sql } from "drizzle-orm";
 import { tenantLocations, tenantMemberships, tenants, userSessions, users } from "@/db/schema";
 import {
   withIdentityTransaction,
@@ -14,6 +13,7 @@ import type {
   SessionRepository,
   TenantLocationSummary,
 } from "@/features/identity/application/session.service";
+import { SESSION_ACTIVITY_INTERVAL_MS } from "@/features/identity/application/session.service";
 
 export class DatabaseSessionRepository implements SessionRepository {
   async findCredentialByEmail(normalizedEmail: string) {
@@ -82,6 +82,7 @@ export class DatabaseSessionRepository implements SessionRepository {
           userStatus: user.status,
           expiresAt: session.expiresAt,
           revokedAt: session.revokedAt,
+          lastSeenAt: session.lastSeenAt,
         };
       },
     );
@@ -95,7 +96,12 @@ export class DatabaseSessionRepository implements SessionRepository {
           .update(userSessions)
           .set({ lastSeenAt: seenAt })
           .where(
-            and(eq(userSessions.id, sessionId), eq(userSessions.userId, userId)),
+            and(
+              eq(userSessions.id, sessionId),
+              eq(userSessions.userId, userId),
+              isNull(userSessions.revokedAt),
+              lte(userSessions.lastSeenAt, new Date(seenAt.getTime() - SESSION_ACTIVITY_INTERVAL_MS)),
+            ),
           );
       },
     );
@@ -119,9 +125,19 @@ export class DatabaseSessionRepository implements SessionRepository {
     return withIdentityTransaction(
       { userId, tenantId, correlationId: randomUUID() },
       async (transaction): Promise<LiveMembership | null> => {
-        const [membership] = await transaction
-          .select()
+        const [row] = await transaction
+          .select({
+            id: tenantMemberships.id,
+            tenantId: tenantMemberships.tenantId,
+            role: tenantMemberships.role,
+            status: tenantMemberships.status,
+            tenantStatus: tenants.status,
+            tenantName: tenants.name,
+            tenantSlug: tenants.slug,
+            tenantPreset: tenants.preset,
+          })
           .from(tenantMemberships)
+          .innerJoin(tenants, eq(tenants.id, tenantMemberships.tenantId))
           .where(
             and(
               eq(tenantMemberships.userId, userId),
@@ -129,23 +145,7 @@ export class DatabaseSessionRepository implements SessionRepository {
             ),
           )
           .limit(1);
-        const [tenant] = await transaction
-          .select()
-          .from(tenants)
-          .where(eq(tenants.id, tenantId))
-          .limit(1);
-        return membership && tenant
-          ? {
-              id: membership.id,
-              tenantId,
-              role: membership.role,
-              status: membership.status,
-              tenantStatus: tenant.status,
-              tenantName: tenant.name,
-              tenantSlug: tenant.slug,
-              tenantPreset: tenant.preset,
-            }
-          : null;
+        return row ?? null;
       },
     );
   }

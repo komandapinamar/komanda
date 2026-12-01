@@ -1,14 +1,20 @@
 "use client";
 
 import { FormEvent, useMemo, useState } from "react";
-import { MediaUploader } from "@/features/catalog/web/MediaUploader";
-import { ProductBarcodeScanner } from "@/features/catalog/web/ProductBarcodeScanner";
+import dynamic from "next/dynamic";
 import {
   catalogFetch,
   catalogHeaders,
   CatalogRequestError,
   normalizeMoneyInput,
 } from "@/features/catalog/web/catalog-client";
+
+const MediaUploader = dynamic(() => import("./MediaUploader").then((module) => module.MediaUploader), {
+  loading: () => <p role="status">Cargando el selector de archivos…</p>,
+});
+const ProductBarcodeScanner = dynamic(
+  () => import("./ProductBarcodeScanner").then((module) => module.ProductBarcodeScanner),
+);
 
 type Category = {
   id: string;
@@ -439,6 +445,8 @@ export function CatalogEditor({
                         <img
                           src={item.imageUrl}
                           alt=""
+                          loading="lazy"
+                          decoding="async"
                           className="h-full w-full object-cover"
                         />
                       ) : (
@@ -1659,6 +1667,8 @@ function ComboPanel({
                           <img
                             src={combo.imageUrl}
                             alt={combo.name}
+                            loading="lazy"
+                            decoding="async"
                             className="size-12 shrink-0 rounded-xl object-cover ring-1 ring-white/12"
                           />
                         ) : null}

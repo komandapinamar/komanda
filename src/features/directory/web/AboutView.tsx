@@ -161,7 +161,7 @@ export function AboutView() {
             <p className="text-pretty text-lg">
               Cargá lo que vendés, armá tu menú y compartí el QR en el local.
             </p>
-            <Link href="/register" className={styles.primaryLink}>
+            <Link href="/register" prefetch={false} className={styles.primaryLink}>
               Sumar mi comercio <span aria-hidden="true">↗</span>
             </Link>
           </div>
@@ -173,7 +173,7 @@ export function AboutView() {
         <nav aria-label="Más de Komanda">
           <Link href="/">Ver comercios</Link>
           <Link href="/para-comercios">Para comercios</Link>
-          <Link href="/login">Entrar a Business</Link>
+          <Link href="/login" prefetch={false}>Entrar a Business</Link>
         </nav>
       </footer>
     </div>

@@ -2,7 +2,7 @@ import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { CatalogService } from "@/features/catalog/application/catalog.service";
 import { CatalogShell } from "@/features/tenancy/web/shells/catalog-shell";
-import { coreSessionService } from "@/features/identity/web/authenticated-session";
+import { adminRenderSession } from "@/features/identity/web/admin-render-session";
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 import { canAccess, canWriteCatalog } from "@/lib/authorization/permissions";
 import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
@@ -17,7 +17,7 @@ export default async function CatalogPage({
   if (!token) redirect("/login");
   let authority;
   try {
-    authority = await coreSessionService().authorizeTenant(token, tenantId);
+    authority = await adminRenderSession.authorizeTenant(token, tenantId);
   } catch {
     notFound();
   }
@@ -36,12 +36,10 @@ export default async function CatalogPage({
     },
   });
   const service = new CatalogService();
-  const [categories, items, addonGroups, combos] = await Promise.all([
-    service.listCategories(context),
-    service.listItemsWithMedia(context),
-    service.listAddonGroups(context),
-    service.listCombos(context),
-  ]);
+  const { categories, items, addonGroups, combos } = await service.loadEditor(
+    context,
+    authority.membership.tenantPreset ?? "gastronomy",
+  );
 
   const isReadOnly = !canWriteCatalog(authority.membership.role);
 

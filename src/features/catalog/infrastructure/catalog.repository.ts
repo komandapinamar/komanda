@@ -459,13 +459,23 @@ export class CatalogRepository {
    * Vista enriquecida para el backoffice: productos con URLs de media lista
    * para mostrar y los grupos de adicionales vinculados a cada producto.
    */
-  async listItemsWithMedia() {
+  async listItemsWithMedia(includeAddonLinks = true) {
     const videoAssets = alias(mediaAssets, "video_assets");
+    const addonGroupIds = includeAddonLinks
+      ? sql<string[]>`array(
+          select ${itemAddonGroups.addonGroupId}
+          from ${itemAddonGroups}
+          where ${itemAddonGroups.tenantId} = ${catalogItems.tenantId}
+            and ${itemAddonGroups.itemId} = ${catalogItems.id}
+          order by ${itemAddonGroups.sortOrder}
+        )`
+      : sql<string[]>`array[]::uuid[]`;
     const rows = await this.transaction
       .select({
         item: catalogItems,
-        image: mediaAssets,
-        video: videoAssets,
+        imageUrl: sql<string | null>`case when ${mediaAssets.status} = 'ready' then ${mediaAssets.publicUrl} end`,
+        videoUrl: sql<string | null>`case when ${videoAssets.status} = 'ready' then ${videoAssets.publicUrl} end`,
+        addonGroupIds,
       })
       .from(catalogItems)
       .leftJoin(
@@ -485,60 +495,45 @@ export class CatalogRepository {
       .where(eq(catalogItems.tenantId, this.tenantId))
       .orderBy(asc(catalogItems.sortOrder), asc(catalogItems.name));
 
-    const itemIds = rows.map(({ item }) => item.id);
-    const links = itemIds.length
-      ? await this.transaction
-          .select()
-          .from(itemAddonGroups)
-          .where(
-            and(
-              eq(itemAddonGroups.tenantId, this.tenantId),
-              inArray(itemAddonGroups.itemId, itemIds),
-            ),
-          )
-      : [];
-
-    return rows.map(({ item, image, video }) => ({
-      ...item,
-      imageUrl: image?.status === "ready" ? image.publicUrl : null,
-      videoUrl: video?.status === "ready" ? (video.publicUrl ?? null) : null,
-      addonGroupIds: links
-        .filter((link) => link.itemId === item.id)
-        .sort((a, b) => a.sortOrder - b.sortOrder)
-        .map((link) => link.addonGroupId),
-    }));
+    return rows.map(({ item, ...details }) => ({ ...item, ...details }));
   }
 
   async listAddonGroupsWithOptions() {
-    const groups = await this.transaction
-      .select()
+    const rows = await this.transaction
+      .select({ group: addonGroups, option: addonOptions })
       .from(addonGroups)
-      .where(eq(addonGroups.tenantId, this.tenantId))
-      .orderBy(asc(addonGroups.sortOrder), asc(addonGroups.name));
-    if (groups.length === 0) return [];
-    const options = await this.transaction
-      .select()
-      .from(addonOptions)
-      .where(
+      .leftJoin(
+        addonOptions,
         and(
-          eq(addonOptions.tenantId, this.tenantId),
-          inArray(
-            addonOptions.groupId,
-            groups.map((group) => group.id),
-          ),
+          eq(addonOptions.tenantId, addonGroups.tenantId),
+          eq(addonOptions.groupId, addonGroups.id),
           ne(addonOptions.status, "archived"),
         ),
       )
-      .orderBy(asc(addonOptions.sortOrder), asc(addonOptions.name));
-    return groups.map((group) => ({
-      ...group,
-      options: options.filter((option) => option.groupId === group.id),
-    }));
+      .where(eq(addonGroups.tenantId, this.tenantId))
+      .orderBy(
+        asc(addonGroups.sortOrder), asc(addonGroups.name), asc(addonGroups.id),
+        asc(addonOptions.sortOrder), asc(addonOptions.name),
+      );
+    const groups = new Map<string, typeof addonGroups.$inferSelect & {
+      options: Array<typeof addonOptions.$inferSelect>;
+    }>();
+    for (const { group, option } of rows) {
+      const entry = groups.get(group.id) ?? { ...group, options: [] };
+      if (option) entry.options.push(option);
+      groups.set(group.id, entry);
+    }
+    return [...groups.values()];
   }
 
   async listCombosWithItems() {
-    const combos = await this.transaction
-      .select({ combo: catalogCombos, image: mediaAssets })
+    const rows = await this.transaction
+      .select({
+        combo: catalogCombos,
+        imageUrl: sql<string | null>`case when ${mediaAssets.status} = 'ready' then ${mediaAssets.publicUrl} end`,
+        line: comboItems,
+        itemName: catalogItems.name,
+      })
       .from(catalogCombos)
       .leftJoin(
         mediaAssets,
@@ -547,40 +542,35 @@ export class CatalogRepository {
           eq(mediaAssets.id, catalogCombos.imageAssetId),
         ),
       )
-      .where(eq(catalogCombos.tenantId, this.tenantId))
-      .orderBy(asc(catalogCombos.name));
-    if (combos.length === 0) return [];
-    const lines = await this.transaction
-      .select({ line: comboItems, itemName: catalogItems.name })
-      .from(comboItems)
-      .innerJoin(
+      .leftJoin(
+        comboItems,
+        and(eq(comboItems.tenantId, catalogCombos.tenantId), eq(comboItems.comboId, catalogCombos.id)),
+      )
+      .leftJoin(
         catalogItems,
         and(
           eq(catalogItems.tenantId, comboItems.tenantId),
           eq(catalogItems.id, comboItems.itemId),
         ),
       )
-      .where(
-        and(
-          eq(comboItems.tenantId, this.tenantId),
-          inArray(
-            comboItems.comboId,
-            combos.map(({ combo }) => combo.id),
-          ),
-        ),
-      )
-      .orderBy(asc(comboItems.sortOrder));
-    return combos.map(({ combo, image }) => ({
-      ...combo,
-      imageUrl: image?.status === "ready" ? image.publicUrl : null,
-      items: lines
-        .filter(({ line }) => line.comboId === combo.id)
-        .map(({ line, itemName }) => ({
+      .where(eq(catalogCombos.tenantId, this.tenantId))
+      .orderBy(asc(catalogCombos.name), asc(catalogCombos.id), asc(comboItems.sortOrder));
+    const combos = new Map<string, typeof catalogCombos.$inferSelect & {
+      imageUrl: string | null;
+      items: Array<{ itemId: string; itemName: string; quantity: number; sortOrder: number }>;
+    }>();
+    for (const { combo, imageUrl, line, itemName } of rows) {
+      const entry = combos.get(combo.id) ?? { ...combo, imageUrl, items: [] };
+      if (line && itemName !== null) {
+        entry.items.push({
           itemId: line.itemId,
           itemName,
           quantity: line.quantity,
           sortOrder: line.sortOrder,
-        })),
-    }));
+        });
+      }
+      combos.set(combo.id, entry);
+    }
+    return [...combos.values()];
   }
 }

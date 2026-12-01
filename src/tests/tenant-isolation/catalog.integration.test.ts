@@ -84,6 +84,38 @@ describe("catalog tenant isolation", () => {
           status: "active",
         });
 
+        const addonGroup = await service.createAddonGroup(contextA, {
+          name: "Extras",
+          minSelected: 0,
+          maxSelected: 1,
+          options: [{ name: "Queso", priceDelta: "1.00" }],
+        });
+        const product = await service.createItem(contextA, {
+          categoryId: categoryA.id,
+          name: "Producto",
+          price: "10.00",
+          currency: "ARS",
+          addonGroupIds: [addonGroup.id],
+        });
+        const combo = await service.createCombo(contextA, {
+          categoryId: categoryA.id,
+          name: "Combo",
+          price: "20.00",
+          currency: "ARS",
+          items: [{ itemId: product.id, quantity: 2 }],
+        });
+
+        const menu = await service.loadEditor(contextA, "gastronomy");
+        expect(menu.categories.map(({ id }) => id)).toEqual([categoryA.id]);
+        expect(menu.items).toMatchObject([{ id: product.id, addonGroupIds: [addonGroup.id] }]);
+        expect(menu.addonGroups).toMatchObject([{ id: addonGroup.id, options: [{ name: "Queso" }] }]);
+        expect(menu.combos).toMatchObject([{ id: combo.id, items: [{ itemName: product.name, quantity: 2 }] }]);
+        const retail = await service.loadEditor(contextA, "express_retail");
+        expect(retail.categories).toEqual(menu.categories);
+        expect(retail.items).toMatchObject([{ id: product.id, addonGroupIds: [] }]);
+        expect(retail.addonGroups).toEqual([]);
+        expect(retail.combos).toEqual([]);
+
         await expect(
           service.updateCategory(contextA, categoryB.id, {
             name: "foreign",
