@@ -74,13 +74,6 @@
   background: #302e41;
   color: white;
 }
-.clock {
-  background:
-    radial-gradient(circle, #ebf3ec 0 48%, transparent 49%),
-    repeating-conic-gradient(from -1deg, #88988c 0 1deg, #fafcf8 1deg 6deg);
-  box-shadow: inset 0 0 0 2px #fff;
-}
-
 .revenueBars {
   height: clamp(10rem, 22dvh, 18rem);
 }
@@ -146,7 +139,6 @@
   align-items: center;
   gap: 0.85rem;
   min-height: 4.5rem;
-  border-radius: 1.65rem;
   padding: 0.65rem 0.85rem;
 }
 .operationIcon {
@@ -239,13 +231,19 @@
 }
 .clock {
   position: relative;
+  isolation: isolate;
   width: min(100%, clamp(12rem, 21vw, 18rem));
   aspect-ratio: 1;
-  border: 0.3rem solid #f8fbf9;
   border-radius: 50%;
-  background:
-    radial-gradient(circle, #f5f8f6 0 48%, transparent 49%),
-    repeating-conic-gradient(from -1deg, #aebfb4 0 1deg, #fafcfb 1deg 6deg);
+  background: none;
+}
+.clockFace {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 4px #3345382b);
 }
 .clockArc {
   position: absolute;
@@ -298,6 +296,7 @@
 .clockCrown,
 .clockPusher {
   position: absolute;
+  z-index: -2;
   background: linear-gradient(#f6fbf6, #b4c6bb);
   border-radius: 0.25rem 0.25rem 0.1rem 0.1rem;
   box-shadow:
@@ -311,11 +310,17 @@
   height: 8%;
 }
 .clockPusher {
-  left: 77%;
-  top: -1%;
+  top: 3%;
   width: 10%;
-  height: 7%;
+  height: 10%;
+}
+.clockPusher[data-side="right"] {
+  right: 13%;
   transform: rotate(38deg);
+}
+.clockPusher[data-side="left"] {
+  left: 13%;
+  transform: rotate(-38deg);
 }
 .board > div:nth-child(3) article:last-child {
   display: flex;

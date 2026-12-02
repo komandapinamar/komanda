@@ -1,3 +1,4 @@
+import cardStyles from "@/styles/backoffice-card.module.css";
 import {
   RiArrowUpLine,
   RiRobot2Fill,
@@ -7,7 +8,7 @@ import {
 export function BackofficeChatPreview() {
   return (
     <article
-      className="relative isolate flex min-h-64 flex-col overflow-hidden rounded-3xl bg-[#2d2b2d] p-5 text-white sm:p-6"
+      className={`${cardStyles.surface} relative isolate flex min-h-64 flex-col overflow-hidden bg-[#2d2b2d] p-5 text-white sm:p-6`}
       aria-labelledby="backoffice-chat-heading"
     >
       <h2

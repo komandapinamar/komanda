@@ -1,13 +1,14 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import {
   RiArrowRightUpLine,
   RiCloseLine,
   RiLayoutGrid2Fill,
   RiAlarmWarningFill,
 } from "@remixicon/react";
-import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
+import { WeeklyDemandChart } from "./WeeklyDemandChart";
+import cardStyles from "@/styles/backoffice-card.module.css";
 import { fetchDashboardAnalytics } from "./analytics-http";
 import { BackofficeSkeleton } from "@/features/tenancy/web/BackofficeSkeleton";
 import styles from "./Overview.module.css";
@@ -27,7 +28,7 @@ const ars = new Intl.NumberFormat("es-AR", {
   currency: "ARS",
   maximumFractionDigits: 0,
 });
-const card = "relative min-w-0 rounded-3xl p-5 sm:p-6";
+const card = `relative min-w-0 p-5 sm:p-6 ${cardStyles.surface}`;
 const title = "text-2xl font-semibold tracking-tight xl:text-3xl";
 const ranges = [
   { days: 7, label: "Últimos 7 días" },
@@ -119,7 +120,6 @@ export default function Overview({
     );
   }
   const { financial, revenueTimeline, peakHoursHeatmap, location } = data;
-  const fillId = useId();
   const [selected, setSelected] = useState<string | null>(null);
   const selectedRow =
     revenueTimeline.find((row) => row.bucket === selected) ??
@@ -237,7 +237,10 @@ export default function Overview({
                   ["Ingresos", financial.totalRevenue],
                   ["Ticket promedio", financial.avgOrderValue],
                 ].map(([label, value]) => (
-                  <div key={label} className="rounded-2xl bg-white/25 p-3">
+                  <div
+                    key={label}
+                    className={`${cardStyles.compact} bg-white/25 p-3`}
+                  >
                     <p>{label}</p>
                     <strong className="text-2xl">
                       {ars.format(Number(value))}
@@ -250,7 +253,9 @@ export default function Overview({
         )}
       </article>
       <div className="grid gap-4">
-        <article className={styles.operation + " bg-[#333133] text-white"}>
+        <article
+          className={`${styles.operation} ${cardStyles.surface} bg-[#333133] text-white`}
+        >
           <span className={styles.operationIcon}>
             <RiAlarmWarningFill size={22} aria-hidden />
           </span>
@@ -283,39 +288,7 @@ export default function Overview({
               </div>
             ))}
           </div>
-          <div
-            className="relative z-10 mt-3 h-16 w-full min-w-0"
-            aria-label="Pedidos por día de la semana"
-          >
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart
-                data={demandData}
-                margin={{ top: 4, right: 5, bottom: 2, left: 5 }}
-              >
-                <defs>
-                  <linearGradient id={fillId} x2="0" y2="1">
-                    <stop stopColor="#ffab86" stopOpacity={0.72} />
-                    <stop offset="100%" stopColor="#ffab86" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <XAxis dataKey="day" hide />
-                <Tooltip
-                  contentStyle={{ color: "#202023", fontSize: 12 }}
-                  formatter={(value) => [value, "Pedidos"]}
-                />
-                <Area
-                  dataKey="orders"
-                  type="monotone"
-                  stroke="#ffd0a9"
-                  strokeWidth={2}
-                  fill={`url(#${fillId})`}
-                  dot={{ r: 2, fill: "#ffdecb" }}
-                  activeDot={{ r: 4 }}
-                  isAnimationActive={false}
-                />
-              </AreaChart>
-            </ResponsiveContainer>
-          </div>
+          <WeeklyDemandChart data={demandData} />
           <p className={styles.legend}>
             <span /> Pedidos respecto del día pico
           </p>
@@ -350,6 +323,58 @@ export default function Overview({
                   : `Hora pico: ${hour}:00`
               }
             >
+              <span className={styles.clockCrown} aria-hidden />
+              <span
+                className={styles.clockPusher}
+                data-side="left"
+                aria-hidden
+              />
+              <span
+                className={styles.clockPusher}
+                data-side="right"
+                aria-hidden
+              />
+              <svg
+                className={styles.clockFace}
+                viewBox="0 0 320 320"
+                width="320"
+                height="320"
+                aria-hidden="true"
+                shapeRendering="geometricPrecision"
+              >
+                <circle
+                  cx="160"
+                  cy="160"
+                  r="158"
+                  fill="#f7faf8"
+                  stroke="#ffffff"
+                  strokeWidth="3"
+                />
+                {Array.from({ length: 120 }, (_, index) => {
+                  const major = index % 10 === 0;
+                  return (
+                    <line
+                      key={index}
+                      x1="160"
+                      x2="160"
+                      y1="8"
+                      y2={major ? "20" : "13"}
+                      transform={`rotate(${index * 3} 160 160)`}
+                      stroke={major ? "#61756b" : "#b8c8c0"}
+                      strokeWidth={major ? "1.6" : "0.8"}
+                      strokeLinecap="round"
+                    />
+                  );
+                })}
+                <circle
+                  cx="160"
+                  cy="160"
+                  r="105"
+                  fill="none"
+                  stroke="#dde5df"
+                  strokeWidth="1"
+                />
+              </svg>
               <span className={styles.clockArc} aria-hidden />
               <span className={styles.clockCenter} aria-hidden />
               {hour != null && (
@@ -359,8 +384,6 @@ export default function Overview({
                   aria-hidden
                 />
               )}
-              <span className={styles.clockCrown} aria-hidden />
-              <span className={styles.clockPusher} aria-hidden />
               <div aria-hidden="true">
                 {Array.from({ length: 12 }, (_, index) => {
                   const angle = (index * Math.PI) / 6;

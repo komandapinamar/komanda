@@ -1,0 +1,9 @@
+.surface {
+  border-radius: 1.75rem;
+  corner-shape: squircle;
+}
+
+.compact {
+  border-radius: 1rem;
+  corner-shape: squircle;
+}
