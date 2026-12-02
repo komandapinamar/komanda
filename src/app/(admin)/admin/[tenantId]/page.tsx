@@ -1,3 +1,4 @@
+import { DashboardViewport } from "@/features/analytics/web/DashboardViewport";
 import { BackofficeChatPreview } from "@/features/analytics/web/BackofficeChatPreview";
 import { getAdminNavItems } from "@/features/tenancy/web/admin-nav-items";
 import { cookies } from "next/headers";
@@ -33,7 +34,7 @@ export default async function TenantHomePage({
       authority.membership.tenantPreset,
     ).slice(1);
     return (
-      <main className="mx-auto max-w-screen-2xl px-4 pb-8 sm:px-8">
+      <DashboardViewport compact>
         <h1 className="mb-5 text-2xl font-semibold">Inicio</h1>
         <div className="flex flex-wrap gap-3">
           {links.map((item) => (
@@ -49,7 +50,7 @@ export default async function TenantHomePage({
         <div className="mt-6 max-w-lg">
           <BackofficeChatPreview />
         </div>
-      </main>
+      </DashboardViewport>
     );
   }
 
@@ -70,13 +71,13 @@ export default async function TenantHomePage({
   });
 
   return (
-    <main className="w-full min-w-0 space-y-4 px-3 pb-4 [container-name:dashboard] [container-type:inline-size] sm:px-6">
+    <DashboardViewport>
       <h1 className="sr-only">Inicio</h1>
       <Overview
         data={initialData}
         tenantId={tenantId}
         businessName={authority.membership.tenantName}
       />
-    </main>
+    </DashboardViewport>
   );
 }

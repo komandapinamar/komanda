@@ -331,7 +331,7 @@
   .board {
     grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr);
     grid-template-rows: minmax(min-content, 1.09fr) minmax(min-content, 1fr);
-    min-height: calc(100dvh - 5.5rem - env(safe-area-inset-bottom));
+    min-height: max(0px, calc(var(--dashboard-frame-height, 75dvh) - 1rem));
   }
   .board > div:nth-child(2) {
     grid-template-rows: auto minmax(0, 1fr);
