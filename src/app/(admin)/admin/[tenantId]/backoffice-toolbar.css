@@ -48,26 +48,49 @@
 .toolbar-menu[open] .toolbar-popover {
   translate: 0;
 }
-.toolbar-search {
+.toolbar-inline-search {
   position: relative;
+  display: flex;
+  flex: none;
+  align-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #fff;
+  color: #171819;
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
 }
-.toolbar-search .toolbar-search-results {
-  right: auto;
-  left: 50%;
-  width: min(17rem, calc(100vw - 4rem));
-  transform: translateX(-50%);
+.toolbar-inline-search[data-open="true"] {
+  width: clamp(11rem, 23vw, 23rem);
 }
-.toolbar-input {
-  opacity: 0;
-  transform: scaleX(0.45);
-  transform-origin: center;
-  transition:
-    transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
-    opacity 180ms;
+.toolbar-inline-search input[type="search"] {
+  width: 100%;
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: #171819;
+  font-size: 1rem;
 }
-.toolbar-input[data-open="true"] {
-  opacity: 1;
-  transform: scaleX(1);
+.toolbar-inline-search input[type="search"]::placeholder {
+  color: #17181999;
+}
+.toolbar-search-close {
+  width: 1.9rem;
+  height: 2rem;
+  margin-right: 0.2rem;
+}
+.toolbar-inline-search[data-open="false"] :is(input, .toolbar-search-close) {
+  visibility: hidden;
+}
+@media (max-width: 639px) {
+  .toolbar-inline-search[data-open="true"] {
+    width: clamp(8rem, calc(100vw - 11rem), 18rem);
+  }
 }
 .toolbar-menu .toolbar-stores {
   left: 50%;
@@ -80,9 +103,6 @@
   padding: 1.25rem;
 }
 @media (max-width: 480px) {
-  .toolbar-search .toolbar-search-results {
-    width: min(13rem, calc(100vw - 4rem));
-  }
   .toolbar-menu .toolbar-stores {
     width: 9rem;
   }
@@ -93,7 +113,21 @@
   }
   .toolbar-menu::details-content,
   .toolbar-popover,
-  .toolbar-input {
+  .toolbar-inline-search {
     transition: none;
+  }
+}
+
+@media (max-width: 480px) {
+  .toolbar-inline-search[data-open="true"] ~ .toolbar-shop-wrapper summary {
+    width: 2.5rem;
+    justify-content: center;
+    padding-inline: 0;
+  }
+  .toolbar-inline-search[data-open="true"]
+    ~ .toolbar-shop-wrapper
+    summary
+    > :not(:first-child) {
+    display: none;
   }
 }

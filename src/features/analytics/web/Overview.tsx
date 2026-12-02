@@ -4,9 +4,10 @@ import { useId, useRef, useState } from "react";
 import {
   RiArrowRightUpLine,
   RiCloseLine,
-  RiMoneyDollarCircleLine,
-  RiAlertLine,
+  RiLayoutGrid2Fill,
+  RiAlarmWarningFill,
 } from "@remixicon/react";
+import { Area, AreaChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
 import { fetchDashboardAnalytics } from "./analytics-http";
 import { BackofficeSkeleton } from "@/features/tenancy/web/BackofficeSkeleton";
 import styles from "./Overview.module.css";
@@ -108,7 +109,7 @@ export default function Overview({
         >
           {key === "revenue" && (
             <span className={styles.revenueIcon}>
-              <RiMoneyDollarCircleLine size={23} aria-hidden />
+              <RiLayoutGrid2Fill size={23} aria-hidden />
             </span>
           )}
           {cardTitles[key]}
@@ -151,9 +152,7 @@ export default function Overview({
   const peak = Math.max(1, ...counts);
   const hour = peakHoursHeatmap?.busiestHour;
   const queue = data.kitchenDelays?.pendingOrders.length;
-  const points = counts
-    .map((count, i) => `${i * 49 + 3},${37 - (count / peak) * 32}`)
-    .join(" ");
+  const demandData = days.map((day, index) => ({ day, orders: counts[index] }));
   return (
     <section
       aria-busy={loading}
@@ -253,7 +252,7 @@ export default function Overview({
       <div className="grid gap-4">
         <article className={styles.operation + " bg-[#333133] text-white"}>
           <span className={styles.operationIcon}>
-            <RiAlertLine size={22} aria-hidden />
+            <RiAlarmWarningFill size={22} aria-hidden />
           </span>
           <div>
             <h2 className="font-semibold">Operación</h2>
@@ -264,7 +263,7 @@ export default function Overview({
             </p>
           </div>
         </article>
-        <article className={card + " bg-[#8681ff]"}>
+        <article className={card + " bg-[#8681ff] text-white"}>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             {cardHeading("demand")}
             <span className={styles.period}>{range} días</span>
@@ -284,41 +283,39 @@ export default function Overview({
               </div>
             ))}
           </div>
-          <svg
-            viewBox="0 0 300 40"
-            preserveAspectRatio="none"
-            role="img"
+          <div
+            className="relative z-10 mt-3 h-16 w-full min-w-0"
             aria-label="Pedidos por día de la semana"
-            className="mt-3 h-12 w-full overflow-visible"
           >
-            <defs>
-              <linearGradient id={fillId} x2="0" y2="1">
-                <stop stopColor="#ffab86" stopOpacity=".75" />
-                <stop offset="1" stopColor="#ffab86" stopOpacity="0" />
-              </linearGradient>
-            </defs>
-            <polygon
-              fill={`url(#${fillId})`}
-              points={`3,40 ${points} 297,40`}
-            />
-            <polyline
-              fill="none"
-              stroke="#fbb690"
-              strokeWidth="2"
-              strokeLinejoin="round"
-              strokeLinecap="round"
-              points={points}
-            />
-            {counts.map((count, i) => (
-              <circle
-                key={days[i]}
-                cx={3 + i * 49}
-                cy={37 - (count / peak) * 32}
-                r="2.5"
-                fill="#ffcfb6"
-              />
-            ))}
-          </svg>
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart
+                data={demandData}
+                margin={{ top: 4, right: 5, bottom: 2, left: 5 }}
+              >
+                <defs>
+                  <linearGradient id={fillId} x2="0" y2="1">
+                    <stop stopColor="#ffab86" stopOpacity={0.72} />
+                    <stop offset="100%" stopColor="#ffab86" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <XAxis dataKey="day" hide />
+                <Tooltip
+                  contentStyle={{ color: "#202023", fontSize: 12 }}
+                  formatter={(value) => [value, "Pedidos"]}
+                />
+                <Area
+                  dataKey="orders"
+                  type="monotone"
+                  stroke="#ffd0a9"
+                  strokeWidth={2}
+                  fill={`url(#${fillId})`}
+                  dot={{ r: 2, fill: "#ffdecb" }}
+                  activeDot={{ r: 4 }}
+                  isAnimationActive={false}
+                />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
           <p className={styles.legend}>
             <span /> Pedidos respecto del día pico
           </p>
@@ -362,10 +359,25 @@ export default function Overview({
                   aria-hidden
                 />
               )}
-              <span className={styles.twelve}>12</span>
-              <span className={styles.three}>3</span>
-              <span className={styles.six}>6</span>
-              <span className={styles.nine}>9</span>
+              <span className={styles.clockCrown} aria-hidden />
+              <span className={styles.clockPusher} aria-hidden />
+              <div aria-hidden="true">
+                {Array.from({ length: 12 }, (_, index) => {
+                  const angle = (index * Math.PI) / 6;
+                  return (
+                    <span
+                      key={index}
+                      className={styles.clockNumber}
+                      style={{
+                        left: `${50 + 42 * Math.sin(angle)}%`,
+                        top: `${50 - 42 * Math.cos(angle)}%`,
+                      }}
+                    >
+                      {index || 12}
+                    </span>
+                  );
+                })}
+              </div>
             </div>
           </div>
           <p className={styles.clockCaption}>

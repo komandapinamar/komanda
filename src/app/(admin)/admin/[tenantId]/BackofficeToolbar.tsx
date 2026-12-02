@@ -1,6 +1,10 @@
 "use client";
 
-import { RiNotification3Line, RiSearch2Line } from "@remixicon/react";
+import {
+  RiCloseLine,
+  RiNotification3Line,
+  RiSearch2Line,
+} from "@remixicon/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
@@ -40,7 +44,8 @@ export function BackofficeBreadcrumb({ items }: { items: NavItem[] }) {
         /
       </span>
       <span aria-current="page" className="font-medium text-white">
-        {section?.label ?? "Inicio"}
+        {section?.label ??
+          (pathname.endsWith("/search") ? "Búsqueda" : "Inicio")}
       </span>
     </nav>
   );
@@ -73,7 +78,7 @@ export function BackofficeToolbar({
   const [loading, setLoading] = useState(false);
   const router = useRouter();
   const toolbar = useRef<HTMLDivElement>(null);
-  const search = useRef<HTMLDetailsElement>(null);
+  const searchToggle = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
   const results = searchBackoffice(items, query);
@@ -91,6 +96,7 @@ export function BackofficeToolbar({
         toolbar.current
           ?.querySelector<HTMLDetailsElement>("details[open]")
           ?.removeAttribute("open");
+        setSearchOpen(false);
       }
     }
     document.addEventListener("pointerdown", dismiss);
@@ -98,7 +104,7 @@ export function BackofficeToolbar({
   }, []);
 
   function closeSearch() {
-    if (search.current) search.current.open = false;
+    setSearchOpen(false);
     setQuery("");
   }
 
@@ -127,6 +133,11 @@ export function BackofficeToolbar({
       className="relative flex min-w-0 items-center gap-1.5 sm:gap-2"
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
+        if (searchOpen) {
+          closeSearch();
+          searchToggle.current?.focus();
+          return;
+        }
         const open =
           toolbar.current?.querySelector<HTMLDetailsElement>("details[open]");
         if (!open) return;
@@ -134,76 +145,91 @@ export function BackofficeToolbar({
         open.querySelector("summary")?.focus();
       }}
     >
-      <details
-        ref={search}
-        name="backoffice-toolbar"
-        className="toolbar-menu toolbar-search"
-        onToggle={(event) => setSearchOpen(event.currentTarget.open)}
+      <form
+        role="search"
+        data-open={searchOpen}
+        className="toolbar-inline-search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          const value = query.trim();
+          if (!value) {
+            input.current?.focus();
+            return;
+          }
+          const shortcut = value.toLowerCase().replace(/\s+/g, " ");
+          const best =
+            results.find((result) => result.label.toLowerCase() === shortcut) ??
+            (["mercadopago", "productos"].includes(shortcut)
+              ? results[0]
+              : undefined);
+          const destination = best
+            ? best.href
+            : `/admin/${tenantId}/search?${new URLSearchParams({ q: value })}`;
+          router.push(destination);
+          closeSearch();
+        }}
       >
-        <summary
-          className={iconButton}
-          aria-label="Buscar en el backoffice"
-          title="Buscar en el backoffice"
+        <button
+          ref={searchToggle}
+          type={searchOpen ? "submit" : "button"}
+          aria-label={
+            searchOpen ? "Ejecutar búsqueda" : "Buscar en el backoffice"
+          }
+          aria-expanded={searchOpen}
+          className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-black/5"
+          onClick={() => {
+            if (searchOpen) return;
+            toolbar.current
+              ?.querySelector<HTMLDetailsElement>("details[open]")
+              ?.removeAttribute("open");
+            setSearchOpen(true);
+          }}
         >
           <RiSearch2Line size={19} aria-hidden />
-        </summary>
-        <div
-          className={`toolbar-popover toolbar-search-results top-full ${panel}`}
+        </button>
+        <input
+          ref={input}
+          inert={!searchOpen}
+          aria-label="Buscar en el backoffice"
+          placeholder="¿Qué necesitás hacer?"
+          autoComplete="off"
+          type="search"
+          className="!border-0 !bg-transparent !p-0 !text-neutral-900 !shadow-none"
+          maxLength={120}
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+        />
+        <button
+          type="button"
+          inert={!searchOpen}
+          aria-label="Cerrar búsqueda"
+          className="toolbar-search-close grid shrink-0 place-items-center rounded-full hover:bg-black/5"
+          onClick={() => {
+            closeSearch();
+            searchToggle.current?.focus();
+          }}
         >
-          <form
-            inert={!searchOpen}
-            className="toolbar-input mb-2"
-            data-open={searchOpen}
-            onSubmit={(event) => {
-              event.preventDefault();
-              if (results[0]) {
-                router.push(results[0].href);
-                closeSearch();
-              }
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "ArrowDown") {
-                event.preventDefault();
-                search.current?.querySelector("a")?.focus();
-              }
-            }}
-          >
-            <input
-              ref={input}
-              aria-label="Buscar en el backoffice"
-              placeholder="¿Qué necesitás hacer?"
-              autoComplete="off"
-              type="search"
-              value={query}
-              onChange={(event) => setQuery(event.target.value)}
-              className="h-10 w-full rounded-full px-3 text-base"
-            />
-          </form>
-          <ul>
-            {results.map((item) => (
-              <li key={item.href}>
-                <Link
-                  href={item.href}
-                  className="block rounded-lg px-3 py-2 text-sm hover:bg-white/10"
-                  onClick={closeSearch}
-                >
-                  {item.label}
-                </Link>
-              </li>
-            ))}
-          </ul>
-          {results.length === 0 && (
-            <p className="py-2 text-sm text-white/70">Sin coincidencias.</p>
-          )}
-        </div>
-      </details>
+          <RiCloseLine size={17} aria-hidden />
+        </button>
+      </form>
 
-      {storeSwitcher}
+      <div
+        className="toolbar-shop-wrapper min-w-0"
+        onToggle={(event) => {
+          if (event.target instanceof HTMLDetailsElement && event.target.open)
+            closeSearch();
+        }}
+      >
+        {storeSwitcher}
+      </div>
       <details
         name="backoffice-toolbar"
         className="toolbar-menu"
         onToggle={(event) => {
-          if (event.currentTarget.open) void loadNotices();
+          if (event.currentTarget.open) {
+            closeSearch();
+            void loadNotices();
+          }
         }}
       >
         <summary

@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import {
   catalogFetch,
@@ -126,6 +126,29 @@ export function CatalogEditor({
   const activeCategories = categories.filter(
     (category) => category.status !== "archived",
   );
+
+  useEffect(() => {
+    function selectLinkedProduct() {
+      const hash = window.location.hash;
+      if (!hash.startsWith("#producto-")) return;
+      const item = initialItems.find(entry => entry.id === hash.slice("#producto-".length));
+      if (!item) return;
+      setCategoryId(item.categoryId);
+      setTab("menu");
+    }
+    const frame = requestAnimationFrame(selectLinkedProduct);
+    window.addEventListener("hashchange", selectLinkedProduct);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener("hashchange", selectLinkedProduct);
+    };
+  }, [initialItems]);
+
+  useEffect(() => {
+    const hash = window.location.hash;
+    if (tab !== "menu" || !hash.startsWith("#producto-")) return;
+    document.getElementById(hash.slice(1))?.scrollIntoView({ block: "nearest" });
+  }, [categoryId, tab]);
 
   async function createCategory(event: FormEvent) {
     event.preventDefault();
@@ -438,7 +461,8 @@ export function CatalogEditor({
                 {visibleItems.map((item) => (
                   <article
                     key={item.id}
-                    className="overflow-hidden rounded-2xl border border-white/12 bg-[#101013]/90"
+                    id={`producto-${item.id}`}
+                    className="scroll-mt-4 overflow-hidden rounded-2xl border border-white/12 bg-[#101013]/90"
                   >
                     <div className="relative h-40 bg-[#18181c]">
                       {item.imageUrl ? (
