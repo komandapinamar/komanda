@@ -8,9 +8,6 @@
     inset 0 1px 0 #ffffff26,
     0 3px 12px #0002;
 }
-.board > article:first-child {
-  background: linear-gradient(145deg, #f45e52 5%, #ff816a);
-}
 .board > div:nth-child(2) article:first-child {
   background: linear-gradient(120deg, #353334, #292829);
 }
@@ -36,18 +33,6 @@
 .board strong[data-peak="true"] {
   background: #302e41;
   color: white;
-}
-.revenueCard {
-  container: revenue / inline-size;
-}
-.revenueBars {
-  grid-template-columns: minmax(0, 1fr);
-  min-height: clamp(11rem, 22dvh, 18rem);
-}
-@container revenue (min-width: 27rem) {
-  .revenueBars {
-    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
-  }
 }
 .map {
   height: clamp(9rem, 21dvh, 17rem);
@@ -90,7 +75,6 @@
   cursor: pointer;
 }
 
-.revenueIcon,
 .operationIcon {
   display: grid;
   flex: none;

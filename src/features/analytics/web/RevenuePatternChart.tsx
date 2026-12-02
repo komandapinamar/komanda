@@ -1,93 +1,109 @@
 "use client";
 
-import { useId } from "react";
-import { Bar, BarChart, ResponsiveContainer, Tooltip, XAxis } from "recharts";
+import { useState, type CSSProperties, type KeyboardEvent } from "react";
 import type { DashboardAnalyticsData } from "./analytics-types";
+import { formatAmount } from "./overview/shared";
+import styles from "./overview/RevenueCard.module.css";
 
-const ars = new Intl.NumberFormat("es-AR", {
-  style: "currency",
-  currency: "ARS",
-  maximumFractionDigits: 0,
-});
+type Timeline = DashboardAnalyticsData["revenueTimeline"];
+type DateRange = DashboardAnalyticsData["dateRange"];
 
-// ReUI c-chart-4: rounded bars filled with a repeating dotted SVG pattern.
-export function RevenuePatternChart({
-  rows,
-  granularity,
-}: {
-  rows: DashboardAnalyticsData["revenueTimeline"];
-  granularity: DashboardAnalyticsData["dateRange"]["granularity"];
-}) {
-  const patternId = useId();
-  const formatDate = new Intl.DateTimeFormat("es-AR", {
-    timeZone: "UTC",
-    ...(granularity === "hour"
-      ? { hour: "2-digit", minute: "2-digit" }
-      : { day: "numeric", month: "numeric" }),
+const dayLength = 86_400_000;
+const weekday = new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", weekday: "short" });
+const day = new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", day: "numeric", month: "numeric" });
+const hour = new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", hour: "2-digit", minute: "2-digit" });
+const fullDate = new Intl.DateTimeFormat("es-AR", { timeZone: "UTC", dateStyle: "full" });
+
+function fillDailyBuckets(rows: Timeline, { from, to, granularity }: DateRange): Timeline {
+  if (granularity !== "day") return rows;
+
+  // Match the UTC day boundaries used by the revenue timeline.
+  const firstDay = Math.floor(Date.parse(from) / dayLength);
+  const lastDay = Math.floor(Date.parse(to) / dayLength);
+  const days = lastDay - firstDay + 1;
+  if (!Number.isFinite(days) || days < 1) return rows;
+
+  const rowsByDay = new Map(rows.map((row) => [
+    Math.floor(Date.parse(row.bucket) / dayLength),
+    row,
+  ]));
+  return Array.from({ length: days }, (_, index) => {
+    const date = firstDay + index;
+    return rowsByDay.get(date) ?? {
+      bucket: new Date(date * dayLength).toISOString(),
+      revenue: "0",
+      ordersCount: 0,
+    };
   });
-  const data = rows.map((row) => ({
-    date: formatDate.format(new Date(row.bucket)),
-    amount: Number(row.revenue),
-  }));
+}
+
+export function RevenuePatternChart({ rows, dateRange }: { rows: Timeline; dateRange: DateRange }) {
+  const buckets = fillDailyBuckets(rows, dateRange);
+  const weekly = dateRange.granularity === "day" && buckets.length <= 8;
+  const amounts = buckets.map(({ revenue }) => Number(revenue));
+  const peak = Math.max(0, ...amounts);
+  const [selected, setSelected] = useState(weekly ? Math.max(0, amounts.indexOf(peak)) : 0);
+  const [hovered, setHovered] = useState<number | null>(null);
+  const active = hovered ?? selected;
+
+  function navigate(event: KeyboardEvent<HTMLButtonElement>, index: number) {
+    const destination = {
+      ArrowLeft: index - 1,
+      ArrowRight: index + 1,
+      Home: 0,
+      End: buckets.length - 1,
+    }[event.key];
+    if (destination === undefined) return;
+
+    event.preventDefault();
+    const target = Math.max(0, Math.min(destination, buckets.length - 1));
+    setHovered(null);
+    const button = event.currentTarget.parentElement?.children[target];
+    if (button instanceof HTMLButtonElement) button.focus();
+  }
 
   return (
-    <div
-      className="relative z-10 h-[clamp(10rem,20dvh,16rem)] min-w-0 self-center"
-      aria-label="Ingresos por intervalo"
-    >
-      <ResponsiveContainer width="100%" height="100%">
-        <BarChart
-          accessibilityLayer
-          data={data}
-          margin={{ top: 8, right: 3, left: 3, bottom: 2 }}
-        >
-          <defs>
-            <pattern
-              id={patternId}
-              width="5"
-              height="5"
-              patternUnits="userSpaceOnUse"
+    <div className={styles.chartScroll} onPointerLeave={() => setHovered(null)}>
+      <div
+        className={styles.chart}
+        role="group"
+        aria-label="Ingresos por intervalo"
+        data-weekly={weekly}
+        style={{ "--bucket-count": buckets.length } as CSSProperties}
+      >
+        {buckets.map(({ bucket, revenue }, index) => {
+          const date = new Date(bucket);
+          const isHourly = dateRange.granularity === "hour";
+          const label = (isHourly ? hour : weekly ? weekday : day).format(date);
+          const dateLabel = isHourly ? `${fullDate.format(date)}, ${label}` : fullDate.format(date);
+          const amount = formatAmount(revenue);
+          const height = peak && amounts[index] > 0 ? 12 + (amounts[index] / peak) * 60 : 0;
+          return (
+            <button
+              key={bucket}
+              type="button"
+              className={styles.bucket}
+              data-active={active === index}
+              aria-pressed={selected === index}
+              aria-label={`${dateLabel}: ${amount}`}
+              tabIndex={selected === index ? 0 : -1}
+              onKeyDown={(event) => navigate(event, index)}
+              onFocus={() => setSelected(index)}
+              onClick={() => setSelected(index)}
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse") setHovered(index);
+              }}
             >
-              <rect width="5" height="5" fill="#e8e9cb" fillOpacity={0.74} />
-              <circle
-                cx="2.5"
-                cy="2.5"
-                r="0.85"
-                fill="#553b35"
-                fillOpacity={0.56}
-              />
-            </pattern>
-          </defs>
-          <XAxis
-            dataKey="date"
-            tickLine={false}
-            axisLine={false}
-            tickMargin={6}
-            minTickGap={8}
-            tick={{ fill: "#38201d", fontSize: 10 }}
-          />
-          <Tooltip
-            cursor={{ fill: "#712a2021" }}
-            contentStyle={{
-              border: 0,
-              borderRadius: 10,
-              fontSize: 12,
-              background: "#fff7ec",
-            }}
-            formatter={(value) => [ars.format(Number(value)), "Ingresos"]}
-          />
-          <Bar
-            dataKey="amount"
-            name="Ingresos"
-            fill={`url(#${patternId})`}
-            stroke="#eedcbe"
-            strokeWidth={1}
-            maxBarSize={46}
-            radius={[6, 6, 6, 6]}
-            isAnimationActive={false}
-          />
-        </BarChart>
-      </ResponsiveContainer>
+              <span className={styles.plot} style={{ "--bar-height": `${height}%` } as CSSProperties} aria-hidden="true">
+                <span className={styles.track} />
+                {height > 0 && <span className={styles.bar} />}
+                {active === index && <span className={styles.tooltip}>{amount}</span>}
+              </span>
+              <span className={styles.bucketLabel} aria-hidden="true">{label}</span>
+            </button>
+          );
+        })}
+      </div>
     </div>
   );
 }

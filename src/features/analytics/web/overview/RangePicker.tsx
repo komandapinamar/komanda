@@ -8,6 +8,7 @@ import {
 } from "react-aria-components";
 import { RiArrowDownSLine, RiCheckLine } from "@remixicon/react";
 import { ranges } from "./shared";
+import styles from "./RevenueCard.module.css";
 
 export function RangePicker({
   value,
@@ -22,13 +23,15 @@ export function RangePicker({
     <Select
       aria-label="Rango de facturación"
       selectedKey={value}
-      onSelectionChange={(key) => onChange(Number(key))}
+      onSelectionChange={(key) => {
+        if (typeof key === "number" && key !== value) onChange(key);
+      }}
       isDisabled={disabled}
       className="relative z-20"
     >
-      <Button className="flex items-center gap-2 rounded-full bg-white/30 px-4 py-2 font-medium text-[#38201d] hover:bg-white/45">
+      <Button className={styles.rangeButton}>
         <SelectValue />
-        <RiArrowDownSLine size={16} />
+        <RiArrowDownSLine size={16} aria-hidden="true" />
       </Button>
       <Popover
         placement="bottom end"

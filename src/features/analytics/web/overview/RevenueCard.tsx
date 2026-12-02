@@ -1,10 +1,11 @@
+import { RiArrowRightUpLine } from "@remixicon/react";
 import type { OverviewData } from "./shared";
 import { RevenuePatternChart } from "../RevenuePatternChart";
-import cardStyles from "@/styles/backoffice-card.module.css";
 import { BackofficeSkeleton } from "@/features/tenancy/web/BackofficeSkeleton";
-import { card, CardHeading, EmptyMetric, formatAmount } from "./shared";
+import { card, cardTitles, EmptyMetric, formatAmount } from "./shared";
 import { RangePicker } from "./RangePicker";
-import styles from "../Overview.module.css";
+import styles from "./RevenueCard.module.css";
+
 export function RevenueCard({
   data,
   range,
@@ -22,12 +23,18 @@ export function RevenueCard({
 }) {
   const { financial, revenueTimeline } = data;
   return (
-    <article
-      className={`${card} ${styles.revenueCard} flex flex-col bg-[#ff705e]`}
-    >
-      <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <CardHeading section="revenue" onOpen={onOpen} />
-        <RangePicker value={range} disabled={loading} onChange={changeRange} />
+    <article className={`${card} ${styles.revenueCard}`}>
+      <header className={styles.header}>
+        <h2>
+          <button type="button" onClick={onOpen} className={styles.heading} aria-haspopup="dialog">
+            <span className={styles.icon} aria-hidden="true"><span /></span>
+            {cardTitles.revenue}
+            <RiArrowRightUpLine className={styles.detailIcon} size={16} aria-hidden="true" />
+          </button>
+        </h2>
+        <div className={styles.filters}>
+          <RangePicker value={range} disabled={loading} onChange={changeRange} />
+        </div>
       </header>
       {error && (
         <p role="alert" className="mb-2 text-sm">
@@ -37,33 +44,26 @@ export function RevenueCard({
       {loading ? (
         <BackofficeSkeleton variant="chart" />
       ) : (
-        <div
-          className={`${styles.revenueBars} grid flex-1 gap-4 border-t border-[#633029] pt-4`}
-        >
+        <div className={styles.body}>
           {revenueTimeline.length ? (
             <RevenuePatternChart
+              key={`${data.dateRange.from}/${data.dateRange.to}`}
               rows={revenueTimeline}
-              granularity={data.dateRange.granularity}
+              dateRange={data.dateRange}
             />
           ) : (
             <EmptyMetric>Sin ventas en este período.</EmptyMetric>
           )}
-          <div className="grid gap-12">
-            {[
-              ["Ingresos", financial.totalRevenue],
-              ["Ticket promedio", financial.avgOrderValue],
-            ].map(([label, value]) => (
-              <div
-                key={label}
-                className={`${cardStyles.compact} flex flex-col justify-center bg-white/25 p-4`}
-              >
-                <p>{label}</p>
-                <strong className="block text-start underline my-4 text-4xl [overflow-wrap:anywhere]">
-                  {formatAmount(value)}
-                </strong>
-              </div>
-            ))}
-          </div>
+          <dl className={styles.metrics}>
+            <div className={styles.metric}>
+              <dt>Ingresos brutos</dt>
+              <dd>{formatAmount(financial.totalRevenue)}</dd>
+            </div>
+            <div className={styles.metric}>
+              <dt>Ticket promedio</dt>
+              <dd>{formatAmount(financial.avgOrderValue)}</dd>
+            </div>
+          </dl>
         </div>
       )}
     </article>
