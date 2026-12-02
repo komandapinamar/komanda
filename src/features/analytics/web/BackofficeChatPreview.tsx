@@ -10,7 +10,7 @@ export function BackofficeChatPreview() {
         id="backoffice-chat-heading"
         className="flex items-center gap-2 text-lg font-semibold tracking-tight"
       >
-        <RiChat3Line size={19} aria-hidden /> Chat de operaciones
+        <RiChat3Line size={19} aria-hidden /> AI Agent
       </h2>
       <div
         aria-hidden="true"

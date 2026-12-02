@@ -125,3 +125,63 @@
   background: #252628;
   box-shadow: 0 8px 32px #0008;
 }
+
+.rail {
+  padding-top: max(1rem, env(safe-area-inset-top));
+  padding-bottom: max(1rem, calc(env(safe-area-inset-bottom) + 0.5rem));
+  background: #131415;
+}
+.brand {
+  position: relative;
+  display: grid;
+  flex: none;
+  height: 2.1rem;
+  place-items: center;
+  margin-bottom: 0.5rem;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.brand span {
+  grid-area: 1 / 1;
+  transition:
+    opacity 200ms,
+    transform 320ms var(--ease),
+    filter 260ms;
+}
+.brand span:last-child {
+  opacity: 0;
+  transform: translateY(6px);
+  filter: blur(3px);
+}
+.track[data-open="true"] .brand span:first-child {
+  opacity: 0;
+  transform: translateY(-6px);
+  filter: blur(3px);
+}
+.track[data-open="true"] .brand span:last-child {
+  opacity: 1;
+  transform: none;
+  filter: none;
+}
+.toggle {
+  flex: none;
+}
+.nav {
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.account {
+  flex: none;
+}
+@media (max-width: 639px) {
+  .rail {
+    inset-block: 0;
+    height: auto;
+    height: 100dvh;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .brand span {
+    transition: none;
+  }
+}

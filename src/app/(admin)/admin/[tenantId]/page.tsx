@@ -70,19 +70,9 @@ export default async function TenantHomePage({
   });
 
   return (
-    <main className="mx-auto max-w-screen-2xl space-y-4 px-4 pb-8 sm:px-8">
+    <main className="w-full space-y-4 px-3 pb-4 sm:px-6">
       <h1 className="sr-only">Inicio</h1>
-      <Overview
-        data={initialData}
-        periodControl={
-          <Link
-            href={`/admin/${tenantId}/analytics`}
-            className="rounded-full bg-white/35 px-3 py-2 text-sm font-medium hover:bg-white/55"
-          >
-            Últimos 7 días · Analítica
-          </Link>
-        }
-      />
+      <Overview data={initialData} tenantId={tenantId} />
     </main>
   );
 }

@@ -17,7 +17,7 @@ import { logoutAdmin } from "@/features/identity/web/logout.action";
 import styles from "./TenantAdminNav.module.css";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
+import { useRef, useState } from "react";
 
 export type TenantAdminNavItem = {
   href: string;
@@ -48,6 +48,11 @@ export function TenantAdminNav({
   email: string;
 }) {
   const [open, setOpen] = useState(false);
+  const account = useRef<HTMLDetailsElement>(null);
+  function closeRail() {
+    if (account.current) account.current.open = false;
+    setOpen(false);
+  }
   const pathname = usePathname();
   const userName = email.split("@")[0];
   const activeIndex = items.findIndex((item) =>
@@ -60,14 +65,17 @@ export function TenantAdminNav({
       <aside
         className={styles.rail}
         onKeyDown={(event) => {
-          if (event.key === "Escape") setOpen(false);
+          if (event.key === "Escape") closeRail();
         }}
       >
+        <span className="komanda-logo shrink-0 text-base sm:text-xl">
+          {open ?? `Komanda Business" : "Kda`}
+        </span>
         <button
           type="button"
           aria-expanded={open}
           aria-label={open ? "Contraer menú" : "Expandir menú"}
-          onClick={() => setOpen(!open)}
+          onClick={() => (open ? closeRail() : setOpen(true))}
           aria-controls="tenant-navigation"
           className={styles.toggle}
         >
@@ -109,7 +117,7 @@ export function TenantAdminNav({
                 aria-current={active ? "page" : undefined}
                 onClick={() => {
                   if (window.matchMedia("(max-width: 639px)").matches)
-                    setOpen(false);
+                    closeRail();
                 }}
                 className={styles.link}
               >
@@ -119,7 +127,7 @@ export function TenantAdminNav({
             );
           })}
         </nav>
-        <details className={styles.account}>
+        <details ref={account} className={styles.account}>
           <summary
             className={styles.link}
             aria-label={`Cuenta de ${userName}`}

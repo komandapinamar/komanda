@@ -2,7 +2,48 @@
 
 import { RiNotification3Line, RiSearch2Line } from "@remixicon/react";
 import Link from "next/link";
-import { useState, type ReactNode } from "react";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+import { searchBackoffice } from "@/features/tenancy/web/backoffice-search";
+import "./backoffice-toolbar.css";
+
+type NavItem = {
+  href: string;
+  label: string;
+  exact?: boolean;
+  activePaths?: readonly string[];
+};
+
+export function BackofficeBreadcrumb({ items }: { items: NavItem[] }) {
+  const pathname = usePathname();
+  const section = items.find((item) =>
+    (item.activePaths ?? [item.href]).some(
+      (path) =>
+        pathname === path || (!item.exact && pathname.startsWith(path + "/")),
+    ),
+  );
+  const home = items[0]?.href;
+  return (
+    <nav
+      aria-label="Ubicación en el backoffice"
+      className="flex items-center gap-2 text-sm"
+    >
+      <Link
+        href={home ?? "/admin/select-business"}
+        className="text-white/60 hover:text-white"
+      >
+        Backoffice
+      </Link>
+      <span aria-hidden className="text-white/40">
+        /
+      </span>
+      <span aria-current="page" className="font-medium text-white">
+        {section?.label ?? "Inicio"}
+      </span>
+    </nav>
+  );
+}
 
 type OrderNotice = {
   id: string;
@@ -21,7 +62,7 @@ export function BackofficeToolbar({
   storeSwitcher,
 }: {
   tenantId: string;
-  items: { href: string; label: string }[];
+  items: NavItem[];
   ordersUrl?: string;
   storeSwitcher: ReactNode;
 }) {
@@ -29,14 +70,36 @@ export function BackofficeToolbar({
   const [notices, setNotices] = useState<OrderNotice[]>();
   const [failed, setFailed] = useState(false);
   const [loading, setLoading] = useState(false);
-  const normalize = (text: string) =>
-    text
-      .normalize("NFD")
-      .replace(/\p{Diacritic}/gu, "")
-      .toLowerCase();
-  const results = items.filter((item) =>
-    normalize(item.label).includes(normalize(query.trim())),
-  );
+  const router = useRouter();
+  const toolbar = useRef<HTMLDivElement>(null);
+  const search = useRef<HTMLDetailsElement>(null);
+  const input = useRef<HTMLInputElement>(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const results = searchBackoffice(items, query);
+
+  useEffect(() => {
+    if (searchOpen) input.current?.focus();
+  }, [searchOpen]);
+
+  useEffect(() => {
+    function dismiss(event: PointerEvent) {
+      if (
+        event.target instanceof Node &&
+        !toolbar.current?.contains(event.target)
+      ) {
+        toolbar.current
+          ?.querySelector<HTMLDetailsElement>("details[open]")
+          ?.removeAttribute("open");
+      }
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, []);
+
+  function closeSearch() {
+    if (search.current) search.current.open = false;
+    setQuery("");
+  }
 
   async function loadNotices() {
     if (!ordersUrl || loading) return;
@@ -58,8 +121,24 @@ export function BackofficeToolbar({
   }
 
   return (
-    <div className="relative flex min-w-0 items-center gap-1.5 sm:gap-2">
-      <details name="backoffice-toolbar">
+    <div
+      ref={toolbar}
+      className="relative flex min-w-0 items-center gap-1.5 sm:gap-2"
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        const open =
+          toolbar.current?.querySelector<HTMLDetailsElement>("details[open]");
+        if (!open) return;
+        open.open = false;
+        open.querySelector("summary")?.focus();
+      }}
+    >
+      <details
+        ref={search}
+        name="backoffice-toolbar"
+        className="toolbar-menu"
+        onToggle={(event) => setSearchOpen(event.currentTarget.open)}
+      >
         <summary
           className={iconButton}
           aria-label="Buscar en el backoffice"
@@ -67,33 +146,16 @@ export function BackofficeToolbar({
         >
           <RiSearch2Line size={19} aria-hidden />
         </summary>
-        <div className={`top-full ${panel}`}>
-          <label
-            htmlFor="backoffice-search"
-            className="mb-2 block text-sm font-medium"
-          >
-            Buscar secciones
-          </label>
-          <input
-            id="backoffice-search"
-            placeholder="Ej. Catálogo"
-            type="search"
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            className="mb-2 w-full px-3 py-2 text-sm"
-          />
+        <div
+          className={`toolbar-popover toolbar-search-results top-full ${panel}`}
+        >
           <ul>
             {results.map((item) => (
               <li key={item.href}>
                 <Link
                   href={item.href}
                   className="block rounded-lg px-3 py-2 text-sm hover:bg-white/10"
-                  onClick={(event) => {
-                    event.currentTarget
-                      .closest("details")
-                      ?.removeAttribute("open");
-                    setQuery("");
-                  }}
+                  onClick={closeSearch}
                 >
                   {item.label}
                 </Link>
@@ -105,9 +167,39 @@ export function BackofficeToolbar({
           )}
         </div>
       </details>
+      <form
+        inert={!searchOpen}
+        className="toolbar-input shrink-0"
+        data-open={searchOpen}
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (results[0]) {
+            router.push(results[0].href);
+            closeSearch();
+          }
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "ArrowDown") {
+            event.preventDefault();
+            search.current?.querySelector("a")?.focus();
+          }
+        }}
+      >
+        <input
+          ref={input}
+          aria-label="Buscar en el backoffice"
+          placeholder="¿Qué necesitás hacer?"
+          autoComplete="off"
+          type="search"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="h-10 w-full rounded-full px-3 text-base"
+        />
+      </form>
       {storeSwitcher}
       <details
         name="backoffice-toolbar"
+        className="toolbar-menu"
         onToggle={(event) => {
           if (event.currentTarget.open) void loadNotices();
         }}
@@ -119,7 +211,7 @@ export function BackofficeToolbar({
         >
           <RiNotification3Line size={19} aria-hidden />
         </summary>
-        <div className={`top-full ${panel}`}>
+        <div className={`toolbar-popover top-full ${panel}`}>
           <p className="mb-2 font-semibold">Notificaciones</p>
           <div aria-live="polite" className="text-sm text-white/75">
             {loading ? (

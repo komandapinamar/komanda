@@ -1,6 +1,9 @@
 import { RiArrowDownSLine, RiStore2Line } from "@remixicon/react";
-import { getAdminNavItems, getBusinessEntryHref } from "@/features/tenancy/web/admin-nav-items";
-import { BackofficeToolbar } from "./BackofficeToolbar";
+import {
+  getAdminNavItems,
+  getBusinessEntryHref,
+} from "@/features/tenancy/web/admin-nav-items";
+import { BackofficeToolbar, BackofficeBreadcrumb } from "./BackofficeToolbar";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { adminRenderSession } from "@/features/identity/web/admin-render-session";
@@ -32,7 +35,10 @@ export default async function TenantAdminLayout({
     authority.membership.tenantPreset,
   );
   const switcher = (
-    <details name="backoffice-toolbar" className="relative min-w-0 text-sm">
+    <details
+      name="backoffice-toolbar"
+      className="toolbar-menu relative min-w-0 text-sm"
+    >
       <summary
         aria-label={`Cambiar negocio. Actual: ${authority.membership.tenantName}`}
         className="flex h-10 max-w-full cursor-pointer list-none items-center gap-2 rounded-full bg-white px-2.5 font-semibold text-neutral-900 hover:bg-neutral-200 sm:w-60 [&::-webkit-details-marker]:hidden"
@@ -47,7 +53,7 @@ export default async function TenantAdminLayout({
           aria-hidden
         />
       </summary>
-      <div className="absolute right-0 z-50 mt-2 grid max-h-72 w-44 overflow-auto rounded-xl bg-white p-2 text-neutral-900 shadow-xl">
+      <div className="toolbar-popover absolute right-0 z-50 mt-2 grid max-h-72 w-44 overflow-auto rounded-xl bg-white p-2 text-neutral-900 shadow-xl">
         {stores.map((store) => (
           <a
             key={store.tenantId}
@@ -68,17 +74,15 @@ export default async function TenantAdminLayout({
     <TenantPresetProvider
       preset={authority.membership.tenantPreset ?? "gastronomy"}
     >
-      <div className="flex min-h-dvh bg-[#171819] text-white">
+      <div className="flex min-h-dvh bg-[#0f1011] pb-[env(safe-area-inset-bottom)] text-white">
         <AdminNavShell
           tenantId={tenantId}
           role={authority.membership.role}
           email={authority.session.email}
         />
         <div className="min-w-0 flex-1">
-          <header className="flex items-center justify-between gap-3 px-3 py-4 sm:px-8">
-            <span className="komanda-logo shrink-0 text-base sm:text-xl">
-              Business
-            </span>
+          <header className="relative z-30 flex flex-wrap items-center justify-between gap-3 px-3 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6">
+            <BackofficeBreadcrumb items={items} />
             <BackofficeToolbar
               key={tenantId}
               tenantId={tenantId}
