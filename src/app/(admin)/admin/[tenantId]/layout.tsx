@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { adminRenderSession } from "@/features/identity/web/admin-render-session";
@@ -38,7 +39,7 @@ export default async function TenantAdminLayout({
             {store.tenantName}
           </a>
         ))}
-        <a href="/admin/select-business?elegir=1" className="p-2">Ver mis tiendas</a>
+        <Link href="/admin/select-business?elegir=1" className="p-2">Ver mis tiendas</Link>
         <a href="/register" className="p-2">
           Registrar negocio
         </a>
@@ -57,7 +58,7 @@ export default async function TenantAdminLayout({
         />
         <div className="min-w-0 flex-1">
           <header className="flex items-center justify-between gap-3 px-4 py-4 sm:px-8">
-            <span className="font-semibold tracking-tight">
+            <span className="komanda-logo text-xl">
               Komanda Business
             </span>
             {switcher}

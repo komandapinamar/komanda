@@ -1,0 +1,85 @@
+.board {
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.board article {
+  box-shadow:
+    inset 0 1px 0 #ffffff26,
+    0 3px 12px #0002;
+}
+.board > article:first-child {
+  background: linear-gradient(145deg, #f45e52 5%, #ff816a);
+}
+.board > div:nth-child(2) article:first-child {
+  background: linear-gradient(120deg, #353334, #292829);
+}
+.board > div:nth-child(2) article:last-child {
+  background: linear-gradient(135deg, #9390ff, #797af5 75%, #8988ff);
+}
+.board > div:nth-child(3) article:first-child {
+  background: linear-gradient(145deg, #d6faff, #a6dfe9);
+}
+.board > div:nth-child(3) article:last-child {
+  background: linear-gradient(140deg, #d9e6dc, #b2c5ba);
+}
+.board > article:last-child {
+  background: linear-gradient(125deg, #393739, #2c2b2d);
+}
+.board h2 {
+  letter-spacing: -0.04em;
+  line-height: 1.08;
+}
+.board article:first-child header select {
+  background: #ffffff55;
+  color: #312320;
+  border: none;
+}
+.readout {
+  display: inline-block;
+  border-radius: 20px;
+  background: #302525;
+  color: white;
+  padding: 0.2rem 0.65rem;
+  margin-bottom: 0.55rem;
+  font-size: 0.75rem;
+}
+.column {
+  position: relative;
+  flex: 1 0 1.5rem;
+  height: calc(100% - 1.4rem);
+  align-self: flex-start;
+  border-radius: 0.6rem 0.6rem 0.2rem 0.2rem;
+  background: repeating-linear-gradient(
+    -45deg,
+    transparent 0 4px,
+    #fff3 4px 5px
+  );
+  cursor: pointer;
+}
+.column small {
+  position: absolute;
+  top: 100%;
+  inset-inline: 0;
+  font-size: 0.65rem;
+  margin-top: 0.25rem;
+}
+.bar {
+  position: absolute;
+  inset: auto 0 0;
+  border-radius: inherit;
+  background: linear-gradient(#cdd8c7, #ffa88e);
+}
+.column[data-active="true"] .bar {
+  background: linear-gradient(#c2e2d1, #adccbe);
+  border-top: 3px solid #272829;
+}
+.board strong[data-peak="true"] {
+  background: #302e41;
+  color: white;
+}
+.clock {
+  background:
+    radial-gradient(circle, #ebf3ec 0 48%, transparent 49%),
+    repeating-conic-gradient(from -1deg, #88988c 0 1deg, #fafcf8 1deg 6deg);
+  box-shadow: inset 0 0 0 2px #fff;
+}
