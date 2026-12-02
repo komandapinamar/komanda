@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -117,10 +118,11 @@ export function MercadoPagoIntegrationPanel({
         disabled={busy}
         onClick={connected ? revoke : connect}
         aria-busy={busy}
-        className="button-press-motion inline-flex min-h-10 items-center gap-2 rounded-xl border border-border-button-default bg-background-secondary-default px-4 text-body-medium text-text-primary hover:bg-background-primary-hover disabled:opacity-70"
+        className="flex w-full cursor-pointer items-center gap-4 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 text-left text-title-3-semibold text-text-primary shadow-card transition-colors hover:bg-background-primary-hover focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-wait disabled:opacity-70 sm:gap-5 sm:p-7"
       >
-        {busy && <span aria-hidden className="size-4 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin" />}
-        {connected ? "Desconectar Mercado Pago" : "Conectar Mercado Pago"}
+        <Image src="/images/mercado-pago.png" alt="" width={60} height={60} className="size-12 shrink-0 sm:size-15" />
+        <span className="min-w-0">{connected ? "Desconectar Mercado Pago" : "Conectar Mercado Pago"}</span>
+        {busy && <span aria-hidden className="ml-auto size-4 shrink-0 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin" />}
       </button>
       {message ? (
         <p

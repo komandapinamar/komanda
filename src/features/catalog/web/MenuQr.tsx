@@ -2,9 +2,9 @@
 
 import { RiQrCodeLine } from "@remixicon/react";
 import Image from "next/image";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
-async function brandedMenuQr(menuUrl: string) {
+async function brandedMenuQr(menuUrl: string, wordmark: HTMLSpanElement) {
   const { toCanvas } = await import("qrcode");
   const width = 512;
   const headingHeight = 80;
@@ -21,20 +21,40 @@ async function brandedMenuQr(menuUrl: string) {
   context.fillStyle = "#000";
   context.fillRect(0, 0, card.width, card.height);
   context.fillStyle = "#fff";
-  context.font = "600 52px sans-serif";
+  const style = getComputedStyle(wordmark);
+  const font = `${style.fontWeight} ${style.fontSize} ${style.fontFamily}`;
+  await document.fonts.load(font, "Komanda");
+  context.font = font;
+  context.letterSpacing = style.letterSpacing;
   context.textAlign = "center";
   context.fillText("Komanda", width / 2, 68);
   context.drawImage(qr, 0, headingHeight);
+  // Match the conic edge of the directory's liquid-prism-ring cards.
+  const border = context.createConicGradient((140 - 90) * Math.PI / 180, width / 2, card.height / 2);
+  border.addColorStop(0, "rgba(255,255,255,.42)");
+  border.addColorStop(55 / 360, "rgba(154,179,213,.6)");
+  border.addColorStop(120 / 360, "rgba(217,119,87,.6)");
+  border.addColorStop(185 / 360, "rgba(227,184,120,.5)");
+  border.addColorStop(250 / 360, "rgba(158,196,181,.55)");
+  border.addColorStop(310 / 360, "rgba(181,165,199,.5)");
+  border.addColorStop(1, "rgba(255,255,255,.42)");
+  context.strokeStyle = border;
+  context.lineWidth = 5;
+  context.beginPath();
+  context.roundRect(4, 4, card.width - 8, card.height - 8, 24);
+  context.stroke();
   return card.toDataURL("image/png");
 }
 
 export function MenuQr({ menuUrl }: { menuUrl: string }) {
+  const wordmark = useRef<HTMLSpanElement>(null);
   const [png, setPng] = useState("");
   const [error, setError] = useState(false);
 
   useEffect(() => {
     let active = true;
-    brandedMenuQr(menuUrl).then(
+    if (!wordmark.current) return;
+    brandedMenuQr(menuUrl, wordmark.current).then(
       image => { if (active) setPng(image); },
       () => { if (active) setError(true); },
     );
@@ -46,6 +66,7 @@ export function MenuQr({ menuUrl }: { menuUrl: string }) {
       <summary className="cursor-pointer text-sm font-semibold text-text-primary">
         <RiQrCodeLine size={18} className="shrink-0" aria-hidden /> QR del menú
       </summary>
+      <span ref={wordmark} aria-hidden="true" className="komanda-logo sr-only text-[52px]">Komanda</span>
       <div className="mt-2 overflow-hidden rounded-xl bg-black text-center text-white">
         {png && (
           <>
