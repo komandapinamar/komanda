@@ -168,9 +168,10 @@
 }
 .mapPreview {
   position: absolute;
-  inset: 0;
+  inset: 30% 0 0;
   z-index: -1;
-  height: 100%;
+  height: auto;
+  mask-image: linear-gradient(to bottom, transparent, black 18%);
 }
 .mapPreview :global(.leaflet-control-attribution) {
   font-size: 9px;
@@ -181,7 +182,8 @@
   border: none;
   border-radius: 0.5rem;
   box-shadow: 0 2px 8px #121a1a50;
-  max-width: 12rem;
+  max-width: 10rem;
+  overflow-wrap: anywhere;
   white-space: normal;
 }
 .mapPreview :global(.dashboard-location-label) span {
@@ -192,11 +194,42 @@
   border-top-color: #263031;
 }
 .mapHeading {
-  display: inline-block;
-  max-width: 100%;
-  border-radius: 1rem;
-  padding: 0.35rem 0.55rem;
-  background: #bfeff4d9;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .45rem;
+}
+.mapTools {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: .3rem;
+  flex: none;
+  font-size: .75rem;
+}
+.mapTools > * {
+  background: #a5dce5;
+  color: #19373c;
+  border-radius: 999px;
+  padding: .45rem .6rem;
+}
+.mapTools button {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: .4rem;
+}
+.mapTools select {
+  grid-column: 1 / -1;
+  cursor: pointer;
+}
+.mapPreview :global(.dashboard-map-pin) span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  box-shadow: -2px 3px 5px #20404c45;
+  background: radial-gradient(circle, #bceff6 23%, #25282a 26%);
 }
 .clockWrap {
   display: grid;

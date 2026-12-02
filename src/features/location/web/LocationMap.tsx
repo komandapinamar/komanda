@@ -12,6 +12,13 @@ const markerIcon = L.divIcon({
   iconAnchor: [9, 18],
 });
 
+const previewIcon = L.divIcon({
+  className: "dashboard-map-pin",
+  html: "<span></span>",
+  iconSize: [26, 26],
+  iconAnchor: [13, 26],
+});
+
 function MapController({ center }: { center: LatLngExpression }) {
   const map = useMap();
   useEffect(() => {
@@ -52,7 +59,7 @@ export function LocationMap({
       {editable && onMove ? <MapClickHandler onMove={onMove} /> : null}
       <Marker
         position={position}
-        icon={markerIcon}
+        icon={previewLabel ? previewIcon : markerIcon}
         draggable={editable}
         keyboard={!previewLabel}
         eventHandlers={editable && onMove ? { dragend: (event) => {
@@ -61,7 +68,7 @@ export function LocationMap({
           onMove(point.lat, point.lng);
         } } : undefined}
       >
-        {previewLabel && <Tooltip permanent direction="top" offset={[0, -16]} className="dashboard-location-label">
+        {previewLabel && <Tooltip permanent direction="top" offset={[0, -26]} className="dashboard-location-label">
           <strong>{previewLabel.name}</strong>
           {previewLabel.locality && <span>{previewLabel.locality}</span>}
         </Tooltip>}

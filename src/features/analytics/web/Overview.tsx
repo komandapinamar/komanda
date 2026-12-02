@@ -76,6 +76,7 @@ export default function Overview({
   businessName: string;
 }) {
   const [data, setData] = useState(initialData);
+  const [mapLabel, setMapLabel] = useState("locality");
   const [range, setRange] = useState(7);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
@@ -272,11 +273,23 @@ export default function Overview({
               <Map
                 position={[location.lat, location.lng]}
                 editable={false}
-                previewLabel={{ name: businessName, locality }}
+                previewLabel={{ name: businessName, locality: mapLabel === "address" ? location.formattedAddress ?? undefined : locality }}
               />
             </div>
           )}
-          <div className={styles.mapHeading}>{cardHeading("location")}</div>
+          <div className={styles.mapHeading}>
+            <h2 className={title}>{cardTitles.location}</h2>
+            <div className={styles.mapTools}>
+              <span>Local principal</span>
+              <button type="button" aria-label="Ampliar punto de venta" onClick={() => openDetail("location")}>
+                <RiArrowRightUpLine size={18} aria-hidden />
+              </button>
+              {location && <select aria-label="Información del pin" value={mapLabel} onChange={(event) => setMapLabel(event.target.value)}>
+                <option value="locality">Localidad</option>
+                <option value="address">Dirección</option>
+              </select>}
+            </div>
+          </div>
           {!location && (
             <p className="mt-3">Ubicación pendiente de confirmar.</p>
           )}
