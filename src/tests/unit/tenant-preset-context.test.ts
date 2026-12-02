@@ -62,7 +62,7 @@ describe("TenantPresetContext & AdminNavShell", () => {
         React.createElement(AdminNavShell, {
           tenantId: "t-1",
           role: "owner",
-          switchBusiness: React.createElement("span", null, "Cambiar"),
+          email: "owner@example.com",
         }),
       ),
     );
@@ -79,7 +79,7 @@ describe("TenantPresetContext & AdminNavShell", () => {
         React.createElement(AdminNavShell, {
           tenantId: "t-1",
           role: "owner",
-          switchBusiness: React.createElement("span", null, "Cambiar"),
+          email: "owner@example.com",
         }),
       ),
     );
@@ -102,7 +102,7 @@ describe("TenantPresetContext & AdminNavShell", () => {
             React.createElement(AdminNavShell, {
               tenantId: "t-1",
               role: "owner",
-              switchBusiness: null,
+              email: "owner@example.com",
             }),
           ),
         );

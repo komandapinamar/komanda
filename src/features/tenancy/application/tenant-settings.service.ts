@@ -4,7 +4,6 @@ import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
   catalogItems,
-  integrationAccounts,
   tenantEntitlementSnapshots,
   tenantLocations,
   tenantSettings,
@@ -338,17 +337,6 @@ export class TenantSettingsService {
       .from(tenants)
       .where(eq(tenants.id, context.tenantId))
       .limit(1);
-    const [location] = await transaction
-      .select({ id: tenantLocations.id })
-      .from(tenantLocations)
-      .where(
-        and(
-          eq(tenantLocations.tenantId, context.tenantId),
-          eq(tenantLocations.isPrimary, true),
-          eq(tenantLocations.status, "active"),
-        ),
-      )
-      .limit(1);
     const [publishedItem] = await transaction
       .select({ id: catalogItems.id })
       .from(catalogItems)
@@ -356,17 +344,6 @@ export class TenantSettingsService {
         and(
           eq(catalogItems.tenantId, context.tenantId),
           eq(catalogItems.status, "active"),
-        ),
-      )
-      .limit(1);
-    const [paymentIntegration] = await transaction
-      .select({ id: integrationAccounts.id })
-      .from(integrationAccounts)
-      .where(
-        and(
-          eq(integrationAccounts.tenantId, context.tenantId),
-          eq(integrationAccounts.provider, "mercadopago"),
-          eq(integrationAccounts.status, "active"),
         ),
       )
       .limit(1);
@@ -381,11 +358,8 @@ export class TenantSettingsService {
 
     return Boolean(
       tenant &&
-        tenant.normalizedSlug &&
-        tenant.defaultCurrency.length === 3 &&
-        location &&
+        tenant.status !== "suspended" &&
         publishedItem &&
-        paymentIntegration &&
         actor?.status === "active",
     );
   }

@@ -64,7 +64,7 @@ describe("live payment readiness and ordering availability", () => {
     expect(result.checks.find((c) => c.code === "payment_connected")?.complete).toBe(true);
   });
 
-  it("evaluates ready: false and orderingAvailable: false when Mercado Pago is not connected", async () => {
+  it("evaluates ready: true and orderingAvailable: true when Mercado Pago is not connected", async () => {
     const tx = {
       select: vi.fn()
         .mockReturnValueOnce({
@@ -120,8 +120,8 @@ describe("live payment readiness and ordering availability", () => {
     } as unknown as TenantTransaction;
 
     const result = await fetchTenantReadiness(tx, "t1");
-    expect(result.ready).toBe(false);
-    expect(result.orderingAvailable).toBe(false);
+    expect(result.ready).toBe(true);
+    expect(result.orderingAvailable).toBe(true);
     expect(result.checks.find((c) => c.code === "payment_connected")?.complete).toBe(false);
   });
 

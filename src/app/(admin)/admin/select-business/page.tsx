@@ -1,3 +1,5 @@
+import { getBusinessEntryHref } from "@/features/tenancy/web/admin-nav-items";
+import { canAccess } from "@/lib/authorization/permissions";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
@@ -5,12 +7,11 @@ import { RiAddLine, RiArrowRightSLine } from "@remixicon/react";
 import { adminRenderSession } from "@/features/identity/web/admin-render-session";
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 import { PublicTenantService } from "@/features/tenancy/application/public-tenant.service";
-import { canAccess } from "@/lib/authorization/permissions";
 import { ButtonLink } from "@/components/base/buttons/button";
 import { Chip, type ChipColor } from "@/components/base/badges/chip";
 import { StatusDot } from "@/components/base/badges/status-dot";
 
-export default async function SelectBusinessPage() {
+export default async function SelectBusinessPage({ searchParams }: { searchParams: Promise<{ elegir?: string }> }) {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   if (!token) redirect("/login");
   let memberships;
@@ -18,6 +19,11 @@ export default async function SelectBusinessPage() {
     memberships = await adminRenderSession.listTenants(token);
   } catch {
     redirect("/login");
+  }
+
+  if (memberships.length && (await searchParams).elegir !== "1") {
+    const initial = memberships.find(store => canAccess(store.role, "analytics")) ?? memberships[0];
+    redirect(getBusinessEntryHref(initial));
   }
 
   const directoryListing = await new PublicTenantService()
@@ -48,11 +54,7 @@ export default async function SelectBusinessPage() {
 
         <div className="grid gap-3">
           {memberships.map((membership) => {
-            const defaultPath = membership.tenantPreset === "express_retail" ? "analytics" : "orders";
-            const href =
-              canAccess(membership.role, "configuracion") && membership.tenantStatus === "onboarding"
-                ? `/admin/${membership.tenantId}/settings`
-                : `/admin/${membership.tenantId}/${defaultPath}`;
+            const href = getBusinessEntryHref(membership);
             const isListed = directoryListing[membership.tenantId] === true;
             const statusLabel =
               membership.tenantStatus === "suspended"

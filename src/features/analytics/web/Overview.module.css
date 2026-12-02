@@ -1,0 +1,392 @@
+.board {
+  grid-template-columns: minmax(0, 1fr);
+  font-family: inherit;
+  font-variant-numeric: tabular-nums;
+}
+.board article {
+  box-shadow:
+    inset 0 1px 0 #ffffff26,
+    0 3px 12px #0002;
+}
+.board > div:nth-child(2) article:first-child {
+  background: linear-gradient(120deg, #353334, #292829);
+}
+.board > div:nth-child(2) article:last-child {
+  background: linear-gradient(135deg, #9390ff, #797af5 75%, #8988ff);
+}
+.board > div:nth-child(3) article:first-child {
+  background: linear-gradient(145deg, #d6faff, #a6dfe9);
+}
+.board > div:nth-child(3) article:last-child {
+  background: linear-gradient(140deg, #d9e6dc, #b2c5ba);
+}
+.board h2 {
+  letter-spacing: -0.04em;
+  line-height: 1.08;
+  overflow-wrap: anywhere;
+}
+.board article:first-child header select {
+  background: #ffffff55;
+  color: #312320;
+  border: none;
+}
+.board strong[data-peak="true"] {
+  background: #302e41;
+  color: white;
+}
+.map {
+  height: clamp(9rem, 21dvh, 17rem);
+  background: #a4dfe9;
+}
+.map :global(.leaflet-tile-pane) {
+  filter: grayscale(1) sepia(1) hue-rotate(141deg) saturate(0.85)
+    brightness(0.92) contrast(1.25);
+  mix-blend-mode: multiply;
+}
+.map :global(.leaflet-container) {
+  background: #afe6ef;
+}
+.board > article:nth-child(4) {
+  background: linear-gradient(125deg, #393739, #2c2b2d);
+}
+.detail {
+  position: fixed;
+  inset: 0;
+  margin: auto;
+  width: min(42rem, calc(100% - 2rem));
+  max-height: min(80dvh, calc(100% - 2rem - env(safe-area-inset-bottom)));
+  overflow: auto;
+  border: 1px solid #ffffff20;
+  border-radius: 1.5rem;
+  background: #242526;
+  color: #fff;
+}
+.detail::backdrop {
+  background: #090a0bd9;
+  backdrop-filter: blur(4px);
+}
+.cardTrigger::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+}
+.cardTrigger {
+  cursor: pointer;
+}
+
+.operationIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 0.85rem;
+  background: #ff9e83;
+}
+.operation {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 4.5rem;
+  padding: 0.65rem 0.85rem;
+}
+.operationIcon {
+  color: #332a17;
+  background: #ffdc7c;
+  box-shadow: inset 0 0 0 0.3rem #e5ad4a55;
+}
+.period {
+  border-radius: 999px;
+  padding: 0.3rem 0.65rem;
+  background: #ffffff2b;
+  font-size: 0.75rem;
+}
+.demandDays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  justify-items: center;
+  gap: 0.25rem;
+}
+.demandDay {
+  display: grid;
+  justify-items: center;
+  width: 100%;
+  min-width: 0;
+  text-align: center;
+  font-size: 0.7rem;
+}
+.demandBadge {
+  display: grid;
+  width: min(100%, 2.5rem);
+  aspect-ratio: 1;
+  margin-top: 0.4rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #f4f2ff;
+  color: #272555;
+  box-shadow: 0 0 0 3px #ffffff35;
+  font-size: clamp(0.53rem, 0.85vw, 0.69rem);
+}
+.demandBadge[data-empty="true"] {
+  color: white;
+  background: repeating-linear-gradient(
+    -42deg,
+    #fff3 0 1px,
+    transparent 1px 4px
+  );
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+  font-size: 0.72rem;
+}
+.legend span,
+.clockCaption span::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #ef6654;
+}
+.mapPreview {
+  position: absolute;
+  inset: 30% 0 0;
+  z-index: -1;
+  height: auto;
+  mask-image: linear-gradient(to bottom, transparent, black 18%);
+}
+.mapPreview :global(.leaflet-control-attribution) {
+  font-size: 9px;
+}
+.mapPreview :global(.dashboard-location-label) {
+  background: #263031;
+  color: white;
+  border: none;
+  border-radius: 0.5rem;
+  box-shadow: 0 2px 8px #121a1a50;
+  max-width: 10rem;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+.mapPreview :global(.dashboard-location-label) span {
+  display: block;
+  color: #dae6e6;
+}
+.mapPreview :global(.leaflet-tooltip-top)::before {
+  border-top-color: #263031;
+}
+.mapHeading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: .45rem;
+}
+.mapTools {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: .3rem;
+  flex: none;
+  font-size: .75rem;
+}
+.mapTools > * {
+  background: #a5dce5;
+  color: #19373c;
+  border-radius: 999px;
+  padding: .45rem .6rem;
+}
+.mapTools button {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1;
+  padding: .4rem;
+}
+.mapTools select {
+  grid-column: 1 / -1;
+  cursor: pointer;
+}
+.mapPreview :global(.dashboard-map-pin) span {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50% 50% 50% 0;
+  transform: rotate(-45deg);
+  box-shadow: -2px 3px 5px #20404c45;
+  background: radial-gradient(circle, #bceff6 23%, #25282a 26%);
+}
+.clockWrap {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  margin-block: 1.25rem 0.85rem;
+}
+.clock {
+  position: relative;
+  isolation: isolate;
+  width: min(100%, clamp(12rem, 21vw, 18rem));
+  aspect-ratio: 1;
+  border-radius: 50%;
+  background: none;
+}
+.clockFace {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+  filter: drop-shadow(0 2px 4px #3345382b);
+}
+.clockArc {
+  position: absolute;
+  inset: 29%;
+  border-radius: 50%;
+  background: conic-gradient(
+    #bdcac2 0 48deg,
+    transparent 48deg 112deg,
+    #ef6654 112deg 265deg,
+    #bdcac2 265deg
+  );
+  mask: radial-gradient(transparent 0 59%, #000 61%);
+}
+.clockCenter {
+  position: absolute;
+  inset: 48%;
+  border-radius: 50%;
+  background: #273638;
+}
+.clockHand {
+  position: absolute;
+  bottom: 50%;
+  border-radius: 999px;
+  transform-origin: bottom;
+}
+.clockHourHand {
+  left: calc(50% - 0.1rem);
+  width: 0.2rem;
+  height: 23%;
+  background: #1f2828;
+}
+.clockMinuteHand {
+  left: calc(50% - 0.055rem);
+  width: 0.11rem;
+  height: 35%;
+  background: #b84636;
+}
+.clock[data-idle="true"] .clockHand {
+  opacity: 0.6;
+}
+.clockCaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+}
+.clockCaption span {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.clockCaption span::before {
+  content: "";
+}
+.clockNumber {
+  position: absolute;
+  transform: translate(-50%, -50%);
+  font-size: clamp(0.62rem, 0.9vw, 0.84rem);
+  font-weight: 600;
+}
+.clockCrown,
+.clockPusher {
+  position: absolute;
+  z-index: -2;
+  background: linear-gradient(#f6fbf6, #b4c6bb);
+  border-radius: 0.25rem 0.25rem 0.1rem 0.1rem;
+  box-shadow:
+    inset 0 1px 0 #fff,
+    0 2px 3px #34473835;
+}
+.clockCrown {
+  left: 45%;
+  top: -8%;
+  width: 10%;
+  height: 8%;
+}
+.clockPusher {
+  top: 3%;
+  width: 10%;
+  height: 10%;
+}
+.clockPusher[data-side="right"] {
+  right: 13%;
+  transform: rotate(38deg);
+}
+.clockPusher[data-side="left"] {
+  left: 13%;
+  transform: rotate(-38deg);
+}
+.board > div:nth-child(3) article:last-child {
+  display: flex;
+  flex-direction: column;
+}
+@container dashboard (max-width: 20rem) {
+  .board article {
+    padding-inline: 0.9rem;
+  }
+  .demandDays {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    row-gap: 0.55rem;
+  }
+}
+@container dashboard (min-width: 37rem) {
+  .locationAndPeak {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container dashboard (min-width: 57rem) {
+  .board {
+    grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr);
+    grid-template-rows: minmax(min-content, 1.09fr) minmax(min-content, 1fr);
+    min-height: max(0px, calc(var(--dashboard-frame-height, 75dvh) - 1rem));
+  }
+  .board > div:nth-child(2) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+}
+
+.map :global(.leaflet-container),
+.map :global(.leaflet-tooltip),
+.map :global(.leaflet-control-attribution) {
+  font-family: var(--font-instrument-sans), sans-serif;
+}
+
+.emptyMetric {
+  display: grid;
+  flex: 1;
+  min-height: 8rem;
+  place-items: center;
+  padding: 1rem;
+  text-align: center;
+  text-wrap: balance;
+  font-size: clamp(1.25rem, 2.2vw, 2rem);
+  font-weight: 600;
+  line-height: 1.18;
+  letter-spacing: -0.04em;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .emptyMetric span,
+  .clockCaption[data-empty="true"] strong {
+    animation: metric-fade-up 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+}
+@keyframes metric-fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}

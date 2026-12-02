@@ -36,7 +36,7 @@ export default function AdminLoginCredentialsForm({ linkGoogle = false }: { link
             "No se pudo iniciar sesión. Verificá tus credenciales.",
         );
       }
-      window.location.href = "/admin/select-business";
+      window.location.href = "/admin";
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "No se pudo iniciar sesión.",

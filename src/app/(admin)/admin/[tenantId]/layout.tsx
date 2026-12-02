@@ -1,12 +1,17 @@
+import { BusinessWelcome } from "@/features/tenancy/web/BusinessWelcome";
+import fitStyles from "@/features/analytics/web/DashboardViewport.module.css";
+import { RiArrowDownSLine, RiStore2Line } from "@remixicon/react";
+import {
+  getAdminNavItems,
+  getBusinessEntryHref,
+} from "@/features/tenancy/web/admin-nav-items";
+import { BackofficeToolbar, BackofficeBreadcrumb } from "./BackofficeToolbar";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { adminRenderSession } from "@/features/identity/web/admin-render-session";
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 import { TenantPresetProvider } from "@/features/tenancy/web/tenant-preset-context";
 import { AdminNavShell } from "@/features/tenancy/web/shells/admin-nav-shell";
-import { ButtonLink } from "@/components/base/buttons/button";
-import { Chip } from "@/components/base/badges/chip";
-import { StatusDot } from "@/components/base/badges/status-dot";
 
 export default async function TenantAdminLayout({
   children,
@@ -25,33 +30,77 @@ export default async function TenantAdminLayout({
     notFound();
   }
 
+  const stores = await adminRenderSession.listTenants(token);
+  const items = getAdminNavItems(
+    tenantId,
+    authority.membership.role,
+    authority.membership.tenantPreset,
+  );
+  const switcher = (
+    <details
+      name="backoffice-toolbar"
+      className="toolbar-menu relative min-w-0 text-sm"
+    >
+      <summary
+        aria-label={`Cambiar negocio. Actual: ${authority.membership.tenantName}`}
+        className="flex h-10 max-w-full cursor-pointer list-none items-center gap-2 rounded-full bg-white px-2.5 font-semibold text-neutral-900 hover:bg-neutral-200 sm:w-60 [&::-webkit-details-marker]:hidden"
+      >
+        <RiStore2Line size={17} className="shrink-0" aria-hidden />
+        <span className="flex-1 truncate">
+          {authority.membership.tenantName}
+        </span>
+        <RiArrowDownSLine
+          size={18}
+          className="shrink-0 rounded-full bg-neutral-200"
+          aria-hidden
+        />
+      </summary>
+      <div className="toolbar-popover toolbar-stores absolute z-50 mt-2 grid max-h-72 w-44 overflow-auto rounded-xl bg-white p-2 text-neutral-900 shadow-xl">
+        {stores.map((store) => (
+          <a
+            key={store.tenantId}
+            aria-current={store.tenantId === tenantId ? "true" : undefined}
+            href={getBusinessEntryHref(store)}
+            className="rounded-lg p-2 hover:bg-neutral-100"
+          >
+            {store.tenantName}
+          </a>
+        ))}
+        <a href="/register" className="p-2">
+          Registrar negocio
+        </a>
+      </div>
+    </details>
+  );
   return (
-    <TenantPresetProvider preset={authority.membership.tenantPreset ?? "gastronomy"}>
-      <div className="min-h-[calc(100dvh-3.5rem)] bg-background-full text-text-primary antialiased">
-        <header className="sticky top-0 z-40 border-b border-separator-border bg-background-secondary-default/95 backdrop-blur-md shadow-card">
-          <div className="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3 sm:px-6">
-            <div className="flex items-center gap-2.5">
-              <p className="komanda-logo font-sans text-xl font-normal tracking-tighter text-white normal-case sm:text-2xl">
-                <span className="sm:hidden">Kda</span>
-                <span className="hidden sm:inline">Komanda Business</span>
-              </p>
-            </div>
-            <AdminNavShell
+    <TenantPresetProvider
+      preset={authority.membership.tenantPreset ?? "gastronomy"}
+    >
+      <div
+        className={`${fitStyles.shell} flex min-h-dvh bg-[#0f1011] pb-[env(safe-area-inset-bottom)] text-white`}
+      >
+        <AdminNavShell
+          tenantId={tenantId}
+          role={authority.membership.role}
+          email={authority.session.email}
+        />
+        <div className={`${fitStyles.content} min-w-0 flex-1`}>
+          <header className="relative z-30 flex flex-wrap items-center justify-between gap-3 px-3 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6">
+            <BackofficeBreadcrumb items={items} />
+            <BackofficeToolbar
+              key={tenantId}
               tenantId={tenantId}
-              role={authority.membership.role}
-              switchBusiness={
-                <ButtonLink
-                  href="/admin/select-business"
-                  variant="secondary"
-                  size="small"
-                >
-                  Cambiar negocio
-                </ButtonLink>
+              items={items}
+              ordersUrl={
+                items.find((item) => item.href === `/admin/${tenantId}/orders`)
+                  ?.href
               }
+              storeSwitcher={switcher}
             />
-          </div>
-        </header>
-        {children}
+          </header>
+          <BusinessWelcome key={authority.membership.id} tenantId={tenantId} items={items} onboarding={authority.membership.tenantStatus === "onboarding"} />
+          {children}
+        </div>
       </div>
     </TenantPresetProvider>
   );

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { resolveGoogleAccount } from "@/features/identity/infrastructure/google-account";
 import { coreSessionService } from "@/features/identity/web/authenticated-session";
+import { getBackofficeEntry } from "@/features/identity/web/backoffice-entry";
 import { finishGoogle, googleCookie, signGoogleCookie } from "@/features/identity/web/google-oauth";
 import { SESSION_COOKIE_NAME, sessionCookieOptions } from "@/features/identity/web/session-cookie";
 import { publicBaseUrl } from "@/lib/config/public-site";
@@ -29,7 +30,7 @@ export async function GET(request: NextRequest) {
     const service = coreSessionService();
     const session = await service.issueVerifiedSession(account.id, { provider: "google" });
     const memberships = await service.listTenants(session.token);
-    const response = redirect(memberships.length ? "/admin/select-business" : "/register");
+    const response = redirect(getBackofficeEntry(memberships));
     response.cookies.set(SESSION_COOKIE_NAME, session.token, sessionCookieOptions());
     return response;
   } catch {

@@ -1,3 +1,4 @@
+import { parseConfirmedLocation } from "@/features/directory/utils/directory-maps";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
 import { withTenantTransaction } from "@/db/tenant-transaction";
@@ -82,10 +83,11 @@ export class AnalyticsService {
     const from = filter.from ? new Date(filter.from) : new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
 
     return withTenantTransaction(input.context, async (transaction) => {
+      let location: ReturnType<typeof parseConfirmedLocation> = null;
       let locationId = input.context.locationId;
       if (!locationId) {
         const [loc] = await transaction
-          .select({ id: tenantLocations.id })
+          .select({ id: tenantLocations.id, address: tenantLocations.address })
           .from(tenantLocations)
           .where(
             and(
@@ -96,6 +98,7 @@ export class AnalyticsService {
           )
           .limit(1);
         locationId = loc?.id;
+        location = parseConfirmedLocation(loc?.address);
       }
 
       const analyticsRepo = new AnalyticsRepository(transaction, input.context.tenantId);
@@ -233,6 +236,7 @@ export class AnalyticsService {
       }
 
       return {
+        location,
         dateRange: {
           from: from.toISOString(),
           to: to.toISOString(),
