@@ -154,9 +154,11 @@ export default function Overview({
     <section
       aria-busy={loading}
       aria-label="Resumen del negocio"
-      className={`${styles.board} grid gap-4 text-[#201f21] lg:grid-cols-[1.36fr_1fr]`}
+      className={`${styles.board} grid gap-4 text-[#201f21]`}
     >
-      <article className={card + " flex flex-col bg-[#ff705e]"}>
+      <article
+        className={`${card} ${styles.revenueCard} flex flex-col bg-[#ff705e]`}
+      >
         <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
           {cardHeading("revenue")}
           <select
@@ -182,7 +184,7 @@ export default function Overview({
           <BackofficeSkeleton variant="chart" />
         ) : (
           <div
-            className={`${styles.revenueBars} grid flex-1 gap-4 border-t border-black/25 pt-4 sm:grid-cols-[1.4fr_1fr]`}
+            className={`${styles.revenueBars} grid flex-1 gap-4 border-t border-black/25 pt-4`}
           >
             {revenueTimeline.length ? (
               <RevenuePatternChart
@@ -202,7 +204,7 @@ export default function Overview({
                   className={`${cardStyles.compact} flex flex-col justify-center bg-white/25 p-3`}
                 >
                   <p>{label}</p>
-                  <strong className="block text-center text-2xl">
+                  <strong className="block text-center text-2xl [overflow-wrap:anywhere]">
                     {formatAmount(value)}
                   </strong>
                 </div>
@@ -236,7 +238,7 @@ export default function Overview({
             <BackofficeSkeleton variant="chart" />
           ) : hasDemand ? (
             <>
-              <div className="flex justify-between gap-1">
+              <div className={styles.demandDays}>
                 {days.map((day, i) => (
                   <div key={day} className={styles.demandDay}>
                     {day}
@@ -261,7 +263,7 @@ export default function Overview({
           )}
         </article>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2">
+      <div className={`${styles.locationAndPeak} grid gap-4`}>
         <article
           className={card + " isolate min-h-64 overflow-hidden bg-[#bceef6]"}
         >
@@ -281,106 +283,115 @@ export default function Overview({
         </article>
         <article className={card + " bg-[#c2d4c8]"}>
           <div className="mb-4">{cardHeading("peak")}</div>
-          {loading ? (
-            <BackofficeSkeleton variant="chart" />
-          ) : hour != null ? (
-            <>
-              <div className={styles.clockWrap}>
-                <div
-                  className={styles.clock}
-                  aria-label={
-                    hour == null
-                      ? "Sin hora pico registrada"
-                      : `Hora pico: ${hour}:00`
-                  }
-                >
-                  <span className={styles.clockCrown} aria-hidden />
-                  <span
-                    className={styles.clockPusher}
-                    data-side="left"
-                    aria-hidden
-                  />
-                  <span
-                    className={styles.clockPusher}
-                    data-side="right"
-                    aria-hidden
-                  />
-                  <svg
-                    className={styles.clockFace}
-                    viewBox="0 0 320 320"
-                    width="320"
-                    height="320"
-                    aria-hidden="true"
-                    shapeRendering="geometricPrecision"
-                  >
-                    <circle
-                      cx="160"
-                      cy="160"
-                      r="158"
-                      fill="#f7faf8"
-                      stroke="#ffffff"
-                      strokeWidth="3"
+          <div className={styles.clockWrap}>
+            <div
+              className={styles.clock}
+              role="img"
+              data-idle={hour == null || loading}
+              aria-label={
+                hour == null
+                  ? "Sin hora pico registrada"
+                  : `Hora pico: ${hour}:00`
+              }
+            >
+              <span className={styles.clockCrown} aria-hidden />
+              <span
+                className={styles.clockPusher}
+                data-side="left"
+                aria-hidden
+              />
+              <span
+                className={styles.clockPusher}
+                data-side="right"
+                aria-hidden
+              />
+              <svg
+                className={styles.clockFace}
+                viewBox="0 0 320 320"
+                width="320"
+                height="320"
+                aria-hidden="true"
+                shapeRendering="geometricPrecision"
+              >
+                <circle
+                  cx="160"
+                  cy="160"
+                  r="158"
+                  fill="#f7faf8"
+                  stroke="#ffffff"
+                  strokeWidth="3"
+                />
+                {Array.from({ length: 120 }, (_, index) => {
+                  const major = index % 10 === 0;
+                  return (
+                    <line
+                      key={index}
+                      x1="160"
+                      x2="160"
+                      y1="8"
+                      y2={major ? "20" : "13"}
+                      transform={`rotate(${index * 3} 160 160)`}
+                      stroke={major ? "#61756b" : "#b8c8c0"}
+                      strokeWidth={major ? "1.6" : "0.8"}
+                      strokeLinecap="round"
                     />
-                    {Array.from({ length: 120 }, (_, index) => {
-                      const major = index % 10 === 0;
-                      return (
-                        <line
-                          key={index}
-                          x1="160"
-                          x2="160"
-                          y1="8"
-                          y2={major ? "20" : "13"}
-                          transform={`rotate(${index * 3} 160 160)`}
-                          stroke={major ? "#61756b" : "#b8c8c0"}
-                          strokeWidth={major ? "1.6" : "0.8"}
-                          strokeLinecap="round"
-                        />
-                      );
-                    })}
-                    <circle
-                      cx="160"
-                      cy="160"
-                      r="105"
-                      fill="none"
-                      stroke="#dde5df"
-                      strokeWidth="1"
-                    />
-                  </svg>
-                  <span className={styles.clockArc} aria-hidden />
-                  <span className={styles.clockCenter} aria-hidden />
-                  {hour != null && (
+                  );
+                })}
+                <circle
+                  cx="160"
+                  cy="160"
+                  r="105"
+                  fill="none"
+                  stroke="#dde5df"
+                  strokeWidth="1"
+                />
+              </svg>
+              <span className={styles.clockArc} aria-hidden />
+              <span
+                className={`${styles.clockHand} ${styles.clockMinuteHand}`}
+                style={{ transform: `rotate(${hour == null ? 55 : 0}deg)` }}
+                aria-hidden
+              />
+              <span
+                className={`${styles.clockHand} ${styles.clockHourHand}`}
+                style={{
+                  transform: `rotate(${hour == null ? -60 : (hour % 12) * 30}deg)`,
+                }}
+                aria-hidden
+              />
+              <span className={styles.clockCenter} aria-hidden />
+              <div aria-hidden="true">
+                {Array.from({ length: 12 }, (_, index) => {
+                  const angle = (index * Math.PI) / 6;
+                  return (
                     <span
-                      className={styles.clockHand}
-                      style={{ transform: `rotate(${(hour % 12) * 30}deg)` }}
-                      aria-hidden
-                    />
-                  )}
-                  <div aria-hidden="true">
-                    {Array.from({ length: 12 }, (_, index) => {
-                      const angle = (index * Math.PI) / 6;
-                      return (
-                        <span
-                          key={index}
-                          className={styles.clockNumber}
-                          style={{
-                            left: `${50 + 42 * Math.sin(angle)}%`,
-                            top: `${50 - 42 * Math.cos(angle)}%`,
-                          }}
-                        >
-                          {index || 12}
-                        </span>
-                      );
-                    })}
-                  </div>
-                </div>
+                      key={index}
+                      className={styles.clockNumber}
+                      style={{
+                        left: `${50 + 42 * Math.sin(angle)}%`,
+                        top: `${50 - 42 * Math.cos(angle)}%`,
+                      }}
+                    >
+                      {index || 12}
+                    </span>
+                  );
+                })}
               </div>
-              <p className={styles.clockCaption}>
-                <span>Hora pico</span>
-                <strong>{hour == null ? "Sin datos" : `${hour}:00`}</strong>
-              </p>
-            </>
+            </div>
+          </div>
+          {loading ? (
+            <span
+              role="status"
+              aria-label="Cargando hora pico"
+              className="ml-auto block h-4 w-20 rounded-full bg-black/10 motion-safe:animate-pulse"
+            />
           ) : (
-            <EmptyMetric>Sin hora pico en este período.</EmptyMetric>
+            <p className={styles.clockCaption} data-empty={hour == null}>
+              <span>Hora pico</span>
+              <strong>
+                {hour == null ? "Sin datos en este período" : `${hour}:00`}
+              </strong>
+            </p>
           )}
         </article>
       </div>

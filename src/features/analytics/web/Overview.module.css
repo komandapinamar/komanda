@@ -1,4 +1,5 @@
 .board {
+  grid-template-columns: minmax(0, 1fr);
   font-family: inherit;
   font-variant-numeric: tabular-nums;
 }
@@ -25,6 +26,7 @@
 .board h2 {
   letter-spacing: -0.04em;
   line-height: 1.08;
+  overflow-wrap: anywhere;
 }
 .board article:first-child header select {
   background: #ffffff55;
@@ -35,8 +37,17 @@
   background: #302e41;
   color: white;
 }
+.revenueCard {
+  container: revenue / inline-size;
+}
 .revenueBars {
+  grid-template-columns: minmax(0, 1fr);
   min-height: clamp(11rem, 22dvh, 18rem);
+}
+@container revenue (min-width: 27rem) {
+  .revenueBars {
+    grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  }
 }
 .map {
   height: clamp(9rem, 21dvh, 17rem);
@@ -68,12 +79,6 @@
 .detail::backdrop {
   background: #090a0bd9;
   backdrop-filter: blur(4px);
-}
-@media (min-width: 1024px) {
-  .board {
-    min-height: calc(100dvh - 5.5rem - env(safe-area-inset-bottom));
-    grid-template-rows: minmax(0, 1.08fr) minmax(0, 1fr);
-  }
 }
 .cardTrigger::after {
   content: "";
@@ -113,14 +118,23 @@
   background: #ffffff2b;
   font-size: 0.75rem;
 }
+.demandDays {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  justify-items: center;
+  gap: 0.25rem;
+}
 .demandDay {
+  display: grid;
+  justify-items: center;
+  width: 100%;
   min-width: 0;
   text-align: center;
   font-size: 0.7rem;
 }
 .demandBadge {
   display: grid;
-  height: clamp(1.65rem, 3.25vw, 2.5rem);
+  width: min(100%, 2.5rem);
   aspect-ratio: 1;
   margin-top: 0.4rem;
   place-items: center;
@@ -227,11 +241,23 @@
 .clockHand {
   position: absolute;
   bottom: 50%;
-  left: calc(50% - 1px);
-  width: 2px;
-  height: 38%;
-  background: #1f2828;
+  border-radius: 999px;
   transform-origin: bottom;
+}
+.clockHourHand {
+  left: calc(50% - 0.1rem);
+  width: 0.2rem;
+  height: 23%;
+  background: #1f2828;
+}
+.clockMinuteHand {
+  left: calc(50% - 0.055rem);
+  width: 0.11rem;
+  height: 35%;
+  background: #b84636;
+}
+.clock[data-idle="true"] .clockHand {
+  opacity: 0.6;
 }
 .clockCaption {
   display: flex;
@@ -287,12 +313,28 @@
   display: flex;
   flex-direction: column;
 }
-@media (min-width: 1024px) {
+@container dashboard (max-width: 20rem) {
+  .board article {
+    padding-inline: 0.9rem;
+  }
+  .demandDays {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    row-gap: 0.55rem;
+  }
+}
+@container dashboard (min-width: 37rem) {
+  .locationAndPeak {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container dashboard (min-width: 57rem) {
+  .board {
+    grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr);
+    grid-template-rows: minmax(min-content, 1.09fr) minmax(min-content, 1fr);
+    min-height: calc(100dvh - 5.5rem - env(safe-area-inset-bottom));
+  }
   .board > div:nth-child(2) {
     grid-template-rows: auto minmax(0, 1fr);
-  }
-  .board {
-    grid-template-rows: minmax(min-content, 1.09fr) minmax(min-content, 1fr);
   }
 }
 
@@ -316,7 +358,8 @@
   letter-spacing: -0.04em;
 }
 @media (prefers-reduced-motion: no-preference) {
-  .emptyMetric span {
+  .emptyMetric span,
+  .clockCaption[data-empty="true"] strong {
     animation: metric-fade-up 520ms cubic-bezier(0.22, 1, 0.36, 1) both;
   }
 }

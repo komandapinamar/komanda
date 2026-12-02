@@ -70,7 +70,7 @@ export default async function TenantHomePage({
   });
 
   return (
-    <main className="w-full space-y-4 px-3 pb-4 sm:px-6">
+    <main className="w-full min-w-0 space-y-4 px-3 pb-4 [container-name:dashboard] [container-type:inline-size] sm:px-6">
       <h1 className="sr-only">Inicio</h1>
       <Overview
         data={initialData}
