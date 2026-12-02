@@ -1,9 +1,9 @@
-import { BackofficeSkeleton } from "@/features/tenancy/web/BackofficeSkeleton";
+import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
 
 export default function Loading() {
   return (
     <main>
-      <BackofficeSkeleton />
+      <BackofficeLoader />
     </main>
   );
 }

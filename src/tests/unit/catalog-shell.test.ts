@@ -1,8 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { TenantPresetProvider } from "@/features/tenancy/web/tenant-preset-context";
 import { CatalogShell } from "@/features/tenancy/web/shells/catalog-shell";
+
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
 
 describe("CatalogShell OCP", () => {
   it("renders catalog editor under express_retail and omits Addons/Combos tabs", () => {

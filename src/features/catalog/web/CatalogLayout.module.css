@@ -1,0 +1,83 @@
+[data-business-tour-content]:has(> .page),
+.page,
+.workspace {
+  display: flex;
+  flex-direction: column;
+}
+
+.page,
+.workspace {
+  flex: 1;
+}
+
+.workspace {
+  container-type: inline-size;
+  gap: 1.25rem;
+}
+
+.workspace > nav {
+  align-self: flex-start;
+}
+
+.actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 20;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: .5rem;
+  margin-top: auto;
+  padding: .65rem 0 max(.65rem, env(safe-area-inset-bottom));
+  border-top: 1px solid #ffffff1a;
+  background: #0f1011;
+}
+
+.importForm {
+  position: absolute;
+  inset-inline-start: 0;
+  bottom: 100%;
+  width: min(28rem, 100%);
+  max-height: 60dvh;
+  overflow-y: auto;
+  padding: 1rem;
+  border: 1px solid #ffffff26;
+  border-radius: 1rem;
+  background: #202123;
+  box-shadow: 0 6px 24px #0005;
+}
+
+.panels {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: clamp(1rem, 2cqi, 1.75rem);
+}
+
+.panels > * {
+  min-width: 0;
+}
+
+.cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 16.5rem), 1fr));
+  gap: 1rem;
+}
+
+@container (min-width: 48rem) {
+  .panels {
+    grid-template-columns: clamp(17rem, 24%, 23rem) minmax(0, 1fr);
+    align-items: start;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .panels > * {
+    animation: panel-enter 260ms cubic-bezier(.22, 1, .36, 1) both;
+  }
+  .panels > :nth-child(2) { animation-delay: 35ms; }
+}
+
+@keyframes panel-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}

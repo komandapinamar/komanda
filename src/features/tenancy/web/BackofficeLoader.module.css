@@ -1,0 +1,72 @@
+.loader {
+  display: grid;
+  flex: 1;
+  min-height: 9rem;
+  place-items: center;
+}
+
+.loader[data-variant="dashboard"] {
+  min-height: 60dvh;
+}
+
+.loader[data-variant="map"] {
+  height: 100%;
+  min-height: 0;
+}
+
+.loader[data-variant="compact"],
+.loader[data-variant="caption"] {
+  flex: none;
+  min-height: 2.5rem;
+}
+
+.loader svg {
+  grid-area: 1 / 1;
+  width: 4.5rem;
+  max-width: 100%;
+}
+
+.loader[data-variant="dashboard"] svg {
+  width: 7rem;
+}
+
+.loader[data-variant="card"] svg {
+  width: 8.5rem;
+}
+
+.loader[data-variant="map"] svg {
+  width: 7rem;
+}
+
+.loader[data-variant="caption"] svg {
+  width: 4rem;
+}
+
+.loader[data-variant="compact"] svg {
+  width: 2rem;
+}
+
+.outline {
+  opacity: 0.22;
+}
+
+.highlight {
+  filter: drop-shadow(0 0 1px currentColor);
+  mask-image: linear-gradient(45deg, transparent 41%, #000 50%, transparent 57%);
+  mask-size: 300% 300%;
+  mask-repeat: no-repeat;
+  animation: ko-contour 1.1s linear infinite;
+}
+
+@keyframes ko-contour {
+  from { mask-position: 100% 0; }
+  to { mask-position: 0 100%; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .highlight {
+    animation: none;
+    mask-image: none;
+    filter: none;
+  }
+}

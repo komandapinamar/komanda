@@ -1,9 +1,9 @@
-import { RiArrowRightUpLine } from "@remixicon/react";
 import type { OverviewData } from "./shared";
 import { RevenuePatternChart } from "../RevenuePatternChart";
-import { BackofficeSkeleton } from "@/features/tenancy/web/BackofficeSkeleton";
+import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
 import { card, cardTitles, EmptyMetric, formatAmount } from "./shared";
 import { RangePicker } from "./RangePicker";
+import { MetricInfo } from "./MetricInfo";
 import styles from "./RevenueCard.module.css";
 
 export function RevenueCard({
@@ -12,26 +12,24 @@ export function RevenueCard({
   loading,
   error,
   changeRange,
-  onOpen,
 }: {
   data: OverviewData;
   range: number;
   loading: boolean;
   error: boolean;
   changeRange: (days: number) => void;
-  onOpen: () => void;
 }) {
   const { financial, revenueTimeline } = data;
   return (
-    <article className={`${card} ${styles.revenueCard}`}>
+    <article className={`${card} ${styles.revenueCard}`} data-business-tour-area="Facturación" data-business-tour-description="Revisá los ingresos y el ticket promedio. El selector cambia el período del resumen.">
       <header className={styles.header}>
-        <h2>
-          <button type="button" onClick={onOpen} className={styles.heading} aria-haspopup="dialog">
+        <div className={styles.heading}>
+          <h2 className="flex items-center gap-2">
             <span className={styles.icon} aria-hidden="true"><span /></span>
             {cardTitles.revenue}
-            <RiArrowRightUpLine className={styles.detailIcon} size={16} aria-hidden="true" />
-          </button>
-        </h2>
+          </h2>
+          <MetricInfo section="revenue" />
+        </div>
         <div className={styles.filters}>
           <RangePicker value={range} disabled={loading} onChange={changeRange} />
         </div>
@@ -42,7 +40,7 @@ export function RevenueCard({
         </p>
       )}
       {loading ? (
-        <BackofficeSkeleton variant="chart" />
+        <BackofficeLoader variant="card" />
       ) : (
         <div className={styles.body}>
           {revenueTimeline.length ? (

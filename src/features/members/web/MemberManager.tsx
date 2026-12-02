@@ -103,7 +103,7 @@ export function MemberManager({
         </p>
       ) : null}
 
-      <section className="space-y-5 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7">
+      <section className="space-y-5 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7" data-business-tour-area="Invitar a tu equipo" data-business-tour-description="Invitá a una persona y elegí el rol que necesita para trabajar.">
         <div>
           <h2 className="text-title-3-semibold text-text-primary">
             Agregar miembro
@@ -171,7 +171,7 @@ export function MemberManager({
         </form>
       </section>
 
-      <section className="space-y-4 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7">
+      <section className="space-y-4 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7" data-business-tour-area="Accesos del equipo" data-business-tour-description="Revisá quién tiene acceso al negocio y qué rol tiene cada persona.">
         <div>
           <h2 className="text-title-3-semibold text-text-primary">
             Miembros activos

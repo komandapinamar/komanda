@@ -1,18 +1,17 @@
-import { card, CardHeading } from "./shared";
+import { card, cardTitles, title } from "./shared";
+import { MetricInfo } from "./MetricInfo";
 import styles from "../Overview.module.css";
 export function PeakCard({
   hour,
   loading,
-  onOpen,
 }: {
   hour: number | null | undefined;
   loading: boolean;
-  onOpen: () => void;
 }) {
   return (
-    <article className={card + " bg-[#c2d4c8]"}>
-      <div className="mb-4">
-        <CardHeading section="peak" onOpen={onOpen} />
+    <article className={card + " bg-[#c2d4c8]"} data-business-tour-area="Hora pico" data-business-tour-description="Identificá la franja horaria con más pedidos.">
+      <div className="mb-4 flex items-center gap-2">
+        <h2 className={title}>{cardTitles.peak}</h2><MetricInfo section="peak" />
       </div>
       <div className={styles.clockWrap}>
         <div
@@ -100,20 +99,12 @@ export function PeakCard({
           </div>
         </div>
       </div>
-      {loading ? (
-        <span
-          role="status"
-          aria-label="Cargando hora pico"
-          className="ml-auto block h-4 w-20 rounded-full bg-black/10 motion-safe:animate-pulse"
-        />
-      ) : (
-        <p className={styles.clockCaption} data-empty={hour == null}>
+      <p className={styles.clockCaption} data-empty={hour == null}>
           <span>Hora pico</span>
           <strong>
             {hour == null ? "Sin datos en este período" : `${hour}:00`}
           </strong>
         </p>
-      )}
     </article>
   );
 }

@@ -28,16 +28,6 @@
   font-weight: 650;
   text-align: left;
   text-transform: uppercase;
-  cursor: pointer;
-}
-
-.heading:hover {
-  text-decoration: underline;
-  text-underline-offset: 0.18em;
-}
-
-.detailIcon {
-  flex: none;
 }
 
 .icon {
@@ -99,7 +89,6 @@
 .rangeButton:hover { background: #ffaa94; }
 .rangeButton:disabled { cursor: wait; }
 
-.heading:focus-visible,
 .rangeButton[data-focus-visible],
 .bucket:focus-visible {
   outline: 2px solid var(--ink);

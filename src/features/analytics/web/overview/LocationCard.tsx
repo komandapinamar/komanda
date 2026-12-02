@@ -1,14 +1,12 @@
 import type { OverviewData } from "./shared";
 import { useState } from "react";
-import { RiArrowRightUpLine } from "@remixicon/react";
+import { MetricInfo } from "./MetricInfo";
 import { card, title, cardTitles, Map } from "./shared";
 import styles from "../Overview.module.css";
 export function LocationCard({
   location,
-  onOpen,
 }: {
   location: OverviewData["location"];
-  onOpen: () => void;
 }) {
   const [mapLabel, setMapLabel] = useState("locality");
   const addressParts =
@@ -24,6 +22,7 @@ export function LocationCard({
   return (
     <article
       className={card + " isolate min-h-64 overflow-hidden bg-[#bceef6]"}
+      data-business-tour-area="Punto de venta" data-business-tour-description="Ubicá tu local principal y elegí qué dirección mostrar en el pin."
     >
       {location && (
         <div className={`${styles.map} ${styles.mapPreview}`}>
@@ -43,13 +42,7 @@ export function LocationCard({
         <h2 className={title}>{cardTitles.location}</h2>
         <div className={styles.mapTools}>
           <span>Local principal</span>
-          <button
-            type="button"
-            aria-label="Ampliar punto de venta"
-            onClick={onOpen}
-          >
-            <RiArrowRightUpLine size={18} aria-hidden />
-          </button>
+          <MetricInfo section="location" />
           {location && (
             <select
               aria-label="Información del pin"

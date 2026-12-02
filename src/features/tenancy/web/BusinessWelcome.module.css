@@ -1,0 +1,97 @@
+.dialog {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  background: transparent;
+  overflow: hidden;
+  overscroll-behavior: contain;
+  --tour-ease: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.dialog::backdrop {
+  background: transparent;
+}
+
+:global(html):has(.dialog[open]) {
+  overflow: hidden;
+}
+
+.scrim {
+  position: absolute;
+  inset: 0;
+  background: rgb(10 11 12 / 64%);
+  backdrop-filter: blur(5px);
+  clip-path: var(--tour-mask, none);
+}
+
+
+.panel {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: min(22rem, calc(100% - 1.5rem));
+  max-height: calc(100% - 1.5rem);
+  overflow: auto;
+  padding: 1rem;
+  border: 1px solid #ffb19a;
+  border-radius: 1.25rem;
+  background: #fff8f4;
+  color: #242021;
+  box-shadow: 0 12px 36px #110c0a66;
+  transform: var(--tour-panel-position, translate(0, 0));
+}
+
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.35rem;
+  margin-top: 0.85rem;
+}
+
+.secondary,
+.primary {
+  min-height: 2.5rem;
+  padding: 0.5rem 0.75rem;
+  border-radius: 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 650;
+  cursor: pointer;
+}
+
+.secondary:hover {
+  background: #f7e5db;
+}
+
+.primary {
+  background: #242021;
+  color: #fff8f4;
+}
+
+.primary:hover {
+  background: #483537;
+}
+
+.actions button:focus-visible {
+  outline: 2px solid #a43c28;
+  outline-offset: 2px;
+}
+
+.actions button[aria-disabled="true"] {
+  cursor: progress;
+  opacity: 0.65;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .dialog[data-moving] .scrim {
+    transition: clip-path 300ms var(--tour-ease);
+  }
+
+  .dialog[data-moving] .panel {
+    transition: transform 300ms var(--tour-ease);
+  }
+}

@@ -54,17 +54,7 @@ export default async function TenantPrintingIntegrationPage({
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-      <header className="space-y-1 border-b border-separator-border pb-5">
-        <p className="text-caption-1-semibold uppercase tracking-wider text-text-secondary">
-          Integraciones · @{authority.membership.tenantSlug}
-        </p>
-        <h1 className="text-title-1-semibold text-text-primary">
-          Agente de impresión térmica
-        </h1>
-        <p className="text-body-regular text-text-secondary">
-          Cada agente queda limitado al tenant y sede derivados de su token.
-        </p>
-      </header>
+      <h1 className="sr-only">Agente de impresión térmica</h1>
       <PrintingIntegrationPanel tenantId={tenantId} locationId={location.id} />
     </main>
   );

@@ -88,18 +88,7 @@ export default async function TenantOrdersPage({
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-      <header className="flex flex-col justify-between gap-4 border-b border-separator-border pb-5 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <p className="text-caption-1-semibold uppercase tracking-wider text-text-secondary">
-            Operación · @{authority.membership.tenantSlug}
-          </p>
-          <h1 className="text-title-1-semibold text-text-primary">
-            Pedidos en curso
-          </h1>
-          <p className="text-body-regular text-text-secondary">
-            Monitoreá cobros, cocina y entregas en tiempo real.
-          </p>
-        </div>
+      <header className="flex flex-col justify-between gap-4 border-b border-separator-border pb-5 sm:flex-row sm:items-end" data-business-tour-area="Crear un pedido" data-business-tour-description="Registrá una venta desde el Backoffice con Crear pedido directo.">
         <Link
           href={`/admin/${tenantId}/orders/new`}
           className="bg-button-primary button-press-motion inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-2lg px-3.5 text-body-medium text-text-white shadow-xs"

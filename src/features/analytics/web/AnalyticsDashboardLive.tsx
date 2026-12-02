@@ -3,7 +3,7 @@
 import { useState, useTransition } from "react";
 import type { DashboardAnalyticsData, DatePreset } from "./analytics-types";
 import { fetchDashboardAnalytics } from "./analytics-http";
-import { BackofficeSkeleton } from "@/features/tenancy/web/BackofficeSkeleton";
+import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
 import KpiCards from "./KpiCards";
 import RevenueTimelineChart from "./RevenueTimelineChart";
 import DwellTimeChart from "./DwellTimeChart";
@@ -138,7 +138,7 @@ export default function AnalyticsDashboardLive({
   return (
     <div className="font-[family-name:var(--font-instrument-sans)] space-y-6">
       {/* Controls Bar */}
-      <div className="flex flex-col gap-4 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
+      <div className="flex flex-col gap-4 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-4 shadow-card sm:flex-row sm:items-center sm:justify-between" data-business-tour-area="Filtros de analítica" data-business-tour-description="Elegí un período y un canal de venta o exportá los resultados en CSV.">
         {/* Date presets */}
         <div className="flex flex-wrap items-center gap-1 rounded-2lg bg-background-full p-1 text-body-2-medium">
           {(
@@ -235,22 +235,26 @@ export default function AnalyticsDashboardLive({
       )}
 
       {/* Loading overlay indicator */}
-      {isPending && <BackofficeSkeleton variant="chart" />}
+      {isPending && <BackofficeLoader variant="chart" />}
 
       {/* KPI Cards */}
-      <KpiCards data={data} />
+      <div data-business-tour-area="Indicadores de ventas" data-business-tour-description="Consultá ingresos, pedidos pagados y ticket promedio en el período seleccionado.">
+        <KpiCards data={data} />
+      </div>
 
       {/* Komanda Espresso Retail & Cash Shifts Panel (Express Only) */}
       {tenantPreset === "express_retail" && <ExpressRetailPanel data={data} />}
 
       {/* Revenue and Dwell Charts */}
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
+      <div className="grid grid-cols-1 gap-6 lg:grid-cols-2" data-business-tour-area="Evolución de ventas" data-business-tour-description="Explorá cómo cambiaron las ventas y la actividad del menú durante el período.">
         <RevenueTimelineChart data={data} />
         <DwellTimeChart data={data} />
       </div>
 
       {/* Peak Demand Heatmap 24x7 */}
-      <PeakHoursHeatmap data={data} />
+      <div data-business-tour-area="Mapa de calor" data-business-tour-description="Identificá los días y las horas en los que se concentran más pedidos.">
+        <PeakHoursHeatmap data={data} />
+      </div>
 
       {/* Products Performance: Top Selling vs Viewed Without Sales */}
       <ProductsPerformanceGrid data={data} />

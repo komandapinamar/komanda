@@ -43,6 +43,8 @@ export function LocationMap({
   editable: boolean;
   onMove?: (lat: number, lng: number) => void;
 }) {
+  const [useStreetMap, setUseStreetMap] = useState(false);
+  const satellite = Boolean(previewLabel) && !useStreetMap;
   const [tileError, setTileError] = useState(false);
   const [tileVersion, setTileVersion] = useState(0);
   return (
@@ -50,10 +52,10 @@ export function LocationMap({
     <MapContainer center={position} zoom={15} zoomControl={!previewLabel} scrollWheelZoom={!previewLabel} dragging={!previewLabel} doubleClickZoom={!previewLabel} touchZoom={!previewLabel} boxZoom={!previewLabel} keyboard={!previewLabel} className="h-full w-full">
       <TileLayer
         key={tileVersion}
-        attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> &middot; <a href="https://www.openstreetmap.fr/" target="_blank" rel="noreferrer">OpenStreetMap France</a>'
+        attribution={satellite ? "Imagery &copy; Esri and contributors" : '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> &middot; <a href="https://www.openstreetmap.fr/" target="_blank" rel="noreferrer">OpenStreetMap France</a>'}
         subdomains={["a", "b", "c"]}
-        url="https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png"
-        eventHandlers={{ error: () => setTileError(true), load: () => setTileError(false) }}
+        url={satellite ? "https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" : "https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png"}
+        eventHandlers={{ tileerror: () => satellite ? setUseStreetMap(true) : setTileError(true), load: () => setTileError(false) }}
       />
       <MapController center={position} />
       {editable && onMove ? <MapClickHandler onMove={onMove} /> : null}

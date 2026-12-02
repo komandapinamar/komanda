@@ -24,14 +24,14 @@ export function WeeklyDemandChart({
   const dotGlow = `${id}-dot`;
   return (
     <div
-      className="relative z-10 mt-3 h-16 w-full min-w-0"
+      className="relative z-10 mt-3 h-36 w-full min-w-0 shrink-0"
       aria-label="Pedidos por día de la semana"
     >
       <ResponsiveContainer width="100%" height="100%">
         <AreaChart
           accessibilityLayer
           data={data}
-          margin={{ top: 9, right: 8, bottom: 6, left: 8 }}
+          margin={{ top: 16, right: 14, bottom: 14, left: 14 }}
         >
           <defs>
             <linearGradient id={fill} x1="0%" y1="0%" x2="0%" y2="100%">
@@ -75,7 +75,7 @@ export function WeeklyDemandChart({
           />
           <Area
             dataKey="orders"
-            type="natural"
+            type="monotone"
             fill={`url(#${fill})`}
             stroke={coral}
             strokeWidth={2}

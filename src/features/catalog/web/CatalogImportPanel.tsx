@@ -2,18 +2,18 @@
 
 import { useState, type FormEvent } from "react";
 import { maxImportProducts, type CatalogImportRow } from "@/features/catalog/domain/catalog-import";
+import styles from "./CatalogLayout.module.css";
 import { readMenuFile } from "./read-menu-file";
 
 const template = "Categoría;Producto;Precio;Descripción\r\nBebidas;Limonada;3500,00;Limonada casera\r\n";
 
 export function CatalogImportPanel({
-  importRows,
+  importRows, notify,
 }: {
+  notify: (message: string) => void;
   importRows: (rows: CatalogImportRow[]) => Promise<{ imported: number; skipped: number }>;
 }) {
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const [result, setResult] = useState("");
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -21,29 +21,34 @@ export function CatalogImportPanel({
     const form = event.currentTarget;
     const file = new FormData(form).get("menu");
     if (!(file instanceof File) || !file.size) {
-      setError("Elegí un archivo con productos para importar.");
+      notify("Elegí un archivo con productos para importar.");
       return;
     }
     setBusy(true);
-    setError("");
-    setResult("");
+
     try {
       const { imported, skipped } = await importRows(await readMenuFile(file));
-      setResult(`Productos importados como borrador: ${imported}. Omitidos por nombre repetido: ${skipped}.`);
+      notify(`Productos importados como borrador: ${imported}. Omitidos por nombre repetido: ${skipped}.`);
       form.reset();
     } catch (error) {
-      setError(error instanceof Error ? error.message : "No se pudo importar el menú.");
+      notify(error instanceof Error ? error.message : "No se pudo importar el menú.");
     } finally {
       setBusy(false);
     }
   }
 
   return (
-    <details className="rounded-lg border border-separator-border px-4 py-2">
+    <details className="rounded-lg border border-separator-border px-4 py-2"
+      onKeyDown={event => {
+        if (event.key === "Escape" && event.currentTarget.open) {
+          event.currentTarget.open = false;
+          event.currentTarget.querySelector("summary")?.focus();
+        }
+      }}>
       <summary className="cursor-pointer text-sm font-semibold text-text-primary">
         Importar menú
       </summary>
-      <form onSubmit={submit} className="mt-4 space-y-3 text-sm">
+      <form onSubmit={submit} className={`${styles.importForm} space-y-3 text-sm`}>
         <p className="text-pretty text-text-secondary">
           Subí un archivo Excel (.xlsx) o CSV con hasta {maxImportProducts} productos.
           Usá las columnas Categoría, Producto y Precio en pesos. Descripción es opcional.
@@ -74,8 +79,6 @@ export function CatalogImportPanel({
             {busy ? "Importando…" : "Importar productos"}
           </button>
         </div>
-        {error && <p role="alert" className="text-text-primary">{error}</p>}
-        {result && <p role="status" className="text-text-primary">{result}</p>}
       </form>
     </details>
   );

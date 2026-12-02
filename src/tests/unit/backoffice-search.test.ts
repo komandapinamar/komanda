@@ -32,4 +32,17 @@ describe("backoffice search", () => {
       "/admin/store-2/orders",
     );
   });
+
+  it("suggests destinations from partial words and shows what can be searched", () => {
+    expect(searchBackoffice(owner, "pr")).toEqual(expect.arrayContaining([
+      expect.objectContaining({ href: "/admin/store-1/catalog" }),
+    ]));
+    expect(searchBackoffice(owner, "mercado p")[0]?.href).toBe(
+      "/admin/store-1/settings#mercado-pago",
+    );
+    expect(searchBackoffice(owner, "")).toEqual(expect.arrayContaining([
+      expect.objectContaining({ label: "Catálogo", hint: "Nombre o código de barras de un producto" }),
+    ]));
+    expect(searchBackoffice(getAdminNavItems("store-2", "employee"), "impr")).toEqual([]);
+  });
 });

@@ -39,9 +39,7 @@
   background: #a4dfe9;
 }
 .map :global(.leaflet-tile-pane) {
-  filter: grayscale(1) sepia(1) hue-rotate(141deg) saturate(0.85)
-    brightness(0.92) contrast(1.25);
-  mix-blend-mode: multiply;
+  filter: contrast(1.08);
 }
 .map :global(.leaflet-container) {
   background: #afe6ef;
@@ -49,30 +47,74 @@
 .board > article:nth-child(4) {
   background: linear-gradient(125deg, #393739, #2c2b2d);
 }
-.detail {
-  position: fixed;
-  inset: 0;
-  margin: auto;
-  width: min(42rem, calc(100% - 2rem));
-  max-height: min(80dvh, calc(100% - 2rem - env(safe-area-inset-bottom)));
-  overflow: auto;
-  border: 1px solid #ffffff20;
-  border-radius: 1.5rem;
-  background: #242526;
-  color: #fff;
-}
-.detail::backdrop {
-  background: #090a0bd9;
-  backdrop-filter: blur(4px);
-}
-.cardTrigger::after {
-  content: "";
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-}
-.cardTrigger {
+.metricInfo {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 50%;
+  border: 0;
+  background: transparent;
+  outline: 0;
+  box-shadow: none;
   cursor: pointer;
+}
+.metricInfo:hover { color: inherit; }
+.metricInfo[data-focus-visible] { background: #ffffff55; }
+
+.metricTooltip {
+  --tooltip-surface: #252526;
+  z-index: 60;
+  width: max-content;
+  max-width: min(18rem, calc(100vw - 2rem));
+  transform-origin: var(--trigger-anchor-point, center top);
+}
+.metricTooltipBody {
+  position: relative;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid #ffffff29;
+  border-radius: 0.9rem;
+  background: var(--tooltip-surface);
+  color: #f8f8f9;
+  box-shadow: 0 10px 28px #0006;
+  font-size: 0.8125rem;
+  line-height: 1.4;
+}
+.metricTooltipBody p + p { margin-top: 0.45rem; color: #d8d8da; }
+.metricTooltipArrow {
+  display: grid;
+  place-items: center;
+  width: 12px;
+  height: 8px;
+  pointer-events: none;
+}
+.metricTooltipArrow span {
+  z-index: 1;
+  align-self: end;
+  width: 8px;
+  height: 8px;
+  border: solid #ffffff29;
+  border-width: 1px 0 0 1px;
+  background: var(--tooltip-surface);
+  transform: rotate(45deg);
+}
+.metricTooltip[data-placement="bottom"] .metricTooltipArrow { top: 0; transform: translateY(-50%); }
+.metricTooltip[data-placement="top"] .metricTooltipArrow { bottom: 0; transform: translateY(50%) rotate(180deg); }
+@media (prefers-reduced-motion: no-preference) {
+  .metricTooltip[data-entering] {
+    animation: metric-tooltip-in 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .metricTooltip[data-exiting] {
+    animation: metric-tooltip-out 140ms ease-in both;
+  }
+}
+@keyframes metric-tooltip-in {
+  from { opacity: 0; scale: 0.96; }
+  to { opacity: 1; scale: 1; }
+}
+@keyframes metric-tooltip-out {
+  to { opacity: 0; scale: 0.98; }
 }
 
 .operationIcon {
@@ -188,19 +230,14 @@
   grid-template-columns: auto auto;
   gap: .3rem;
   flex: none;
+  align-items: center;
   font-size: .75rem;
 }
-.mapTools > * {
+.mapTools > :not(button) {
   background: #a5dce5;
   color: #19373c;
   border-radius: 999px;
   padding: .45rem .6rem;
-}
-.mapTools button {
-  display: grid;
-  place-items: center;
-  aspect-ratio: 1;
-  padding: .4rem;
 }
 .mapTools select {
   grid-column: 1 / -1;
@@ -330,7 +367,7 @@
   display: flex;
   flex-direction: column;
 }
-@container dashboard (max-width: 20rem) {
+@container (max-width: 20rem) {
   .board article {
     padding-inline: 0.9rem;
   }
@@ -339,12 +376,12 @@
     row-gap: 0.55rem;
   }
 }
-@container dashboard (min-width: 37rem) {
+@container (min-width: 37rem) {
   .locationAndPeak {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@container dashboard (min-width: 57rem) {
+@container (min-width: 57rem) {
   .board {
     grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr);
     grid-template-rows: minmax(min-content, 1.09fr) minmax(min-content, 1fr);
@@ -390,3 +427,9 @@
     transform: none;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .clockHand { animation: clock-sweep 950ms ease-in-out both; }
+  .clockHourHand { animation-duration: 1150ms; }
+}
+@keyframes clock-sweep { from { rotate: -100deg; } 72% { rotate: 12deg; } to { rotate: 0deg; } }

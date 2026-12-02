@@ -1,29 +1,28 @@
 import { WeeklyDemandChart } from "../WeeklyDemandChart";
-import { BackofficeSkeleton } from "@/features/tenancy/web/BackofficeSkeleton";
-import { card, CardHeading, days, EmptyMetric } from "./shared";
+import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
+import { card, cardTitles, title, days, EmptyMetric } from "./shared";
+import { MetricInfo } from "./MetricInfo";
 import styles from "../Overview.module.css";
 export function DemandCard({
   counts,
   range,
   loading,
-  onOpen,
 }: {
   counts: number[];
   range: number;
   loading: boolean;
-  onOpen: () => void;
 }) {
   const peak = Math.max(1, ...counts);
   const hasDemand = counts.some((count) => count > 0);
   const demandData = days.map((day, index) => ({ day, orders: counts[index] }));
   return (
-    <article className={card + " flex flex-col bg-[#8681ff] text-white"}>
+    <article className={card + " flex flex-col bg-[#8681ff] text-white"} data-business-tour-area="Demanda semanal" data-business-tour-description="Compará los pedidos de cada día con el de mayor demanda.">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-        <CardHeading section="demand" onOpen={onOpen} />
+        <div className="flex items-center gap-2"><h2 className={title}>{cardTitles.demand}</h2><MetricInfo section="demand" /></div>
         <span className={styles.period}>{range} días</span>
       </div>
       {loading ? (
-        <BackofficeSkeleton variant="chart" />
+        <BackofficeLoader variant="card" />
       ) : hasDemand ? (
         <>
           <div className={styles.demandDays}>

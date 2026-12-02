@@ -1,15 +1,14 @@
 import cardStyles from "@/styles/backoffice-card.module.css";
-import { BackofficeSkeleton } from "@/features/tenancy/web/BackofficeSkeleton";
+import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
 import styles from "../Overview.module.css";
 import dynamic from "next/dynamic";
 import type { DashboardAnalyticsData } from "../analytics-types";
-import { RiArrowRightUpLine } from "@remixicon/react";
 export const Map = dynamic(
   () =>
     import("@/features/location/web/LocationMap").then(
       (module) => module.LocationMap,
     ),
-  { ssr: false, loading: () => <BackofficeSkeleton variant="chart" /> },
+  { ssr: false, loading: () => <BackofficeLoader variant="map" label="Cargando mapa" /> },
 );
 const ars = new Intl.NumberFormat("es-AR", {
   style: "currency",
@@ -24,12 +23,13 @@ export const ranges = [
   { days: 30, label: "Últimos 30 días" },
   { days: 90, label: "Últimos 90 días" },
 ];
-export type CardKey = "revenue" | "demand" | "location" | "peak";
+export type CardKey = "revenue" | "demand" | "location" | "peak" | "operation";
 export const cardTitles: Record<CardKey, string> = {
   revenue: "Facturación",
   demand: "Demanda semanal",
   location: "Punto de venta",
   peak: "Hora pico",
+  operation: "Operación",
 };
 export const formatAmount = (amount: string) => ars.format(Number(amount));
 
@@ -56,23 +56,3 @@ export type OverviewData = Pick<
 };
 
 export const days = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
-export function CardHeading({
-  section,
-  onOpen,
-}: {
-  section: Exclude<CardKey, "revenue">;
-  onOpen: () => void;
-}) {
-  return (
-    <h2 className={title}>
-      <button
-        type="button"
-        onClick={onOpen}
-        className={`${styles.cardTrigger} flex items-center gap-2 text-left hover:underline underline-offset-4`}
-      >
-        {cardTitles[section]}
-        <RiArrowRightUpLine size={18} className="shrink-0" aria-hidden />
-      </button>
-    </h2>
-  );
-}

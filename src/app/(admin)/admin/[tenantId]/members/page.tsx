@@ -39,17 +39,7 @@ export default async function MembersPage({
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-      <header className="space-y-1 border-b border-separator-border pb-5">
-        <p className="text-caption-1-semibold uppercase tracking-wider text-text-secondary">
-          Administración · @{authority.membership.tenantSlug}
-        </p>
-        <h1 className="text-title-1-semibold text-text-primary">
-          Miembros del equipo
-        </h1>
-        <p className="text-body-regular text-text-secondary">
-          Gestioná los accesos y permisos operativos de tu personal.
-        </p>
-      </header>
+      <h1 className="sr-only">Miembros</h1>
       <MemberManager tenantId={tenantId} initialMembers={members} />
     </main>
   );

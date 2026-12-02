@@ -58,7 +58,7 @@ function readinessActionForCheck(
     case "payment_connected":
       return {
         href: "#mercado-pago",
-        label: complete ? "Gestionar cuenta" : "Conectar Mercado Pago",
+        label: "Ver integración",
       };
     default:
       return {
@@ -134,18 +134,6 @@ export default async function TenantSettingsPage({
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
       <header className="flex flex-col justify-between gap-4 border-b border-separator-border pb-5 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <p className="text-caption-1-semibold uppercase tracking-wider text-text-secondary">
-            Administración · @{authority.membership.tenantSlug}
-          </p>
-          <h1 className="text-title-1-semibold text-text-primary">
-            Configuración del negocio
-          </h1>
-          <p className="text-body-regular text-text-secondary">
-            Gestioná el estado operativo, ubicación, horarios, cobros e
-            impresión desde un solo lugar.
-          </p>
-        </div>
 
         <nav className="flex flex-wrap gap-1.5 rounded-2lg bg-background-secondary-default p-1">
           <a
@@ -153,6 +141,12 @@ export default async function TenantSettingsPage({
             className="rounded-lg px-3 py-1.5 text-body-2-medium text-text-secondary transition hover:bg-background-primary-hover hover:text-text-primary"
           >
             Estado
+          </a>
+          <a
+            href="#mercado-pago"
+            className="rounded-lg px-3 py-1.5 text-body-2-medium text-text-secondary transition hover:bg-background-primary-hover hover:text-text-primary"
+          >
+            Mercado Pago
           </a>
           <a
             href="#datos-generales"
@@ -167,12 +161,6 @@ export default async function TenantSettingsPage({
             Ubicación
           </a>
           <a
-            href="#mercado-pago"
-            className="rounded-lg px-3 py-1.5 text-body-2-medium text-text-secondary transition hover:bg-background-primary-hover hover:text-text-primary"
-          >
-            Mercado Pago
-          </a>
-          <a
             href="#impresion"
             className="rounded-lg px-3 py-1.5 text-body-2-medium text-text-secondary transition hover:bg-background-primary-hover hover:text-text-primary"
           >
@@ -184,6 +172,8 @@ export default async function TenantSettingsPage({
       {/* 1. ESTADO DEL NEGOCIO & CHECKLIST DE ACTIVACIÓN CON CTAs */}
       <section
         id="estado-del-negocio"
+        data-business-tour-area="Estado del negocio"
+        data-business-tour-description="Revisá qué falta para activar el negocio y empezar a vender."
         className="scroll-mt-24 space-y-5 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -317,9 +307,25 @@ export default async function TenantSettingsPage({
         )}
       </section>
 
+      <section
+        id="mercado-pago"
+        aria-label="Mercado Pago"
+        data-business-tour-area="Mercado Pago"
+        data-business-tour-description="Administrá la cuenta que recibe los cobros online."
+        className="scroll-mt-24"
+      >
+        <MercadoPagoIntegrationPanel
+          tenantId={tenantId}
+          initialStatus={mpStatus}
+          outcome={mercadoPagoOutcome}
+        />
+      </section>
+
       {/* 2. DATOS GENERALES, UBICACIÓN Y HORARIOS */}
       <section
         id="datos-generales"
+        data-business-tour-area="Ubicación y horarios"
+        data-business-tour-description="Cargá los datos de contacto, la ubicación del local y los horarios de atención."
         className="scroll-mt-24 space-y-6 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7"
       >
         <div className="border-b border-separator-border pb-4">
@@ -333,51 +339,30 @@ export default async function TenantSettingsPage({
         <SettingsShell initialSettings={settings} />
       </section>
 
-      {/* 3. MERCADO PAGO & IMPRESIÓN EN GRILLA */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section
-          id="mercado-pago"
-          className="scroll-mt-24 flex flex-col justify-between space-y-4 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7"
-        >
-          <div className="space-y-1">
-            <h2 className="text-title-3-semibold text-text-primary">
-              Mercado Pago
-            </h2>
-            <p className="text-body-2-regular text-text-secondary">
-              Conectá tu cuenta para cobrar pedidos online y con QR.
-            </p>
-          </div>
-          <MercadoPagoIntegrationPanel
-            tenantId={tenantId}
-            initialStatus={mpStatus}
-            outcome={mercadoPagoOutcome}
-          />
-        </section>
-
-        <section
-          id="impresion"
-          className="scroll-mt-24 flex flex-col justify-between space-y-4 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7"
-        >
-          <div className="space-y-1">
-            <h2 className="text-title-3-semibold text-text-primary">
-              Agente de impresión térmica
-            </h2>
-            <p className="text-body-2-regular text-text-secondary">
-              Vinculá Komanda Desktop para imprimir tickets y comandas ESC/POS
-              automáticamente en tu local.
-            </p>
-          </div>
-          <div className="pt-2">
-            <Link
-              href={`/admin/${tenantId}/integrations/printing`}
-              className="bg-button-primary button-press-motion inline-flex h-9 items-center justify-center gap-1.5 rounded-2lg px-4 text-body-medium text-text-white shadow-xs"
-            >
-              <span>Configurar impresión</span>
-              <span aria-hidden="true">→</span>
-            </Link>
-          </div>
-        </section>
-      </div>
+      <section
+        id="impresion"
+        data-business-tour-area="Impresión"
+        data-business-tour-description="Configurá Komanda Desktop para imprimir tickets y comandas en impresoras de red."
+        className="scroll-mt-24 flex flex-col justify-between space-y-4 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7"
+      >
+        <div className="space-y-1">
+          <h2 className="text-title-3-semibold text-text-primary">
+            Agente de impresión térmica
+          </h2>
+          <p className="text-body-2-regular text-text-secondary">
+            Komanda Desktop imprime tickets y comandas únicamente en impresoras de red compatibles con ESC/POS.
+          </p>
+        </div>
+        <div className="pt-2">
+          <Link
+            href={`/admin/${tenantId}/integrations/printing`}
+            className="bg-button-primary button-press-motion inline-flex h-9 items-center justify-center gap-1.5 rounded-2lg px-4 text-body-medium text-text-white shadow-xs"
+          >
+            <span>Configurar impresión</span>
+            <span aria-hidden="true">→</span>
+          </Link>
+        </div>
+      </section>
 
       {/* 4. ZONA DE PELIGRO */}
       {authority.membership.role === "owner" ? (
