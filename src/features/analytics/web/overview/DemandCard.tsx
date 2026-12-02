@@ -16,7 +16,7 @@ export function DemandCard({
   const hasDemand = counts.some((count) => count > 0);
   const demandData = days.map((day, index) => ({ day, orders: counts[index] }));
   return (
-    <article className={card + " flex flex-col bg-[#8681ff] text-white"} data-business-tour-area="Demanda semanal" data-business-tour-description="Compará los pedidos de cada día con el de mayor demanda.">
+    <article tabIndex={0} className={card + " flex flex-col bg-[#8681ff] text-white"} data-business-tour-area="Demanda semanal" data-business-tour-description="Compará los pedidos de cada día con el de mayor demanda.">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2"><h2 className={title}>{cardTitles.demand}</h2><MetricInfo section="demand" /></div>
         <span className={styles.period}>{range} días</span>

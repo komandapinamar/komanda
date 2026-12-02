@@ -9,7 +9,7 @@ export function PeakCard({
   loading: boolean;
 }) {
   return (
-    <article className={card + " bg-[#c2d4c8]"} data-business-tour-area="Hora pico" data-business-tour-description="Identificá la franja horaria con más pedidos.">
+    <article tabIndex={0} className={card + " bg-[#c2d4c8]"} data-business-tour-area="Hora pico" data-business-tour-description="Identificá la franja horaria con más pedidos.">
       <div className="mb-4 flex items-center gap-2">
         <h2 className={title}>{cardTitles.peak}</h2><MetricInfo section="peak" />
       </div>

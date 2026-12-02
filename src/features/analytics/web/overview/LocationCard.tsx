@@ -21,6 +21,7 @@ export function LocationCard({
       : (location?.formattedAddress ?? undefined);
   return (
     <article
+      tabIndex={0}
       className={card + " isolate min-h-64 overflow-hidden bg-[#bceef6]"}
       data-business-tour-area="Punto de venta" data-business-tour-description="Ubicá tu local principal y elegí qué dirección mostrar en el pin."
     >
