@@ -13,6 +13,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
+import { backofficePath } from "@/features/tenancy/web/backoffice-path";
 import { searchBackoffice } from "@/features/tenancy/web/backoffice-search";
 import "./backoffice-toolbar.css";
 
@@ -66,12 +67,14 @@ const panel =
 
 export function BackofficeToolbar({
   tenantId,
+  tenantSlug,
   items,
   ordersUrl,
   activationUrl,
   storeSwitcher,
 }: {
   tenantId: string;
+  tenantSlug: string;
   items: NavItem[];
   ordersUrl?: string;
   activationUrl?: string;
@@ -91,7 +94,7 @@ export function BackofficeToolbar({
   const list = useRef<HTMLUListElement>(null);
   const results = searchBackoffice(items, query);
   const value = query.trim();
-  const searchUrl = `/admin/${tenantId}/search?${new URLSearchParams({ q: value })}`;
+  const searchUrl = `${backofficePath(tenantSlug)}/search?${new URLSearchParams({ q: value })}`;
   const suggestions = value
     ? [
         ...results.slice(0, 5),

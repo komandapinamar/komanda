@@ -150,7 +150,7 @@ describe("Create order atomicity and admin direct order contracts", () => {
       "utf8",
     );
 
-    expect(source).toContain("/admin/${tenantId}/orders?created=");
+    expect(source).toContain("${backofficePath(tenantSlug)}/orders?created=");
     expect(source).not.toContain("/checkout/pay/success");
   });
 

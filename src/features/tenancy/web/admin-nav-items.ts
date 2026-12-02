@@ -1,13 +1,14 @@
 import type { LiveMembership } from "@/features/identity/application/session.service";
 import type { Role, TenantPreset } from "@/db/schema/platform";
 import { canAccess } from "@/lib/authorization/permissions";
+import { backofficePath } from "./backoffice-path";
 
 export function getAdminNavItems(
-  tenantId: string,
+  tenantSlug: string,
   role: Role,
   preset?: TenantPreset,
 ) {
-  const base = `/admin/${tenantId}`;
+  const base = backofficePath(tenantSlug);
   const retail = preset === "express_retail";
   return [
     { href: base, label: "Inicio", exact: true },
@@ -48,8 +49,8 @@ export function getAdminNavItems(
   ];
 }
 
-export function getBusinessEntryHref(store: Pick<LiveMembership, "tenantId" | "tenantStatus" | "role">) {
-  const base = `/admin/${store.tenantId}`;
+export function getBusinessEntryHref(store: Pick<LiveMembership, "tenantSlug" | "tenantStatus" | "role">) {
+  const base = backofficePath(store.tenantSlug);
   return store.tenantStatus === "onboarding" && canAccess(store.role, "configuracion")
     ? `${base}/settings`
     : base;

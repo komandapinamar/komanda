@@ -1,9 +1,8 @@
 import Link from "next/link";
-import { cookies } from "next/headers";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { OrdersShell } from "@/features/tenancy/web/shells/orders-shell";
-import { adminRenderSession } from "@/features/identity/web/admin-render-session";
-import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
+import { requireBackofficeTenant } from "@/features/identity/web/admin-render-session";
+import { backofficePath } from "@/features/tenancy/web/backoffice-path";
 import { canAccess } from "@/lib/authorization/permissions";
 import { OrderQueryService } from "@/features/orders/application/order-query.service";
 import type { OrderView } from "@/features/orders/infrastructure/order.repository";
@@ -51,24 +50,16 @@ export default async function TenantOrdersPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ tenantId: string }>;
+  params: Promise<{ tenantSlug: string }>;
   searchParams?: Promise<{ created?: string | string[] }>;
 }) {
-  const { tenantId } = await params;
+  const authority = await requireBackofficeTenant((await params).tenantSlug);
+  const { tenantId, tenantSlug } = authority.membership;
   const resolvedSearchParams = searchParams ? await searchParams : {};
   const createdParam = Array.isArray(resolvedSearchParams.created)
     ? resolvedSearchParams.created[0]
     : resolvedSearchParams.created;
   const createdRef = createdParam?.trim() || null;
-  const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-  if (!token) redirect("/login");
-  let authority;
-  try {
-    authority = await adminRenderSession.authorizeTenant(token, tenantId);
-  } catch {
-    notFound();
-  }
-
   if (!canAccess(authority.membership.role, "pedidos")) {
     notFound();
   }
@@ -90,7 +81,7 @@ export default async function TenantOrdersPage({
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
       <header className="flex flex-col justify-between gap-4 border-b border-separator-border pb-5 sm:flex-row sm:items-end" data-business-tour-area="Crear un pedido" data-business-tour-description="Registrá una venta desde el Backoffice con Crear pedido directo.">
         <Link
-          href={`/admin/${tenantId}/orders/new`}
+          href={`${backofficePath(tenantSlug)}/orders/new`}
           className="bg-button-primary button-press-motion inline-flex h-9 shrink-0 items-center justify-center gap-1.5 rounded-2lg px-3.5 text-body-medium text-text-white shadow-xs"
         >
           <span>Crear pedido directo</span>

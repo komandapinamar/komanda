@@ -42,7 +42,7 @@ test.describe("tenant order dashboard", () => {
     );
     expect(foreign.status()).toBe(404);
 
-    await page.goto(`/admin/${pair.tenantA.id}/orders`);
+    await page.goto(`/admin/businesses/${pair.tenantA.slug}/orders`);
     await expect(
       page.getByText(`Pedido interno: ${orderA.id}`),
     ).toBeVisible();

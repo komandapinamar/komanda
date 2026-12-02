@@ -23,7 +23,7 @@ test.describe("tenant printing", () => {
     const catalog = await createPublishedCatalog(page.request, pair.tenantA, "Print A");
     await setTenantOperational(pair.tenantA.id, { printing: true });
 
-    await page.goto(`/admin/${pair.tenantA.id}/integrations/printing`);
+    await page.goto(`/admin/businesses/${pair.tenantA.slug}/integrations/printing`);
     await page.getByRole("button", { name: "Enrolar agente" }).click();
     await expect(page.getByRole("status")).toContainText("Agente enrolado");
     const token = await page.locator("textarea[readonly]").inputValue();

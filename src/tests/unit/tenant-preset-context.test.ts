@@ -60,7 +60,7 @@ describe("TenantPresetContext & AdminNavShell", () => {
         TenantPresetProvider,
         { preset: "express_retail" },
         React.createElement(AdminNavShell, {
-          tenantId: "t-1",
+          tenantSlug: "demo-shop",
           menuUrl: "https://example.com/menu/demo",
           role: "owner",
           email: "owner@example.com",
@@ -78,7 +78,7 @@ describe("TenantPresetContext & AdminNavShell", () => {
         TenantPresetProvider,
         { preset: "gastronomy" },
         React.createElement(AdminNavShell, {
-          tenantId: "t-1",
+          tenantSlug: "demo-shop",
           menuUrl: "https://example.com/menu/demo",
           role: "owner",
           email: "owner@example.com",
@@ -102,7 +102,7 @@ describe("TenantPresetContext & AdminNavShell", () => {
             // @ts-expect-error Testing invalid runtime preset
             { preset: "unsupported_rubro" },
             React.createElement(AdminNavShell, {
-              tenantId: "t-1",
+              tenantSlug: "demo-shop",
               menuUrl: "https://example.com/menu/demo",
               role: "owner",
               email: "owner@example.com",

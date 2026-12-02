@@ -7,10 +7,8 @@ import {
   getBusinessEntryHref,
 } from "@/features/tenancy/web/admin-nav-items";
 import { BackofficeToolbar, BackofficeBreadcrumb } from "./BackofficeToolbar";
-import { cookies } from "next/headers";
-import { notFound, redirect } from "next/navigation";
-import { adminRenderSession } from "@/features/identity/web/admin-render-session";
-import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
+import { requireBackofficeTenant } from "@/features/identity/web/admin-render-session";
+import { backofficePath } from "@/features/tenancy/web/backoffice-path";
 import { TenantPresetProvider } from "@/features/tenancy/web/tenant-preset-context";
 import { AdminNavShell } from "@/features/tenancy/web/shells/admin-nav-shell";
 import { TenantReadinessService } from "@/features/tenancy/application/tenant-readiness.service";
@@ -21,28 +19,20 @@ export default async function TenantAdminLayout({
   params,
 }: Readonly<{
   children: React.ReactNode;
-  params: Promise<{ tenantId: string }>;
+  params: Promise<{ tenantSlug: string }>;
 }>) {
-  const { tenantId } = await params;
-  const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-  if (!token) redirect("/login");
-  let authority;
-  try {
-    authority = await adminRenderSession.authorizeTenant(token, tenantId);
-  } catch {
-    notFound();
-  }
-
-  const [stores, needsProduct] = await Promise.all([
-    adminRenderSession.listTenants(token),
-    canWriteCatalog(authority.membership.role)
-      ? new TenantReadinessService().hasPublishedItem(authority.session, authority.membership).then(published => !published)
-      : false,
-  ]);
+  const { session, stores, membership } = await requireBackofficeTenant(
+    (await params).tenantSlug,
+  );
+  const { tenantId, tenantSlug } = membership;
+  const base = backofficePath(tenantSlug);
+  const needsProduct =
+    canWriteCatalog(membership.role) &&
+    !(await new TenantReadinessService().hasPublishedItem(session, membership));
   const items = getAdminNavItems(
-    tenantId,
-    authority.membership.role,
-    authority.membership.tenantPreset,
+    tenantSlug,
+    membership.role,
+    membership.tenantPreset,
   );
   const switcher = (
     <details
@@ -50,12 +40,12 @@ export default async function TenantAdminLayout({
       className="toolbar-menu relative min-w-0 text-sm"
     >
       <summary
-        aria-label={`Cambiar negocio. Actual: ${authority.membership.tenantName}`}
+        aria-label={`Cambiar negocio. Actual: ${membership.tenantName}`}
         className="flex h-10 max-w-full cursor-pointer list-none items-center gap-2 rounded-full bg-white px-2.5 font-semibold text-neutral-900 hover:bg-neutral-200 sm:w-60 [&::-webkit-details-marker]:hidden"
       >
         <RiStore2Line size={17} className="shrink-0" aria-hidden />
         <span className="flex-1 truncate">
-          {authority.membership.tenantName}
+          {membership.tenantName}
         </span>
         <RiArrowDownSLine
           size={18}
@@ -82,16 +72,16 @@ export default async function TenantAdminLayout({
   );
   return (
     <TenantPresetProvider
-      preset={authority.membership.tenantPreset ?? "gastronomy"}
+      preset={membership.tenantPreset ?? "gastronomy"}
     >
       <div
         className={`${fitStyles.shell} flex min-h-dvh bg-[#0f1011] pb-[env(safe-area-inset-bottom)] text-white`}
       >
         <AdminNavShell
-          menuUrl={buildStorefrontUrl(authority.membership.tenantSlug, { rootDomain: "kda.ar" })}
-          tenantId={tenantId}
-          role={authority.membership.role}
-          email={authority.session.email}
+          menuUrl={buildStorefrontUrl(tenantSlug, { rootDomain: "kda.ar" })}
+          tenantSlug={tenantSlug}
+          role={membership.role}
+          email={session.email}
         />
         <div className={`${fitStyles.content} min-w-0 flex-1`} data-business-tour-content>
           <header className="relative z-30 flex flex-wrap items-center justify-between gap-3 px-3 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6">
@@ -99,18 +89,19 @@ export default async function TenantAdminLayout({
             <BackofficeToolbar
               key={tenantId}
               tenantId={tenantId}
+              tenantSlug={tenantSlug}
               items={items}
               activationUrl={needsProduct
-                ? `/admin/${tenantId}/catalog#cargar-productos`
+                ? `${base}/catalog#cargar-productos`
                 : undefined}
               ordersUrl={
-                items.find((item) => item.href === `/admin/${tenantId}/orders`)
+                items.find((item) => item.href === `${base}/orders`)
                   ?.href
               }
               storeSwitcher={switcher}
             />
           </header>
-          <BusinessWelcome key={authority.membership.id} tenantId={tenantId} items={items} />
+          <BusinessWelcome key={membership.id} tenantId={tenantId} items={items} />
           {children}
         </div>
       </div>

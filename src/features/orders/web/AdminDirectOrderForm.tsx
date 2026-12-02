@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { backofficePath } from "@/features/tenancy/web/backoffice-path";
 
 type CatalogItem = {
   id: string;
@@ -18,12 +19,14 @@ type CatalogCategory = {
 
 type AdminDirectOrderFormProps = {
   tenantId: string;
+  tenantSlug: string;
   initialItems: CatalogItem[];
   initialCategories: CatalogCategory[];
 };
 
 export function AdminDirectOrderForm({
   tenantId,
+  tenantSlug,
   initialItems,
   initialCategories,
 }: AdminDirectOrderFormProps) {
@@ -101,7 +104,7 @@ export function AdminDirectOrderForm({
       const order = (await response.json()) as { purchaseNumber?: string; id?: string; pickupPin?: string };
       const ref = order.purchaseNumber || order.id || "1";
       router.replace(
-        `/admin/${tenantId}/orders?created=${encodeURIComponent(ref)}`,
+        `${backofficePath(tenantSlug)}/orders?created=${encodeURIComponent(ref)}`,
       );
     } catch (err) {
       setError(err instanceof Error ? err.message : "Error al crear el pedido.");

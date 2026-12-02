@@ -7,21 +7,21 @@ describe("backoffice search", () => {
 
   it("ranks destinations for an intent without requiring the section name", () => {
     expect(searchBackoffice(owner, "¿Cómo imprimo un ticket?")[0]?.href).toBe(
-      "/admin/store-1/integrations/printing",
+      "/admin/businesses/store-1/integrations/printing",
     );
     expect(searchBackoffice(owner, "Quiero invitar empleados")[0]?.href).toBe(
-      "/admin/store-1/members",
+      "/admin/businesses/store-1/members",
     );
   });
 
   it("opens the exact Mercado Pago section and the product catalog", () => {
     for (const query of ["mercadopago", "Mercado Pago"]) {
       expect(searchBackoffice(owner, query)[0]?.href).toBe(
-        "/admin/store-1/settings#mercado-pago",
+        "/admin/businesses/store-1/settings#mercado-pago",
       );
     }
     expect(searchBackoffice(owner, "productos")[0]?.href).toBe(
-      "/admin/store-1/catalog",
+      "/admin/businesses/store-1/catalog",
     );
   });
 
@@ -29,16 +29,16 @@ describe("backoffice search", () => {
     const employee = getAdminNavItems("store-2", "employee");
     expect(searchBackoffice(employee, "impresora")).toEqual([]);
     expect(searchBackoffice(employee, "comandas")[0]?.href).toBe(
-      "/admin/store-2/orders",
+      "/admin/businesses/store-2/orders",
     );
   });
 
   it("suggests destinations from partial words and shows what can be searched", () => {
     expect(searchBackoffice(owner, "pr")).toEqual(expect.arrayContaining([
-      expect.objectContaining({ href: "/admin/store-1/catalog" }),
+      expect.objectContaining({ href: "/admin/businesses/store-1/catalog" }),
     ]));
     expect(searchBackoffice(owner, "mercado p")[0]?.href).toBe(
-      "/admin/store-1/settings#mercado-pago",
+      "/admin/businesses/store-1/settings#mercado-pago",
     );
     expect(searchBackoffice(owner, "")).toEqual(expect.arrayContaining([
       expect.objectContaining({ label: "Catálogo", hint: "Nombre o código de barras de un producto" }),

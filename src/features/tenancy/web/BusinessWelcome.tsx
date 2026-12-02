@@ -2,7 +2,7 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, useTransition } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import type { TenantAdminNavItem } from "@/app/(admin)/admin/[tenantId]/TenantAdminNav";
+import type { TenantAdminNavItem } from "@/app/(admin)/admin/businesses/[tenantSlug]/TenantAdminNav";
 import { markBusinessTourSeen, shouldShowBusinessTour } from "./business-tour.actions";
 import styles from "./BusinessWelcome.module.css";
 
@@ -236,7 +236,8 @@ function BusinessTour({ tenantId, items, onClose }: {
           </p>
           <h2 id={headingId} className="my-1 text-lg font-semibold">{area?.dataset.businessTourArea ?? item.label}</h2>
           <p id={descriptionId} className="text-sm">
-            {area?.dataset.businessTourDescription ?? descriptions[item.href.slice(`/admin/${tenantId}/`.length)]}
+            {area?.dataset.businessTourDescription ??
+              descriptions[item.href.slice(items[0].href.length + 1)]}
           </p>
         </div>
         <div className={styles.actions}>

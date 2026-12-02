@@ -1,13 +1,11 @@
 import Link from "next/link";
-import { cookies } from "next/headers";
-import { notFound, redirect } from "next/navigation";
 import { DiscountService } from "@/features/discounts/application/discount.service";
 import { CatalogService } from "@/features/catalog/application/catalog.service";
-import { adminRenderSession } from "@/features/identity/web/admin-render-session";
-import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
+import { requireBackofficeTenant } from "@/features/identity/web/admin-render-session";
 import { MemberService } from "@/features/members/application/member.service";
 import { OrderQueryService } from "@/features/orders/application/order-query.service";
 import { getAdminNavItems } from "@/features/tenancy/web/admin-nav-items";
+import { backofficePath } from "@/features/tenancy/web/backoffice-path";
 import { searchBackoffice } from "@/features/tenancy/web/backoffice-search";
 import { canAccess } from "@/lib/authorization/permissions";
 import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
@@ -25,19 +23,13 @@ export default async function BackofficeSearchPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ tenantId: string }>;
+  params: Promise<{ tenantSlug: string }>;
   searchParams: Promise<{ q?: string | string[] }>;
 }) {
-  const { tenantId } = await params;
+  const { session, membership } = await requireBackofficeTenant((await params).tenantSlug);
+  const { tenantId, tenantSlug } = membership;
   const { q } = await searchParams;
   const query = typeof q === "string" ? q.trim().slice(0, 120) : "";
-  const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-  if (!token) redirect("/login");
-  const authority = await adminRenderSession
-    .authorizeTenant(token, tenantId)
-    .catch(() => null);
-  if (!authority) notFound();
-  const { session, membership } = authority;
   const context = createVerifiedTenantContext({
     tenantId,
     correlationId: crypto.randomUUID(),
@@ -49,7 +41,7 @@ export default async function BackofficeSearchPage({
       role: membership.role,
     },
   });
-  const base = `/admin/${tenantId}`;
+  const base = backofficePath(tenantSlug);
   const tokens = normalize(query).split(/\s+/).filter(Boolean);
   const matches = (...values: (string | null | undefined)[]) => {
     const text = normalize(values.filter(Boolean).join(" "));
@@ -123,7 +115,7 @@ export default async function BackofficeSearchPage({
   const settled = await Promise.allSettled(tasks);
   const sections = query
     ? searchBackoffice(
-        getAdminNavItems(tenantId, membership.role, membership.tenantPreset),
+        getAdminNavItems(tenantSlug, membership.role, membership.tenantPreset),
         query,
       )
     : [];

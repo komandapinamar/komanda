@@ -108,7 +108,7 @@ export default function BusinessRegistrationWizard({
         throw new Error(data.detail ?? data.title ?? "No se pudo registrar el negocio.");
       }
 
-      window.location.href = data.redirectUrl ?? `/admin/${data.tenantId}`;
+      window.location.href = data.redirectUrl ?? "/admin/select-business";
     } catch (err) {
       setErrorMessage(err instanceof Error ? err.message : "Error inesperado al registrar el negocio.");
       setIsSubmitting(false);

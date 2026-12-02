@@ -1,8 +1,7 @@
-import { cookies } from "next/headers";
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { adminRenderSession } from "@/features/identity/web/admin-render-session";
-import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
+import { notFound } from "next/navigation";
+import { requireBackofficeTenant } from "@/features/identity/web/admin-render-session";
+import { backofficePath } from "@/features/tenancy/web/backoffice-path";
 import { canAccess } from "@/lib/authorization/permissions";
 import { TenantSettingsService } from "@/features/tenancy/application/tenant-settings.service";
 import { TenantReadinessService } from "@/features/tenancy/application/tenant-readiness.service";
@@ -36,7 +35,7 @@ const readinessHints: Record<string, string> = {
 
 function readinessActionForCheck(
   code: string,
-  tenantId: string,
+  tenantSlug: string,
   complete: boolean,
 ): { href: string; label: string } {
   switch (code) {
@@ -52,7 +51,7 @@ function readinessActionForCheck(
       };
     case "published_item":
       return {
-        href: `/admin/${tenantId}/catalog`,
+        href: `${backofficePath(tenantSlug)}/catalog`,
         label: complete ? "Ir al catálogo" : "Publicar producto",
       };
     case "payment_connected":
@@ -92,19 +91,12 @@ export default async function TenantSettingsPage({
   params,
   searchParams,
 }: {
-  params: Promise<{ tenantId: string }>;
+  params: Promise<{ tenantSlug: string }>;
   searchParams?: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const { tenantId } = await params;
+  const authority = await requireBackofficeTenant((await params).tenantSlug);
+  const { tenantId, tenantSlug } = authority.membership;
   const query = (await searchParams) ?? {};
-  const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-  if (!token) redirect("/login");
-  let authority;
-  try {
-    authority = await adminRenderSession.authorizeTenant(token, tenantId);
-  } catch {
-    notFound();
-  }
   if (!canAccess(authority.membership.role, "configuracion")) {
     notFound();
   }
@@ -205,7 +197,7 @@ export default async function TenantSettingsPage({
           {readiness.checks.map((check) => {
             const action = readinessActionForCheck(
               check.code,
-              tenantId,
+              tenantSlug,
               check.complete,
             );
             const isInternalAnchor = action.href.startsWith("#");
@@ -355,7 +347,7 @@ export default async function TenantSettingsPage({
         </div>
         <div className="pt-2">
           <Link
-            href={`/admin/${tenantId}/integrations/printing`}
+            href={`${backofficePath(tenantSlug)}/integrations/printing`}
             className="bg-button-primary button-press-motion inline-flex h-9 items-center justify-center gap-1.5 rounded-2lg px-4 text-body-medium text-text-white shadow-xs"
           >
             <span>Configurar impresión</span>

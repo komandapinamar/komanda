@@ -1,7 +1,4 @@
-import {
-  MercadoPagoIntegrationService,
-  oauthStateTenantId,
-} from "@/features/payments/application/integration.service";
+import { MercadoPagoIntegrationService } from "@/features/payments/application/integration.service";
 import {
   integrationErrorResponse,
   mercadopagoFailureReason,
@@ -9,6 +6,7 @@ import {
 import { problemResponse } from "@/lib/http/problem";
 import { publicOriginFromRequest } from "@/lib/http/request-origin";
 import { correlationIdFromRequest } from "@/lib/observability/request-context";
+import { backofficePath } from "@/features/tenancy/web/backoffice-path";
 
 export function redirectTo(request: Request, path: string) {
   const url = new URL(path, publicOriginFromRequest(request));
@@ -37,11 +35,11 @@ function callbackProblem(
  * explain, instead of leaving them on a raw problem document. */
 function settingsRedirect(
   request: Request,
-  tenantId: string,
+  tenantSlug: string,
   query: { mercadopago: string; reason?: string },
 ) {
   const target = new URL(
-    `/admin/${tenantId}/settings`,
+    `${backofficePath(tenantSlug)}/settings`,
     publicOriginFromRequest(request),
   );
   target.searchParams.set("mercadopago", query.mercadopago);
@@ -65,23 +63,26 @@ export async function GET(request: Request) {
     });
   }
 
+  const integration = new MercadoPagoIntegrationService();
   try {
-    const result = await new MercadoPagoIntegrationService().completeOAuth({
+    const result = await integration.completeOAuth({
       code,
       state,
       correlationId,
     });
-    return settingsRedirect(request, result.tenantId, {
+    return settingsRedirect(request, result.tenantSlug, {
       mercadopago: "connected",
     });
   } catch (error) {
     const reason = mercadopagoFailureReason(error);
-    const tenantId = reason ? oauthStateTenantId(state) : null;
-    if (reason && tenantId) {
-      return settingsRedirect(request, tenantId, {
-        mercadopago: "error",
-        reason,
-      });
+    if (reason) {
+      const tenantSlug = await integration.settingsTenantSlug(state, correlationId).catch(() => null);
+      if (tenantSlug) {
+        return settingsRedirect(request, tenantSlug, {
+          mercadopago: "error",
+          reason,
+        });
+      }
     }
     const response = integrationErrorResponse(error, correlationId);
     response.headers.set("Cache-Control", "no-store");
