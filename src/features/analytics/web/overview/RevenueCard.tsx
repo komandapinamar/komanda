@@ -21,7 +21,7 @@ export function RevenueCard({
 }) {
   const { financial, revenueTimeline } = data;
   return (
-    <article className={`${card} ${styles.revenueCard}`} data-business-tour-area="Facturación" data-business-tour-description="Revisá los ingresos y el ticket promedio. El selector cambia el período del resumen.">
+    <article tabIndex={0} className={`${card} ${styles.revenueCard}`} data-business-tour-area="Facturación" data-business-tour-description="Revisá los ingresos y el ticket promedio. El selector cambia el período del resumen.">
       <header className={styles.header}>
         <div className={styles.heading}>
           <h2 className="flex items-center gap-2">

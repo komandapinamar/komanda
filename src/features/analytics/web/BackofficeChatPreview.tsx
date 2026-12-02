@@ -26,11 +26,12 @@ const conversation = [
   },
 ];
 
-export function BackofficeChatPreview() {
+export function BackofficeChatPreview({ tabIndex }: { tabIndex?: number }) {
   return (
     <article
       className={`${cardStyles.surface} relative isolate flex min-h-64 flex-col overflow-hidden bg-[#2d2b2d] p-5 text-white sm:p-6`}
       aria-labelledby="backoffice-chat-heading"
+      tabIndex={tabIndex}
     >
       <h2
         id="backoffice-chat-heading"

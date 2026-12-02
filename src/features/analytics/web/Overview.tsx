@@ -58,6 +58,17 @@ export default function Overview({
       aria-busy={loading}
       aria-label="Resumen del negocio"
       className={`${styles.board} grid gap-4 text-[#201f21]`}
+      onClick={(event) => {
+        if (!(event.target instanceof Element)) return;
+        const card = event.target.closest("article");
+        if (
+          card &&
+          event.currentTarget.contains(card) &&
+          !card.contains(card.ownerDocument.activeElement)
+        ) {
+          card.focus({ preventScroll: true });
+        }
+      }}
     >
       <RevenueCard
         data={data}
@@ -83,7 +94,7 @@ export default function Overview({
           loading={loading}
         />
       </div>
-      <BackofficeChatPreview />
+      <BackofficeChatPreview tabIndex={0} />
     </section>
   );
 }

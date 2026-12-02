@@ -5,6 +5,7 @@ import { MetricInfo } from "./MetricInfo";
 export function OperationCard({ queue }: { queue: number | undefined }) {
   return (
     <article
+      tabIndex={0}
       className={`${styles.operation} ${cardStyles.surface} bg-[#333133] text-white`}
       data-business-tour-area="Operación" data-business-tour-description="Controlá cuántos pedidos están pendientes en cocina."
     >
