@@ -346,6 +346,20 @@ export function CatalogEditor({
     return { imported: result.items.length, skipped: result.skipped };
   }
 
+  async function importRows(rows: CatalogImportRow[]) {
+    const result = await mutate<{ categories: Category[]; items: Item[]; skipped: number }>(
+      `/api/v1/tenants/${tenantId}/catalog/import`,
+      { method: "POST", headers: catalogHeaders(), body: JSON.stringify({ rows }) },
+    );
+    setCategories((current) => [...current, ...result.categories]);
+    setItems((current) => [...current, ...result.items]);
+    if (result.items[0]) {
+      setCategoryId(result.items[0].categoryId);
+      setTab("menu");
+    }
+    return { imported: result.items.length, skipped: result.skipped };
+  }
+
   return (
     <div id="cargar-productos" className="scroll-mt-6 space-y-6">
       {message ? (
