@@ -7,6 +7,7 @@ import type {
 } from "../domain/analytics.schemas";
 
 export type DashboardAnalyticsData = {
+  location?: import("@/features/directory/utils/directory-maps").ConfirmedLocation | null;
   dateRange: {
     from: string;
     to: string;

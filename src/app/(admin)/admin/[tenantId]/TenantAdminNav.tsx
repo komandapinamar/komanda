@@ -1,8 +1,16 @@
 "use client";
 
+import {
+  RiBarChartLine,
+  RiShoppingBagLine,
+  RiBookOpenLine,
+  RiSettingsLine,
+  RiPriceTag3Line,
+  RiTeamLine,
+} from "@remixicon/react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 
 export type TenantAdminNavItem = {
   href: string;
@@ -15,27 +23,14 @@ function matchesCurrentPath(pathname: string | null, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function NavItem({ item }: { item: TenantAdminNavItem }) {
-  const pathname = usePathname();
-  const isActive = (item.activePaths ?? [item.href]).some((activePath) =>
-    matchesCurrentPath(pathname, activePath),
-  );
-
-  return (
-    <Link
-      href={item.href}
-      prefetch={false}
-      aria-current={isActive ? "page" : undefined}
-      className={`inline-flex h-8 items-center justify-center rounded-lg px-3 text-body-medium transition outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring ${
-        isActive
-          ? "bg-button-primary text-text-white shadow-nav-selected"
-          : "text-text-secondary hover:bg-background-primary-hover hover:text-text-primary"
-      }`}
-    >
-      {item.label}
-    </Link>
-  );
-}
+const icons = {
+  analytics: RiBarChartLine,
+  orders: RiShoppingBagLine,
+  catalog: RiBookOpenLine,
+  settings: RiSettingsLine,
+  discounts: RiPriceTag3Line,
+  members: RiTeamLine,
+};
 
 export function TenantAdminNav({
   items,
@@ -44,33 +39,47 @@ export function TenantAdminNav({
   items: TenantAdminNavItem[];
   switchBusiness: ReactNode;
 }) {
+  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
   return (
-    <>
-      <nav className="hidden items-center gap-1 md:flex" aria-label="Navegación principal">
-        <div className="flex items-center gap-1 rounded-2lg bg-background-full p-1">
-          {items.map((item) => (
-            <NavItem key={item.href} item={item} />
-          ))}
-        </div>
-        <div className="ms-2">{switchBusiness}</div>
+    <aside
+      className={`sticky top-0 z-40 h-dvh shrink-0 border-r border-white/10 p-2 sm:p-3 ${open ? "w-52 bg-neutral-900 max-sm:fixed max-sm:left-0" : "w-14 sm:w-16"}`}
+    >
+      <button
+        type="button"
+        aria-expanded={open}
+        aria-label={open ? "Contraer menú" : "Expandir menú"}
+        onClick={() => setOpen(!open)}
+        className="mb-5 grid size-10 place-items-center rounded-full bg-[#c9d8cc] font-bold text-black"
+      >
+        Ko
+      </button>
+      {open && <div className="mb-4">{switchBusiness}</div>}
+      <nav aria-label="Navegación principal" className="grid gap-2">
+        {items.map((item) => {
+          const active = (item.activePaths ?? [item.href]).some((path) =>
+            matchesCurrentPath(pathname, path),
+          );
+          const Icon =
+            icons[item.href.split("/").pop() as keyof typeof icons] ??
+            RiBarChartLine;
+          return (
+            <Link
+              key={item.href}
+              href={item.href}
+              prefetch={false}
+              title={item.label}
+              aria-label={item.label}
+              aria-current={active ? "page" : undefined}
+              onClick={() => setOpen(false)}
+              className={`flex min-h-10 items-center gap-3 rounded-xl px-2.5 ${active ? "bg-[#bceff6] text-black" : "text-white hover:bg-white/10"}`}
+            >
+              <Icon size={19} />
+              {open && item.label}
+            </Link>
+          );
+        })}
       </nav>
-      <details className="relative md:hidden">
-        <summary className="flex h-8 cursor-pointer list-none items-center gap-2 rounded-lg border border-border-button-default bg-background-primary-default px-3 text-body-medium text-text-primary shadow-xs marker:hidden [&::-webkit-details-marker]:hidden">
-          Menú
-          <span aria-hidden className="text-text-secondary">▾</span>
-        </summary>
-        <nav
-          className="absolute right-0 top-10 z-50 grid min-w-52 gap-1 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-2 shadow-dropdown"
-          aria-label="Navegación principal"
-        >
-          {items.map((item) => (
-            <NavItem key={item.href} item={item} />
-          ))}
-          <div className="mt-1 border-t border-separator-border pt-1.5">
-            {switchBusiness}
-          </div>
-        </nav>
-      </details>
-    </>
+    </aside>
   );
 }

@@ -20,29 +20,11 @@ export default async function TenantAdminIndexPage({
     notFound();
   }
 
-  if (
-    canAccess(authority.membership.role, "configuracion") &&
-    authority.membership.tenantStatus === "onboarding"
-  ) {
-    redirect(`/admin/${tenantId}/settings`);
-  }
-
-  const isExpressRetail = authority.membership.tenantPreset === "express_retail";
-  if (isExpressRetail) {
-    if (canAccess(authority.membership.role, "analytics")) {
-      redirect(`/admin/${tenantId}/analytics`);
-    }
-    if (canAccess(authority.membership.role, "catalog")) {
-      redirect(`/admin/${tenantId}/catalog`);
-    }
-  }
-
-  if (canAccess(authority.membership.role, "pedidos")) {
-    redirect(`/admin/${tenantId}/orders`);
-  }
-
   if (canAccess(authority.membership.role, "analytics")) {
     redirect(`/admin/${tenantId}/analytics`);
+  }
+  if (canAccess(authority.membership.role, "pedidos")) {
+    redirect(`/admin/${tenantId}/orders`);
   }
 
   if (canAccess(authority.membership.role, "catalog")) {
