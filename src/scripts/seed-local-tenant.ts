@@ -186,8 +186,8 @@ async function main() {
       console.log(`Email Dueño:       ${defaultOwnerEmail}`);
       console.log(`Contraseña:        ${defaultOwnerPassword}`);
       console.log("-------------------------------------------------------");
-      console.log(`Pedidos (Admin):   http://localhost:3000/admin/${tenantId}/orders`);
-      console.log(`Nuevo Pedido:      http://localhost:3000/admin/${tenantId}/orders/new`);
+      console.log(`Pedidos (Admin):   http://localhost:3000/admin/businesses/${defaultTenantSlug}/orders`);
+      console.log(`Nuevo Pedido:      http://localhost:3000/admin/businesses/${defaultTenantSlug}/orders/new`);
       console.log(`Login:             http://localhost:3000/login`);
       console.log("=======================================================\n");
     } catch (error) {

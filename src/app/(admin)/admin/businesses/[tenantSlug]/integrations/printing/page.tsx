@@ -1,10 +1,8 @@
 import { and, eq } from "drizzle-orm";
-import { cookies } from "next/headers";
-import { notFound, redirect } from "next/navigation";
+import { notFound } from "next/navigation";
 import { tenantLocations } from "@/db/schema";
 import { withTenantTransaction } from "@/db/tenant-transaction";
-import { adminRenderSession } from "@/features/identity/web/admin-render-session";
-import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
+import { requireBackofficeTenant } from "@/features/identity/web/admin-render-session";
 import { canAccess } from "@/lib/authorization/permissions";
 import { PrintingIntegrationPanel } from "@/features/printing/web/PrintingIntegrationPanel";
 import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
@@ -12,17 +10,10 @@ import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
 export default async function TenantPrintingIntegrationPage({
   params,
 }: {
-  params: Promise<{ tenantId: string }>;
+  params: Promise<{ tenantSlug: string }>;
 }) {
-  const { tenantId } = await params;
-  const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
-  if (!token) redirect("/login");
-  let authority;
-  try {
-    authority = await adminRenderSession.authorizeTenant(token, tenantId);
-  } catch {
-    notFound();
-  }
+  const authority = await requireBackofficeTenant((await params).tenantSlug);
+  const { tenantId } = authority.membership;
   if (!canAccess(authority.membership.role, "configuracion")) {
     notFound();
   }

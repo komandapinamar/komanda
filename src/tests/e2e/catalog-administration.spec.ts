@@ -19,7 +19,7 @@ test.describe("catalog administration", () => {
     const itemA = `Producto A ${Date.now()}`;
     const categoryB = `Hamburguesas B ${Date.now()}`;
 
-    await page.goto(`/admin/${pair.tenantA.id}/catalog`);
+    await page.goto(`/admin/businesses/${pair.tenantA.slug}/catalog`);
     await page.getByPlaceholder("Nueva categoría").fill(categoryA);
     await page
       .getByRole("button", { name: "Agregar categoría", exact: true })
@@ -50,7 +50,7 @@ test.describe("catalog administration", () => {
       "Producto publicado",
     );
 
-    await page.goto(`/admin/${pair.tenantB.id}/catalog`);
+    await page.goto(`/admin/businesses/${pair.tenantB.slug}/catalog`);
     await expect(page.getByText(categoryA)).toHaveCount(0);
     await expect(page.getByText(itemA)).toHaveCount(0);
     await page.getByPlaceholder("Nueva categoría").fill(categoryB);
@@ -59,7 +59,7 @@ test.describe("catalog administration", () => {
       .click();
     await expect(page.getByText(categoryB, { exact: true })).toBeVisible();
 
-    await page.goto(`/admin/${pair.tenantA.id}/catalog`);
+    await page.goto(`/admin/businesses/${pair.tenantA.slug}/catalog`);
     await expect(page.getByText(categoryA, { exact: true })).toBeVisible();
     await expect(
       page.getByRole("article").filter({ hasText: itemA }),

@@ -1,17 +1,17 @@
 "use client";
 
 import { useTenantPreset } from "../tenant-preset-context";
-import { TenantAdminNav } from "@/app/(admin)/admin/[tenantId]/TenantAdminNav";
+import { TenantAdminNav } from "@/app/(admin)/admin/businesses/[tenantSlug]/TenantAdminNav";
 import type { Role } from "@/db/schema/platform";
 import { getAdminNavItems } from "../admin-nav-items";
 
 export function AdminNavShell({
-  tenantId,
+  tenantSlug,
   role,
   menuUrl,
   email,
 }: {
-  tenantId: string;
+  tenantSlug: string;
   role: Role;
   menuUrl: string;
   email: string;
@@ -23,7 +23,7 @@ export function AdminNavShell({
   return (
     <TenantAdminNav
       menuUrl={menuUrl}
-      items={getAdminNavItems(tenantId, role, preset)}
+      items={getAdminNavItems(tenantSlug, role, preset)}
       email={email}
     />
   );

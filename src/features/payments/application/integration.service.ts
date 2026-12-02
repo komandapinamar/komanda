@@ -6,7 +6,7 @@ import {
   withTenantTransaction,
   type TenantTransaction,
 } from "@/db/tenant-transaction";
-import { tenantMemberships } from "@/db/schema";
+import { tenantMemberships, tenants } from "@/db/schema";
 import {
   IntegrationRepository,
   MercadoPagoIntegrationConflictError,
@@ -121,19 +121,18 @@ function decodeOAuthState(
   }
 }
 
-/**
- * Tenant the authorization belongs to, so a failed callback can send the owner
- * back to the right settings screen instead of rendering a raw problem
- * document. The state stays authenticated and is only used as a redirect
- * target, so an expired state still resolves.
- */
-export function oauthStateTenantId(state: string) {
-  try {
-    const payload = decodeOAuthState(state, { allowExpired: true });
-    return UUID_PATTERN.test(payload.tenantId) ? payload.tenantId : null;
-  } catch {
-    return null;
-  }
+function oauthTenantContext(state: OAuthStatePayload, correlationId: string) {
+  return createVerifiedTenantContext({
+    tenantId: state.tenantId,
+    correlationId,
+    source: "administrative",
+    actor: {
+      kind: "user",
+      userId: state.userId,
+      membershipId: state.membershipId,
+      role: state.role,
+    },
+  });
 }
 
 function sellerHint(accountId: string) {
@@ -209,26 +208,23 @@ export class MercadoPagoIntegrationService {
       this.oauth().exchangeCode(input.code),
     );
 
-    const context = createVerifiedTenantContext({
-      tenantId: state.tenantId,
-      correlationId: input.correlationId,
-      source: "administrative",
-      actor: {
-        kind: "user",
-        userId: state.userId,
-        membershipId: state.membershipId,
-        role: state.role,
-      },
-    });
-
-    await withTenantTransaction(context, async (transaction) => {
-      await this.assertMembershipStillActive(transaction, state);
+    const context = oauthTenantContext(state, input.correlationId);
+    return withTenantTransaction(context, async (transaction) => {
+      const tenantSlug = await this.requireOAuthTenantSlug(transaction, state);
       const repository = new IntegrationRepository(transaction, state.tenantId);
       await repository.saveMercadoPago(tokens);
       await searchProjectionSyncService.syncTenantEligibility(transaction, state.tenantId);
+      return { tenantId: state.tenantId, tenantSlug };
     });
+  }
 
-    return { tenantId: state.tenantId };
+  async settingsTenantSlug(encodedState: string, correlationId: string) {
+    // An expired but authenticated state can still route failure feedback.
+    const state = decodeOAuthState(encodedState, { allowExpired: true });
+    if (!UUID_PATTERN.test(state.tenantId)) return null;
+    return withTenantTransaction(oauthTenantContext(state, correlationId), (transaction) =>
+      this.requireOAuthTenantSlug(transaction, state),
+    );
   }
 
   async revoke(context: TenantContext, version: number) {
@@ -274,13 +270,14 @@ export class MercadoPagoIntegrationService {
     });
   }
 
-  private async assertMembershipStillActive(
+  private async requireOAuthTenantSlug(
     transaction: TenantTransaction,
     state: OAuthStatePayload,
   ) {
     const [membership] = await transaction
-      .select({ id: tenantMemberships.id })
+      .select({ tenantSlug: tenants.slug })
       .from(tenantMemberships)
+      .innerJoin(tenants, eq(tenants.id, tenantMemberships.tenantId))
       .where(
         and(
           eq(tenantMemberships.id, state.membershipId),
@@ -293,6 +290,7 @@ export class MercadoPagoIntegrationService {
     if (!membership) {
       throw new MercadoPagoIntegrationNotFoundError("Membership is no longer active.");
     }
+    return membership.tenantSlug;
   }
 
   private oauth() {

@@ -18,6 +18,7 @@ import {
 import { correlationIdFromRequest } from "@/lib/observability/request-context";
 import { logUnexpectedError } from "@/lib/observability/unexpected-error";
 import { problemResponse } from "@/lib/http/problem";
+import { backofficePath } from "@/features/tenancy/web/backoffice-path";
 
 export const runtime = "nodejs";
 
@@ -43,7 +44,7 @@ export async function POST(request: Request) {
       authenticatedUser,
     });
 
-    const redirectUrl = `/admin/${result.tenantId}`;
+    const redirectUrl = backofficePath(result.slug);
 
     const response = NextResponse.json(
       {

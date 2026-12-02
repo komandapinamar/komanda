@@ -7,14 +7,12 @@ vi.mock("@/features/payments/application/integration.service", () => ({
   MercadoPagoIntegrationDependencyError: class extends Error {},
   MercadoPagoIntegrationNotFoundError: class extends Error {},
   MercadoPagoOAuthStateError: class extends Error {},
-  oauthStateTenantId: vi.fn(() => null),
 }));
 
 import {
   MercadoPagoAccountAlreadyLinkedError,
   MercadoPagoIntegrationNotFoundError,
   MercadoPagoIntegrationService,
-  oauthStateTenantId,
 } from "@/features/payments/application/integration.service";
 import {
   GET,
@@ -24,12 +22,13 @@ import {
 const callbackUrl =
   "https://localhost:3000/api/v1/integrations/mercadopago/oauth/callback?code=123&state=abc";
 
-function mockCompleteOAuth(error: Error | null, tenantId = "tenant-1") {
+function mockCompleteOAuth(error: Error | null) {
   vi.mocked(MercadoPagoIntegrationService).mockImplementation(function () {
     return {
       completeOAuth: error
         ? vi.fn().mockRejectedValue(error)
-        : vi.fn().mockResolvedValue({ tenantId }),
+        : vi.fn().mockResolvedValue({ tenantId: "tenant-1", tenantSlug: "demo-shop" }),
+      settingsTenantSlug: vi.fn().mockResolvedValue("demo-shop"),
     };
   } as never);
 }
@@ -40,11 +39,11 @@ describe("OAuth callback redirectTo", () => {
       "https://localhost:3000/api/v1/integrations/mercadopago/oauth/callback?code=123&state=abc",
     );
 
-    const response = redirectTo(request, "/admin/tenant-1/integrations");
+    const response = redirectTo(request, "/admin/businesses/demo-shop/integrations");
 
     expect(response.status).toBe(303);
     expect(response.headers.get("Location")).toBe(
-      "http://localhost:3000/admin/tenant-1/integrations",
+      "http://localhost:3000/admin/businesses/demo-shop/integrations",
     );
   });
 
@@ -53,11 +52,11 @@ describe("OAuth callback redirectTo", () => {
       "https://app.komanda.app/api/v1/integrations/mercadopago/oauth/callback?code=123&state=abc",
     );
 
-    const response = redirectTo(request, "/admin/tenant-1/integrations");
+    const response = redirectTo(request, "/admin/businesses/demo-shop/integrations");
 
     expect(response.status).toBe(303);
     expect(response.headers.get("Location")).toBe(
-      "https://app.komanda.app/admin/tenant-1/integrations",
+      "https://app.komanda.app/admin/businesses/demo-shop/integrations",
     );
   });
 
@@ -66,7 +65,7 @@ describe("OAuth callback redirectTo", () => {
       "https://app.komanda.app/api/v1/integrations/mercadopago/oauth/callback?code=123&state=abc",
     );
 
-    const response = redirectTo(request, "/admin/tenant-1/integrations");
+    const response = redirectTo(request, "/admin/businesses/demo-shop/integrations");
 
     expect(response.headers.get("Cache-Control")).toBe("no-store");
   });
@@ -80,25 +79,23 @@ describe("OAuth callback outcome redirects", () => {
 
     expect(response.status).toBe(303);
     expect(response.headers.get("Location")).toBe(
-      "http://localhost:3000/admin/tenant-1/settings?mercadopago=connected",
+      "http://localhost:3000/admin/businesses/demo-shop/settings?mercadopago=connected",
     );
   });
 
   it("redirects with the account-already-linked reason instead of a generic error", async () => {
     mockCompleteOAuth(new MercadoPagoAccountAlreadyLinkedError());
-    vi.mocked(oauthStateTenantId).mockReturnValue("tenant-1");
 
     const response = await GET(new Request(callbackUrl));
 
     expect(response.status).toBe(303);
     expect(response.headers.get("Location")).toBe(
-      "http://localhost:3000/admin/tenant-1/settings?mercadopago=error&reason=account-already-linked",
+      "http://localhost:3000/admin/businesses/demo-shop/settings?mercadopago=error&reason=account-already-linked",
     );
   });
 
   it("keeps undisclosed failures on the problem response", async () => {
     mockCompleteOAuth(new MercadoPagoIntegrationNotFoundError());
-    vi.mocked(oauthStateTenantId).mockReturnValue("tenant-1");
 
     const response = await GET(new Request(callbackUrl));
 
