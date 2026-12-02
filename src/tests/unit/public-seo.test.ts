@@ -4,6 +4,7 @@ import { getPublicCatalog } from "@/features/shop/menu/services/menu.service";
 import { PublicTenantNotFoundError } from "@/features/tenancy/application/public-tenant.service";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
+import Home from "@/app/page";
 import { generateMetadata as menuMetadata } from "@/app/(shop)/order/page";
 
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
@@ -65,6 +66,13 @@ describe("public search metadata", () => {
       title: "Menú de Refill | Komanda",
       alternates: { canonical: "https://refill.kda.ar/order" },
     });
+  });
+
+  it("opens the menu from the tenant root even when online ordering is paused", async () => {
+    useHost("refill");
+    vi.mocked(getPublicCatalog).mockResolvedValue({ ...catalog, orderingAvailable: false });
+
+    await expect(Home()).rejects.toMatchObject({ digest: expect.stringContaining(";/order;") });
   });
 
   it("keeps unknown and empty storefronts out of the sitemap", async () => {

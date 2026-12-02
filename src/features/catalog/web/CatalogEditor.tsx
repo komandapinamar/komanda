@@ -2,6 +2,8 @@
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
+import type { CatalogImportRow } from "@/features/catalog/domain/catalog-import";
+import { CatalogImportPanel } from "./CatalogImportPanel";
 import {
   catalogFetch,
   catalogHeaders,
@@ -322,6 +324,20 @@ export function CatalogEditor({
     );
   }
 
+  async function importRows(rows: CatalogImportRow[]) {
+    const result = await mutate<{ categories: Category[]; items: Item[]; skipped: number }>(
+      `/api/v1/tenants/${tenantId}/catalog/import`,
+      { method: "POST", headers: catalogHeaders(), body: JSON.stringify({ rows }) },
+    );
+    setCategories((current) => [...current, ...result.categories]);
+    setItems((current) => [...current, ...result.items]);
+    if (result.items[0]) {
+      setCategoryId(result.items[0].categoryId);
+      setTab("menu");
+    }
+    return { imported: result.items.length, skipped: result.skipped };
+  }
+
   return (
     <div className="space-y-6">
       {message ? (
@@ -340,6 +356,7 @@ export function CatalogEditor({
           </button>
         </div>
       ) : null}
+      {!isReadOnly && <CatalogImportPanel importRows={importRows} />}
       {!isExpress ? (
         <nav
           className="inline-flex flex-wrap gap-1 rounded-2lg bg-background-secondary-default p-1 shadow-card"
