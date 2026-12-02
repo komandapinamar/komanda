@@ -48,30 +48,43 @@
 .toolbar-menu[open] .toolbar-popover {
   translate: 0;
 }
+.toolbar-search {
+  position: relative;
+}
+.toolbar-search .toolbar-search-results {
+  right: auto;
+  left: 50%;
+  width: min(17rem, calc(100vw - 4rem));
+  transform: translateX(-50%);
+}
 .toolbar-input {
-  width: 0;
   opacity: 0;
-  overflow: hidden;
+  transform: scaleX(0.45);
+  transform-origin: center;
   transition:
-    width 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
     opacity 180ms;
 }
 .toolbar-input[data-open="true"] {
-  width: clamp(8rem, 18vw, 18rem);
   opacity: 1;
+  transform: scaleX(1);
 }
-@media (max-width: 767px) {
-  .toolbar-input {
-    position: absolute;
-    right: 0;
-    top: calc(100% + 0.35rem);
-    z-index: 2;
+.toolbar-menu .toolbar-stores {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.toolbar-notifications {
+  width: min(25rem, calc(100vw - 5rem));
+  max-height: min(32rem, 70dvh);
+  overflow: auto;
+  padding: 1.25rem;
+}
+@media (max-width: 480px) {
+  .toolbar-search .toolbar-search-results {
+    width: min(13rem, calc(100vw - 4rem));
   }
-  .toolbar-input[data-open="true"] {
-    width: min(18rem, calc(100vw - 5rem));
-  }
-  .toolbar-search-results {
-    margin-top: 3.5rem;
+  .toolbar-menu .toolbar-stores {
+    width: 9rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {

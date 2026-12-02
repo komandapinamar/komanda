@@ -130,3 +130,201 @@
 .cardTrigger {
   cursor: pointer;
 }
+
+.revenueIcon,
+.operationIcon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2.35rem;
+  height: 2.35rem;
+  border-radius: 0.85rem;
+  background: #ff9e83;
+}
+.operation {
+  display: flex;
+  align-items: center;
+  gap: 0.85rem;
+  min-height: 4.5rem;
+  border-radius: 1.65rem;
+  padding: 0.65rem 0.85rem;
+}
+.operationIcon {
+  color: #332a17;
+  background: #ffdc7c;
+  box-shadow: inset 0 0 0 0.3rem #e5ad4a55;
+}
+.period {
+  border-radius: 999px;
+  padding: 0.3rem 0.65rem;
+  background: #ffffff2b;
+  font-size: 0.75rem;
+}
+.demandDay {
+  min-width: 0;
+  text-align: center;
+  font-size: 0.7rem;
+}
+.demandBadge {
+  display: grid;
+  height: clamp(1.65rem, 3.25vw, 2.5rem);
+  aspect-ratio: 1;
+  margin-top: 0.4rem;
+  place-items: center;
+  border-radius: 50%;
+  background: #f4f2ff;
+  box-shadow: 0 0 0 3px #ffffff35;
+  font-size: clamp(0.53rem, 0.85vw, 0.69rem);
+}
+.demandBadge[data-empty="true"] {
+  background: repeating-linear-gradient(
+    -42deg,
+    #fff3 0 1px,
+    transparent 1px 4px
+  );
+}
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+  font-size: 0.72rem;
+}
+.legend span,
+.clockCaption span::before {
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 50%;
+  background: #ef6654;
+}
+.mapPreview {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  height: 100%;
+}
+.mapPreview :global(.leaflet-control-attribution) {
+  font-size: 9px;
+}
+.mapPreview :global(.dashboard-location-label) {
+  background: #263031;
+  color: white;
+  border: none;
+  border-radius: 0.5rem;
+  box-shadow: 0 2px 8px #121a1a50;
+  max-width: 12rem;
+  white-space: normal;
+}
+.mapPreview :global(.dashboard-location-label) span {
+  display: block;
+  color: #dae6e6;
+}
+.mapPreview :global(.leaflet-tooltip-top)::before {
+  border-top-color: #263031;
+}
+.mapHeading {
+  display: inline-block;
+  max-width: 100%;
+  border-radius: 1rem;
+  padding: 0.35rem 0.55rem;
+  background: #bfeff4d9;
+}
+.clockWrap {
+  display: grid;
+  flex: 1;
+  place-items: center;
+  margin-block: 0.8rem;
+}
+.clock {
+  position: relative;
+  width: min(100%, clamp(8rem, 18vw, 15.25rem));
+  aspect-ratio: 1;
+  border: 0.3rem solid #f8fbf9;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle, #f5f8f6 0 48%, transparent 49%),
+    repeating-conic-gradient(from -1deg, #aebfb4 0 1deg, #fafcfb 1deg 6deg);
+}
+.clockArc {
+  position: absolute;
+  inset: 29%;
+  border-radius: 50%;
+  background: conic-gradient(
+    #bdcac2 0 48deg,
+    transparent 48deg 112deg,
+    #ef6654 112deg 265deg,
+    #bdcac2 265deg
+  );
+  mask: radial-gradient(transparent 0 59%, #000 61%);
+}
+.clockCenter {
+  position: absolute;
+  inset: 48%;
+  border-radius: 50%;
+  background: #273638;
+}
+.clockHand {
+  position: absolute;
+  bottom: 50%;
+  left: calc(50% - 1px);
+  width: 2px;
+  height: 38%;
+  background: #1f2828;
+  transform-origin: bottom;
+}
+.clockCaption {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  font-size: 0.72rem;
+}
+.clockCaption span {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+}
+.clockCaption span::before {
+  content: "";
+}
+.twelve,
+.three,
+.six,
+.nine {
+  position: absolute;
+  font-size: 0.63rem;
+}
+.twelve,
+.six {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.three,
+.nine {
+  top: 50%;
+  transform: translateY(-50%);
+}
+.twelve {
+  top: 4%;
+}
+.six {
+  bottom: 4%;
+}
+.three {
+  right: 4%;
+}
+.nine {
+  left: 4%;
+}
+.board > div:nth-child(3) article:last-child {
+  display: flex;
+  flex-direction: column;
+}
+@media (min-width: 1024px) {
+  .board > div:nth-child(2) {
+    grid-template-rows: auto minmax(0, 1fr);
+  }
+  .board {
+    grid-template-rows: minmax(min-content, 1.09fr) minmax(min-content, 1fr);
+  }
+}

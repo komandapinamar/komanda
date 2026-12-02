@@ -14,6 +14,17 @@ describe("backoffice search", () => {
     );
   });
 
+  it("opens the exact Mercado Pago section and the product catalog", () => {
+    for (const query of ["mercadopago", "Mercado Pago"]) {
+      expect(searchBackoffice(owner, query)[0]?.href).toBe(
+        "/admin/store-1/settings#mercado-pago",
+      );
+    }
+    expect(searchBackoffice(owner, "productos")[0]?.href).toBe(
+      "/admin/store-1/catalog",
+    );
+  });
+
   it("keeps searches inside the current store and its authorized sections", () => {
     const employee = getAdminNavItems("store-2", "employee");
     expect(searchBackoffice(employee, "impresora")).toEqual([]);

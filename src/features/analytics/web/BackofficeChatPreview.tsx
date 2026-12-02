@@ -1,33 +1,50 @@
-import { RiArrowUpLine, RiChat3Line } from "@remixicon/react";
+import { RiArrowUpLine, RiSparkling2Line } from "@remixicon/react";
 
 export function BackofficeChatPreview() {
   return (
     <article
-      className="relative isolate min-h-56 overflow-hidden rounded-3xl bg-[#2d2b2d] p-5 text-white sm:p-6"
+      className="relative isolate flex min-h-64 flex-col overflow-hidden rounded-3xl bg-[#2d2b2d] p-5 text-white sm:p-6"
       aria-labelledby="backoffice-chat-heading"
     >
       <h2
         id="backoffice-chat-heading"
-        className="flex items-center gap-2 text-lg font-semibold tracking-tight"
+        className="flex items-center gap-2 text-xl font-semibold tracking-tight"
       >
-        <RiChat3Line size={19} aria-hidden /> AI Agent
+        <RiSparkling2Line size={19} aria-hidden /> AI Agent
       </h2>
       <div
         aria-hidden="true"
-        className="pointer-events-none mt-5 grid gap-4 select-none blur-[4px]"
+        className="pointer-events-none mt-4 flex flex-1 flex-col justify-end gap-2.5 select-none text-sm opacity-65 blur-[3px]"
       >
-        <div className="w-4/5 rounded-2xl bg-white/10 p-4">
-          <div className="mb-2 h-2 w-5/6 rounded bg-white/30" />
-          <div className="h-2 w-2/3 rounded bg-white/20" />
+        <div className="flex items-start gap-2">
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-indigo-500">
+            <RiSparkling2Line size={14} />
+          </span>
+          <p className="max-w-[83%] rounded-2xl rounded-tl-sm bg-white/12 px-3 py-2">
+            Hola. ¿Qué te gustaría revisar del negocio hoy?
+          </p>
         </div>
-        <div className="ml-auto h-8 w-1/2 rounded-full bg-[#a4dbe5]/35" />
-        <div className="flex h-10 items-center justify-between rounded-full bg-white/10 px-4 text-sm text-white/50">
+        <p className="ml-auto max-w-[83%] rounded-2xl rounded-tr-sm bg-cyan-200/85 px-3 py-2 text-neutral-900">
+          Mostrame cómo vienen las ventas.
+        </p>
+        <div className="flex items-start gap-2">
+          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-indigo-500">
+            <RiSparkling2Line size={14} />
+          </span>
+          <p className="max-w-[83%] rounded-2xl rounded-tl-sm bg-white/12 px-3 py-2">
+            Podemos comparar la facturación, el ticket promedio y las horas de
+            mayor demanda.
+          </p>
+        </div>
+        <div className="mt-1 flex h-9 items-center justify-between rounded-full bg-white/10 px-4 text-white/65">
           Escribí un mensaje <RiArrowUpLine size={18} />
         </div>
       </div>
-      <p className="absolute left-1/2 top-[57%] -translate-x-1/2 -translate-y-1/2 rounded-full border border-white/20 bg-[#242426]/90 px-4 py-2 text-sm font-medium shadow-lg">
-        Próximamente
-      </p>
+      <div className="pointer-events-none absolute inset-0 grid place-items-center bg-black/15">
+        <p className="text-base font-semibold text-white drop-shadow-lg">
+          Próximamente
+        </p>
+      </div>
     </article>
   );
 }

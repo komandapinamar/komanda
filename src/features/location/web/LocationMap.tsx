@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { MapContainer, Marker, TileLayer, useMap, useMapEvents } from "react-leaflet";
+import { MapContainer, Marker, TileLayer, Tooltip, useMap, useMapEvents } from "react-leaflet";
 import L from "leaflet";
 import type { LatLngExpression } from "leaflet";
 
@@ -29,7 +29,9 @@ export function LocationMap({
   position,
   editable,
   onMove,
+  previewLabel,
 }: {
+  previewLabel?: { name: string; locality?: string };
   position: [number, number];
   editable: boolean;
   onMove?: (lat: number, lng: number) => void;
@@ -38,7 +40,7 @@ export function LocationMap({
   const [tileVersion, setTileVersion] = useState(0);
   return (
     <div className="relative h-full w-full">
-    <MapContainer center={position} zoom={15} scrollWheelZoom className="h-full w-full">
+    <MapContainer center={position} zoom={15} zoomControl={!previewLabel} scrollWheelZoom={!previewLabel} dragging={!previewLabel} doubleClickZoom={!previewLabel} touchZoom={!previewLabel} boxZoom={!previewLabel} keyboard={!previewLabel} className="h-full w-full">
       <TileLayer
         key={tileVersion}
         attribution='&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">OpenStreetMap contributors</a> &middot; <a href="https://www.openstreetmap.fr/" target="_blank" rel="noreferrer">OpenStreetMap France</a>'
@@ -52,12 +54,18 @@ export function LocationMap({
         position={position}
         icon={markerIcon}
         draggable={editable}
+        keyboard={!previewLabel}
         eventHandlers={editable && onMove ? { dragend: (event) => {
           const marker = event.target as L.Marker;
           const point = marker.getLatLng();
           onMove(point.lat, point.lng);
         } } : undefined}
-      />
+      >
+        {previewLabel && <Tooltip permanent direction="top" offset={[0, -16]} className="dashboard-location-label">
+          <strong>{previewLabel.name}</strong>
+          {previewLabel.locality && <span>{previewLabel.locality}</span>}
+        </Tooltip>}
+      </Marker>
     </MapContainer>
     {tileError ? <div className="absolute inset-x-2 top-2 z-[1000] rounded bg-white/95 p-2 text-xs text-zinc-800 shadow">No se pudieron cargar los tiles. <button type="button" className="font-semibold underline" onClick={() => { setTileError(false); setTileVersion((value) => value + 1); }}>Reintentar</button></div> : null}
     </div>

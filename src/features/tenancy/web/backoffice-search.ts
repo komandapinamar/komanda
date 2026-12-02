@@ -25,8 +25,8 @@ const subpages = {
   ],
   settings: [
     {
-      path: "integrations",
-      label: "Integraciones",
+      path: "settings#mercado-pago",
+      label: "Mercado Pago",
       description:
         "conectar mercadopago pagos online credenciales integraciones",
     },
@@ -77,6 +77,7 @@ function words(text: string) {
   );
 }
 function root(word: string) {
+  if (word === "mercadopago") return "mercadopago";
   if (/^impr(?:im|es)/.test(word)) return "imprimir";
   if (/^invit/.test(word)) return "invitar";
   if (/^factur/.test(word)) return "facturacion";
@@ -88,9 +89,10 @@ function root(word: string) {
 }
 
 export function searchBackoffice(items: Section[], query: string): Section[] {
+  const normalizedQuery = query.replace(/mercado\s+pago/gi, "mercadopago");
   const tokens = [
     ...new Set(
-      words(query)
+      words(normalizedQuery)
         .filter((word) => !ignored.has(word))
         .map(root),
     ),

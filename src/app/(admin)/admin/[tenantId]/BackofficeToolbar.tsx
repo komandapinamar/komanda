@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 
+import { BackofficeSkeleton } from "@/features/tenancy/web/BackofficeSkeleton";
 import { searchBackoffice } from "@/features/tenancy/web/backoffice-search";
 import "./backoffice-toolbar.css";
 
@@ -136,7 +137,7 @@ export function BackofficeToolbar({
       <details
         ref={search}
         name="backoffice-toolbar"
-        className="toolbar-menu"
+        className="toolbar-menu toolbar-search"
         onToggle={(event) => setSearchOpen(event.currentTarget.open)}
       >
         <summary
@@ -149,6 +150,35 @@ export function BackofficeToolbar({
         <div
           className={`toolbar-popover toolbar-search-results top-full ${panel}`}
         >
+          <form
+            inert={!searchOpen}
+            className="toolbar-input mb-2"
+            data-open={searchOpen}
+            onSubmit={(event) => {
+              event.preventDefault();
+              if (results[0]) {
+                router.push(results[0].href);
+                closeSearch();
+              }
+            }}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowDown") {
+                event.preventDefault();
+                search.current?.querySelector("a")?.focus();
+              }
+            }}
+          >
+            <input
+              ref={input}
+              aria-label="Buscar en el backoffice"
+              placeholder="¿Qué necesitás hacer?"
+              autoComplete="off"
+              type="search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+              className="h-10 w-full rounded-full px-3 text-base"
+            />
+          </form>
           <ul>
             {results.map((item) => (
               <li key={item.href}>
@@ -167,35 +197,7 @@ export function BackofficeToolbar({
           )}
         </div>
       </details>
-      <form
-        inert={!searchOpen}
-        className="toolbar-input shrink-0"
-        data-open={searchOpen}
-        onSubmit={(event) => {
-          event.preventDefault();
-          if (results[0]) {
-            router.push(results[0].href);
-            closeSearch();
-          }
-        }}
-        onKeyDown={(event) => {
-          if (event.key === "ArrowDown") {
-            event.preventDefault();
-            search.current?.querySelector("a")?.focus();
-          }
-        }}
-      >
-        <input
-          ref={input}
-          aria-label="Buscar en el backoffice"
-          placeholder="¿Qué necesitás hacer?"
-          autoComplete="off"
-          type="search"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="h-10 w-full rounded-full px-3 text-base"
-        />
-      </form>
+
       {storeSwitcher}
       <details
         name="backoffice-toolbar"
@@ -211,11 +213,13 @@ export function BackofficeToolbar({
         >
           <RiNotification3Line size={19} aria-hidden />
         </summary>
-        <div className={`toolbar-popover top-full ${panel}`}>
+        <div
+          className={`toolbar-popover toolbar-notifications top-full ${panel}`}
+        >
           <p className="mb-2 font-semibold">Notificaciones</p>
           <div aria-live="polite" className="text-sm text-white/75">
             {loading ? (
-              <p>Cargando pedidos…</p>
+              <BackofficeSkeleton variant="list" />
             ) : failed ? (
               <p>No se pudieron cargar las notificaciones.</p>
             ) : notices?.length ? (

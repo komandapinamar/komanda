@@ -53,7 +53,7 @@ export default async function TenantAdminLayout({
           aria-hidden
         />
       </summary>
-      <div className="toolbar-popover absolute right-0 z-50 mt-2 grid max-h-72 w-44 overflow-auto rounded-xl bg-white p-2 text-neutral-900 shadow-xl">
+      <div className="toolbar-popover toolbar-stores absolute z-50 mt-2 grid max-h-72 w-44 overflow-auto rounded-xl bg-white p-2 text-neutral-900 shadow-xl">
         {stores.map((store) => (
           <a
             key={store.tenantId}
