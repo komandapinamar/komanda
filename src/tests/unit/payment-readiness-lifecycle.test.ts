@@ -24,7 +24,7 @@ describe("ordering and payment gating lifecycle", () => {
     vi.clearAllMocks();
   });
 
-  it("CartService.create rejects when ordering is unavailable (MP revoked)", async () => {
+  it("CartService.create rejects when sales are disabled", async () => {
     const mockTenants = {
       resolve: vi.fn().mockResolvedValue({
         id: "00000000-0000-4000-8000-000000000001",
@@ -40,7 +40,7 @@ describe("ordering and payment gating lifecycle", () => {
     // 2: location (active)
     // 3: publishedItem (active)
     // 4: paymentIntegration (empty -> MP revoked!)
-    // 5: settings (salesEnabled: true)
+    // 5: settings (salesEnabled: false)
     mockTransaction.select
       .mockReturnValueOnce({
         from: vi.fn().mockReturnValueOnce({
@@ -88,7 +88,7 @@ describe("ordering and payment gating lifecycle", () => {
       .mockReturnValueOnce({
         from: vi.fn().mockReturnValueOnce({
           where: vi.fn().mockReturnValueOnce({
-            limit: vi.fn().mockResolvedValueOnce([{ salesEnabled: true }]),
+            limit: vi.fn().mockResolvedValueOnce([{ salesEnabled: false }]),
           }),
         }),
       });

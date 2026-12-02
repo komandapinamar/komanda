@@ -1,3 +1,4 @@
+import { BusinessWelcome } from "@/features/tenancy/web/BusinessWelcome";
 import fitStyles from "@/features/analytics/web/DashboardViewport.module.css";
 import { RiArrowDownSLine, RiStore2Line } from "@remixicon/react";
 import {
@@ -97,6 +98,7 @@ export default async function TenantAdminLayout({
               storeSwitcher={switcher}
             />
           </header>
+          <BusinessWelcome key={authority.membership.id} tenantId={tenantId} items={items} onboarding={authority.membership.tenantStatus === "onboarding"} />
           {children}
         </div>
       </div>
