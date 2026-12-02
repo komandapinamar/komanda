@@ -8,7 +8,7 @@ import {
 } from "@remixicon/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from "react";
 
 import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
 import { searchBackoffice } from "@/features/tenancy/web/backoffice-search";
@@ -96,9 +96,38 @@ export function BackofficeToolbar({
     : results;
   const activeSuggestion = suggestions[activeIndex];
 
+  const openSearch = useCallback(() => {
+    toolbar.current
+      ?.querySelector<HTMLDetailsElement>("details[open]")
+      ?.removeAttribute("open");
+    setSearchOpen(true);
+    input.current?.focus();
+  }, []);
+
   useEffect(() => {
     if (searchOpen) input.current?.focus();
   }, [searchOpen]);
+
+  useEffect(() => {
+    function handleFind(event: KeyboardEvent) {
+      if (
+        event.defaultPrevented ||
+        event.isComposing ||
+        !event.ctrlKey ||
+        event.altKey ||
+        event.shiftKey ||
+        event.metaKey ||
+        event.key.toLowerCase() !== "f"
+      ) {
+        return;
+      }
+
+      event.preventDefault();
+      openSearch();
+    }
+    window.addEventListener("keydown", handleFind);
+    return () => window.removeEventListener("keydown", handleFind);
+  }, [openSearch]);
 
   useEffect(() => {
     if (activeIndex >= 0) {
@@ -204,13 +233,10 @@ export function BackofficeToolbar({
             searchOpen ? "Ejecutar búsqueda" : "Buscar en el backoffice"
           }
           aria-expanded={searchOpen}
+          aria-keyshortcuts="Control+F"
           className="grid size-10 shrink-0 place-items-center rounded-full hover:bg-black/5"
           onClick={() => {
-            if (searchOpen) return;
-            toolbar.current
-              ?.querySelector<HTMLDetailsElement>("details[open]")
-              ?.removeAttribute("open");
-            setSearchOpen(true);
+            if (!searchOpen) openSearch();
           }}
         >
           <RiSearch2Line size={19} aria-hidden />

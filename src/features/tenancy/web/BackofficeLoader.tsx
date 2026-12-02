@@ -10,7 +10,7 @@ export function BackofficeLoader({
   variant = "dashboard",
   label = "Cargando",
 }: {
-  variant?: "dashboard" | "chart" | "map" | "compact";
+  variant?: "dashboard" | "chart" | "card" | "map" | "caption" | "compact";
   label?: string;
 }) {
   return (

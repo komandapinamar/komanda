@@ -23,7 +23,7 @@ export function DemandCard({
         <span className={styles.period}>{range} días</span>
       </div>
       {loading ? (
-        <BackofficeLoader variant="chart" />
+        <BackofficeLoader variant="card" />
       ) : hasDemand ? (
         <>
           <div className={styles.demandDays}>

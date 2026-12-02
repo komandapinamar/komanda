@@ -14,7 +14,8 @@
   min-height: 0;
 }
 
-.loader[data-variant="compact"] {
+.loader[data-variant="compact"],
+.loader[data-variant="caption"] {
   flex: none;
   min-height: 2.5rem;
 }
@@ -29,6 +30,18 @@
   width: 7rem;
 }
 
+.loader[data-variant="card"] svg {
+  width: 8.5rem;
+}
+
+.loader[data-variant="map"] svg {
+  width: 7rem;
+}
+
+.loader[data-variant="caption"] svg {
+  width: 4rem;
+}
+
 .loader[data-variant="compact"] svg {
   width: 2rem;
 }
@@ -39,15 +52,15 @@
 
 .highlight {
   filter: drop-shadow(0 0 1px currentColor);
-  mask-image: linear-gradient(115deg, transparent 34%, #000 48%, transparent 56%);
-  mask-size: 250% 100%;
+  mask-image: linear-gradient(45deg, transparent 41%, #000 50%, transparent 57%);
+  mask-size: 300% 300%;
   mask-repeat: no-repeat;
-  animation: ko-contour 2.2s linear infinite;
+  animation: ko-contour 1.1s linear infinite;
 }
 
 @keyframes ko-contour {
   from { mask-position: 100% 0; }
-  to { mask-position: 0 0; }
+  to { mask-position: 0 100%; }
 }
 
 @media (prefers-reduced-motion: reduce) {

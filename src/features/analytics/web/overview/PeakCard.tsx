@@ -102,7 +102,7 @@ export function PeakCard({
         </div>
       </div>
       {loading ? (
-        <BackofficeLoader variant="compact" label="Cargando hora pico" />
+        <BackofficeLoader variant="caption" label="Cargando hora pico" />
       ) : (
         <p className={styles.clockCaption} data-empty={hour == null}>
           <span>Hora pico</span>

@@ -42,7 +42,7 @@ export function RevenueCard({
         </p>
       )}
       {loading ? (
-        <BackofficeLoader variant="chart" />
+        <BackofficeLoader variant="card" />
       ) : (
         <div className={styles.body}>
           {revenueTimeline.length ? (
