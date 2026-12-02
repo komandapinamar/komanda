@@ -76,7 +76,6 @@ export default async function TenantHomePage({
       <Overview
         data={initialData}
         tenantId={tenantId}
-        businessName={authority.membership.tenantName}
       />
     </DashboardViewport>
   );

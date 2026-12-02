@@ -38,7 +38,7 @@ export function LocationMap({
   onMove,
   previewLabel,
 }: {
-  previewLabel?: { name: string; locality?: string };
+  previewLabel?: { locality?: string };
   position: [number, number];
   editable: boolean;
   onMove?: (lat: number, lng: number) => void;
@@ -68,8 +68,7 @@ export function LocationMap({
           onMove(point.lat, point.lng);
         } } : undefined}
       >
-        {previewLabel && <Tooltip permanent direction="top" offset={[0, -26]} className="dashboard-location-label">
-          <strong>{previewLabel.name}</strong>
+        {previewLabel?.locality && <Tooltip permanent direction="top" offset={[0, -26]} className="dashboard-location-label">
           {previewLabel.locality && <span>{previewLabel.locality}</span>}
         </Tooltip>}
       </Marker>

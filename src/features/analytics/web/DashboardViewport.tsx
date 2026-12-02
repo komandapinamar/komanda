@@ -30,11 +30,23 @@ export function DashboardViewport({
         "--dashboard-frame-height",
         `${viewport.clientHeight}px`,
       );
-      const scale = Math.min(
+      content.style.removeProperty("width");
+      let scale = Math.min(
         1,
         viewport.clientWidth / content.offsetWidth,
         viewport.clientHeight / content.offsetHeight,
       );
+      if (scale <= 0) return;
+      // Recover the horizontal space left by height-limited scaling.
+      for (let pass = 0; pass < 4; pass++) {
+        content.style.width = viewport.clientWidth / scale + "px";
+        const next = Math.min(
+          scale,
+          viewport.clientHeight / content.offsetHeight,
+        );
+        if (next === scale) break;
+        scale = next;
+      }
       content.style.setProperty("--dashboard-scale", String(scale));
     }
 
