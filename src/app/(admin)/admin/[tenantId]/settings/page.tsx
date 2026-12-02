@@ -134,18 +134,6 @@ export default async function TenantSettingsPage({
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
       <header className="flex flex-col justify-between gap-4 border-b border-separator-border pb-5 sm:flex-row sm:items-end">
-        <div className="space-y-1">
-          <p className="text-caption-1-semibold uppercase tracking-wider text-text-secondary">
-            Administración · @{authority.membership.tenantSlug}
-          </p>
-          <h1 className="text-title-1-semibold text-text-primary">
-            Configuración del negocio
-          </h1>
-          <p className="text-body-regular text-text-secondary">
-            Gestioná el estado operativo, ubicación, horarios, cobros e
-            impresión desde un solo lugar.
-          </p>
-        </div>
 
         <nav className="flex flex-wrap gap-1.5 rounded-2lg bg-background-secondary-default p-1">
           <a

@@ -49,6 +49,20 @@ export type TenantEligibilityResult = {
   contactPhone: string | null;
 };
 
+async function hasPublishedItem(transaction: TenantTransaction, tenantId: string) {
+  const [publishedItem] = await transaction
+    .select({ id: catalogItems.id })
+    .from(catalogItems)
+    .where(
+      and(
+        eq(catalogItems.tenantId, tenantId),
+        eq(catalogItems.status, "active"),
+      ),
+    )
+    .limit(1);
+  return Boolean(publishedItem);
+}
+
 export async function fetchTenantReadiness(
   transaction: TenantTransaction,
   tenantId: string,
@@ -85,16 +99,7 @@ export async function fetchTenantReadiness(
     )
     .limit(1);
 
-  const [publishedItem] = await transaction
-    .select({ id: catalogItems.id })
-    .from(catalogItems)
-    .where(
-      and(
-        eq(catalogItems.tenantId, tenantId),
-        eq(catalogItems.status, "active"),
-      ),
-    )
-    .limit(1);
+  const publishedItem = await hasPublishedItem(transaction, tenantId);
 
   const [paymentIntegration] = await transaction
     .select({ id: integrationAccounts.id })
@@ -130,7 +135,7 @@ export async function fetchTenantReadiness(
     },
     {
       code: "published_item",
-      complete: Boolean(publishedItem),
+      complete: publishedItem,
       requiredForActivation: true,
     },
     {
@@ -166,8 +171,8 @@ export async function fetchTenantReadiness(
 }
 
 export class TenantReadinessService {
-  async get(session: SessionIdentity, membership: LiveMembership) {
-    const context = createVerifiedTenantContext({
+  private context(session: SessionIdentity, membership: LiveMembership) {
+    return createVerifiedTenantContext({
       tenantId: membership.tenantId,
       correlationId: crypto.randomUUID(),
       source: "administrative",
@@ -178,6 +183,16 @@ export class TenantReadinessService {
         role: membership.role,
       },
     });
+  }
+
+  hasPublishedItem(session: SessionIdentity, membership: LiveMembership) {
+    return withTenantTransaction(this.context(session, membership), transaction =>
+      hasPublishedItem(transaction, membership.tenantId),
+    );
+  }
+
+  async get(session: SessionIdentity, membership: LiveMembership) {
+    const context = this.context(session, membership);
     return withTenantTransaction(context, async (transaction) => {
       const eligibility = await fetchTenantReadiness(transaction, membership.tenantId);
       return {

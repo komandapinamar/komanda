@@ -13,6 +13,7 @@ import {
 } from "@remixicon/react";
 import { logoutAdmin } from "@/features/identity/web/logout.action";
 import styles from "./TenantAdminNav.module.css";
+import { MenuQr } from "@/features/catalog/web/MenuQr";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useRef } from "react";
@@ -40,9 +41,11 @@ const icons = {
 
 export function TenantAdminNav({
   items,
+  menuUrl,
   email,
 }: {
   items: TenantAdminNavItem[];
+  menuUrl: string;
   email: string;
 }) {
   const account = useRef<HTMLDetailsElement>(null);
@@ -110,6 +113,7 @@ export function TenantAdminNav({
             );
           })}
         </nav>
+        <div className={styles.menuQr}><MenuQr menuUrl={menuUrl} /></div>
         <details ref={account} className={styles.account}>
           <summary
             className={styles.link}

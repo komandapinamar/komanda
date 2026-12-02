@@ -217,17 +217,7 @@ export function AdminDiscountsPanel({
     <div className="mx-auto w-full max-w-6xl space-y-6">
       {/* Header */}
       <div className="flex flex-col justify-between gap-4 border-b border-separator-border pb-5 sm:flex-row sm:items-end" data-business-tour-area="Crear una promoción" data-business-tour-description="Creá un código de descuento y configurá el beneficio y su vigencia.">
-        <div className="space-y-1">
-          <p className="text-caption-1-semibold uppercase tracking-wider text-text-secondary">
-            Promociones
-          </p>
-          <h1 className="text-title-1-semibold text-text-primary">
-            Códigos de Descuento
-          </h1>
-          <p className="text-body-regular text-text-secondary">
-            Administrá cupones promocionales, porcentajes, límites de canje y vigencia.
-          </p>
-        </div>
+        <h1 className="sr-only">Promociones</h1>
         <button
           type="button"
           onClick={() => {

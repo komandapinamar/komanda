@@ -1,0 +1,4 @@
+.snack { position: fixed; z-index: 1500; bottom: max(1rem, env(safe-area-inset-bottom)); left: 50%; translate:-50% 0; width:max-content; max-width:calc(100% - 2rem); display:flex; align-items:center; gap:.8rem; background:#f7f5f2; color:#242424; padding:.8rem 1rem; border-radius:1rem; box-shadow:0 8px 25px #0005; }
+.spinner { width:1rem; height:1rem; border:2px solid #999; border-top-color:#222; border-radius:50%; flex:none; }
+@media(prefers-reduced-motion:no-preference){.snack{animation:arrive .22s ease-out}.spinner{animation:spin .8s linear infinite}}
+@keyframes arrive{from{opacity:0;transform:translateY(8px)}} @keyframes spin{to{rotate:360deg}}

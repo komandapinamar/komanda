@@ -85,9 +85,13 @@
     transition: none;
   }
 }
+.menuQr { margin-top: auto; overflow: auto; min-height: 2.5rem; scrollbar-width: thin; }
+.menuQr summary { list-style: none; display: flex; align-items: center; gap: .7rem; white-space: nowrap; overflow: hidden; }
+.menuQr details { border: 0; padding: .55rem; }
+.track:has(.menuQr details[open]) { --expanded: 1; }
 .account {
   position: relative;
-  margin-top: auto;
+  margin-top: 0;
   padding-top: 1rem;
 }
 .account summary {

@@ -198,7 +198,7 @@
   .toolbar-activation-shortcut span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
 @media (max-width: 480px) {
-  .toolbar-inline-search[data-open="true"] ~ .toolbar-activation-shortcut { display: none; }
+  .toolbar-search-anchor:has([data-open="true"]) ~ .toolbar-activation-shortcut { display: none; }
 }
 @media (prefers-reduced-motion: no-preference) {
   .toolbar-activation-shortcut,
@@ -231,15 +231,18 @@
 }
 
 @media (max-width: 480px) {
-  .toolbar-inline-search[data-open="true"] ~ .toolbar-shop-wrapper summary {
+  .toolbar-search-anchor:has([data-open="true"]) ~ .toolbar-shop-wrapper summary {
     width: 2.5rem;
     justify-content: center;
     padding-inline: 0;
   }
-  .toolbar-inline-search[data-open="true"]
+  .toolbar-search-anchor:has([data-open="true"])
     ~ .toolbar-shop-wrapper
     summary
     > :not(:first-child) {
     display: none;
   }
 }
+
+.toolbar-search-anchor { position: relative; min-width: 0; }
+.toolbar-search-anchor .toolbar-search-suggestions { left: 0; right: auto; width: 100%; }

@@ -61,6 +61,7 @@ describe("TenantPresetContext & AdminNavShell", () => {
         { preset: "express_retail" },
         React.createElement(AdminNavShell, {
           tenantId: "t-1",
+          menuUrl: "https://example.com/menu/demo",
           role: "owner",
           email: "owner@example.com",
         }),
@@ -78,6 +79,7 @@ describe("TenantPresetContext & AdminNavShell", () => {
         { preset: "gastronomy" },
         React.createElement(AdminNavShell, {
           tenantId: "t-1",
+          menuUrl: "https://example.com/menu/demo",
           role: "owner",
           email: "owner@example.com",
         }),
@@ -101,6 +103,7 @@ describe("TenantPresetContext & AdminNavShell", () => {
             { preset: "unsupported_rubro" },
             React.createElement(AdminNavShell, {
               tenantId: "t-1",
+              menuUrl: "https://example.com/menu/demo",
               role: "owner",
               email: "owner@example.com",
             }),

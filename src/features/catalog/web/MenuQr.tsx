@@ -1,5 +1,6 @@
 "use client";
 
+import { RiQrCodeLine } from "@remixicon/react";
 import Image from "next/image";
 import { useState } from "react";
 
@@ -24,7 +25,7 @@ export function MenuQr({ menuUrl }: { menuUrl: string }) {
   return (
     <details className="rounded-lg border border-separator-border px-4 py-2">
       <summary className="cursor-pointer text-sm font-semibold text-text-primary">
-        QR del menú
+        <RiQrCodeLine size={18} className="shrink-0" aria-hidden /> QR del menú
       </summary>
       <div className="mt-4 space-y-3 text-sm">
         <a href={menuUrl} className="block break-all text-text-primary underline" target="_blank" rel="noreferrer">

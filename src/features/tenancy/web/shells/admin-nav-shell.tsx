@@ -8,10 +8,12 @@ import { getAdminNavItems } from "../admin-nav-items";
 export function AdminNavShell({
   tenantId,
   role,
+  menuUrl,
   email,
 }: {
   tenantId: string;
   role: Role;
+  menuUrl: string;
   email: string;
 }) {
   const { preset } = useTenantPreset();
@@ -20,6 +22,7 @@ export function AdminNavShell({
   }
   return (
     <TenantAdminNav
+      menuUrl={menuUrl}
       items={getAdminNavItems(tenantId, role, preset)}
       email={email}
     />

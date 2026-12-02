@@ -1,4 +1,3 @@
-import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
 import { card, cardTitles, title } from "./shared";
 import { MetricInfo } from "./MetricInfo";
 import styles from "../Overview.module.css";
@@ -100,16 +99,12 @@ export function PeakCard({
           </div>
         </div>
       </div>
-      {loading ? (
-        <BackofficeLoader variant="caption" label="Cargando hora pico" />
-      ) : (
-        <p className={styles.clockCaption} data-empty={hour == null}>
+      <p className={styles.clockCaption} data-empty={hour == null}>
           <span>Hora pico</span>
           <strong>
             {hour == null ? "Sin datos en este período" : `${hour}:00`}
           </strong>
         </p>
-      )}
     </article>
   );
 }

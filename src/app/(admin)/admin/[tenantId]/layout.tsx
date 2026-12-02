@@ -1,3 +1,4 @@
+import { buildStorefrontUrl } from "@/features/tenancy/utils/storefront-url";
 import { BusinessWelcome } from "@/features/tenancy/web/BusinessWelcome";
 import fitStyles from "@/features/analytics/web/DashboardViewport.module.css";
 import { RiArrowDownSLine, RiStore2Line } from "@remixicon/react";
@@ -12,6 +13,7 @@ import { adminRenderSession } from "@/features/identity/web/admin-render-session
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 import { TenantPresetProvider } from "@/features/tenancy/web/tenant-preset-context";
 import { AdminNavShell } from "@/features/tenancy/web/shells/admin-nav-shell";
+import { TenantReadinessService } from "@/features/tenancy/application/tenant-readiness.service";
 import { canWriteCatalog } from "@/lib/authorization/permissions";
 
 export default async function TenantAdminLayout({
@@ -31,7 +33,12 @@ export default async function TenantAdminLayout({
     notFound();
   }
 
-  const stores = await adminRenderSession.listTenants(token);
+  const [stores, needsProduct] = await Promise.all([
+    adminRenderSession.listTenants(token),
+    canWriteCatalog(authority.membership.role)
+      ? new TenantReadinessService().hasPublishedItem(authority.session, authority.membership).then(published => !published)
+      : false,
+  ]);
   const items = getAdminNavItems(
     tenantId,
     authority.membership.role,
@@ -81,6 +88,7 @@ export default async function TenantAdminLayout({
         className={`${fitStyles.shell} flex min-h-dvh bg-[#0f1011] pb-[env(safe-area-inset-bottom)] text-white`}
       >
         <AdminNavShell
+          menuUrl={buildStorefrontUrl(authority.membership.tenantSlug, { rootDomain: "kda.ar" })}
           tenantId={tenantId}
           role={authority.membership.role}
           email={authority.session.email}
@@ -92,7 +100,7 @@ export default async function TenantAdminLayout({
               key={tenantId}
               tenantId={tenantId}
               items={items}
-              activationUrl={authority.membership.tenantStatus === "onboarding" && canWriteCatalog(authority.membership.role)
+              activationUrl={needsProduct
                 ? `/admin/${tenantId}/catalog#cargar-productos`
                 : undefined}
               ordersUrl={

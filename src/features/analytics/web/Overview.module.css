@@ -39,9 +39,7 @@
   background: #a4dfe9;
 }
 .map :global(.leaflet-tile-pane) {
-  filter: grayscale(1) sepia(1) hue-rotate(141deg) saturate(0.85)
-    brightness(0.92) contrast(1.55);
-  mix-blend-mode: multiply;
+  filter: contrast(1.08);
 }
 .map :global(.leaflet-container) {
   background: #afe6ef;
@@ -369,7 +367,7 @@
   display: flex;
   flex-direction: column;
 }
-@container dashboard (max-width: 20rem) {
+@container (max-width: 20rem) {
   .board article {
     padding-inline: 0.9rem;
   }
@@ -378,12 +376,12 @@
     row-gap: 0.55rem;
   }
 }
-@container dashboard (min-width: 37rem) {
+@container (min-width: 37rem) {
   .locationAndPeak {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
-@container dashboard (min-width: 57rem) {
+@container (min-width: 57rem) {
   .board {
     grid-template-columns: minmax(0, 1.36fr) minmax(0, 1fr);
     grid-template-rows: minmax(min-content, 1.09fr) minmax(min-content, 1fr);
@@ -429,3 +427,9 @@
     transform: none;
   }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .clockHand { animation: clock-sweep 950ms ease-in-out both; }
+  .clockHourHand { animation-duration: 1150ms; }
+}
+@keyframes clock-sweep { from { rotate: -100deg; } 72% { rotate: 12deg; } to { rotate: 0deg; } }
