@@ -7,6 +7,7 @@ import {
   RiLayoutGrid2Fill,
   RiAlarmWarningFill,
 } from "@remixicon/react";
+import { RevenuePatternChart } from "./RevenuePatternChart";
 import { WeeklyDemandChart } from "./WeeklyDemandChart";
 import cardStyles from "@/styles/backoffice-card.module.css";
 import { fetchDashboardAnalytics } from "./analytics-http";
@@ -44,6 +45,14 @@ const cardTitles: Record<CardKey, string> = {
   peak: "Hora pico",
 };
 const formatAmount = (amount: string) => ars.format(Number(amount));
+
+function EmptyMetric({ children }: { children: string }) {
+  return (
+    <p className={styles.emptyMetric}>
+      <span>{children}</span>
+    </p>
+  );
+}
 
 export default function Overview({
   data: initialData,
@@ -87,7 +96,6 @@ export default function Overview({
       });
       setData(next);
       setRange(days);
-      setSelected(null);
     } catch {
       setError(true);
     } finally {
@@ -120,18 +128,6 @@ export default function Overview({
     );
   }
   const { financial, revenueTimeline, peakHoursHeatmap, location } = data;
-  const [selected, setSelected] = useState<string | null>(null);
-  const selectedRow =
-    revenueTimeline.find((row) => row.bucket === selected) ??
-    revenueTimeline.reduce<(typeof revenueTimeline)[number] | undefined>(
-      (best, row) =>
-        !best || Number(row.revenue) > Number(best.revenue) ? row : best,
-      undefined,
-    );
-  const maximum = Math.max(
-    1,
-    ...revenueTimeline.map((row) => Number(row.revenue)),
-  );
   const days = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
   const counts = days.map(
     (_, index) =>
@@ -150,7 +146,8 @@ export default function Overview({
       ? [addressParts.at(-3), addressParts.at(-1)].join(", ")
       : (location?.formattedAddress ?? undefined);
   const peak = Math.max(1, ...counts);
-  const hour = peakHoursHeatmap?.busiestHour;
+  const hasDemand = counts.some((count) => count > 0);
+  const hour = hasDemand ? peakHoursHeatmap?.busiestHour : null;
   const queue = data.kitchenDelays?.pendingOrders.length;
   const demandData = days.map((day, index) => ({ day, orders: counts[index] }));
   return (
@@ -159,7 +156,7 @@ export default function Overview({
       aria-label="Resumen del negocio"
       className={`${styles.board} grid gap-4 text-[#201f21] lg:grid-cols-[1.36fr_1fr]`}
     >
-      <article className={card + " bg-[#ff705e]"}>
+      <article className={card + " flex flex-col bg-[#ff705e]"}>
         <header className="mb-4 flex flex-wrap items-center justify-between gap-2">
           {cardHeading("revenue")}
           <select
@@ -184,72 +181,34 @@ export default function Overview({
         {loading ? (
           <BackofficeSkeleton variant="chart" />
         ) : (
-          <>
-            {selectedRow && (
-              <p className={styles.readout}>
-                {selectedRow.bucket.slice(0, 10)} ·{" "}
-                {ars.format(Number(selectedRow.revenue))}
-              </p>
+          <div
+            className={`${styles.revenueBars} grid flex-1 gap-4 border-t border-black/25 pt-4 sm:grid-cols-[1.4fr_1fr]`}
+          >
+            {revenueTimeline.length ? (
+              <RevenuePatternChart
+                rows={revenueTimeline}
+                granularity={data.dateRange.granularity}
+              />
+            ) : (
+              <EmptyMetric>Sin ventas en este período.</EmptyMetric>
             )}
-            <div className="grid gap-5 border-t border-black/25 pt-5 sm:grid-cols-[1.4fr_1fr]">
-              <div
-                className={`${styles.revenueBars} flex items-end gap-1 overflow-x-auto`}
-                aria-label="Ingresos por intervalo"
-              >
-                {revenueTimeline.length ? (
-                  revenueTimeline.map((row) => (
-                    <button
-                      type="button"
-                      key={row.bucket}
-                      className={`${styles.column} z-10`}
-                      onFocus={() => setSelected(row.bucket)}
-                      onMouseEnter={() => setSelected(row.bucket)}
-                      onClick={() => setSelected(row.bucket)}
-                      data-active={row === selectedRow}
-                      aria-label={
-                        row.bucket + " · " + ars.format(Number(row.revenue))
-                      }
-                    >
-                      <span
-                        className={styles.bar}
-                        style={{
-                          height:
-                            Math.max(1, (Number(row.revenue) / maximum) * 100) +
-                            "%",
-                        }}
-                      />
-                      <small>
-                        {new Intl.DateTimeFormat("es-AR", {
-                          timeZone: "UTC",
-                          ...(data.dateRange.granularity === "hour"
-                            ? { hour: "2-digit" }
-                            : { day: "numeric", month: "numeric" }),
-                        }).format(new Date(row.bucket))}
-                      </small>
-                    </button>
-                  ))
-                ) : (
-                  <p className="self-center">Sin ventas en este período.</p>
-                )}
-              </div>
-              <div className="grid gap-3">
-                {[
-                  ["Ingresos", financial.totalRevenue],
-                  ["Ticket promedio", financial.avgOrderValue],
-                ].map(([label, value]) => (
-                  <div
-                    key={label}
-                    className={`${cardStyles.compact} bg-white/25 p-3`}
-                  >
-                    <p>{label}</p>
-                    <strong className="text-2xl">
-                      {ars.format(Number(value))}
-                    </strong>
-                  </div>
-                ))}
-              </div>
+            <div className="grid gap-3">
+              {[
+                ["Ingresos", financial.totalRevenue],
+                ["Ticket promedio", financial.avgOrderValue],
+              ].map(([label, value]) => (
+                <div
+                  key={label}
+                  className={`${cardStyles.compact} flex flex-col justify-center bg-white/25 p-3`}
+                >
+                  <p>{label}</p>
+                  <strong className="block text-center text-2xl">
+                    {formatAmount(value)}
+                  </strong>
+                </div>
+              ))}
             </div>
-          </>
+          </div>
         )}
       </article>
       <div className="grid gap-4">
@@ -268,30 +227,38 @@ export default function Overview({
             </p>
           </div>
         </article>
-        <article className={card + " bg-[#8681ff] text-white"}>
+        <article className={card + " flex flex-col bg-[#8681ff] text-white"}>
           <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
             {cardHeading("demand")}
             <span className={styles.period}>{range} días</span>
           </div>
-          <div className="flex justify-between gap-1">
-            {days.map((day, i) => (
-              <div key={day} className={styles.demandDay}>
-                {day}
-                <strong
-                  data-peak={counts[i] > 0 && counts[i] === peak}
-                  className={styles.demandBadge}
-                  data-empty={counts[i] === 0}
-                  title={`${counts[i]} pedidos`}
-                >
-                  {Math.round((counts[i] / peak) * 100)}%
-                </strong>
+          {loading ? (
+            <BackofficeSkeleton variant="chart" />
+          ) : hasDemand ? (
+            <>
+              <div className="flex justify-between gap-1">
+                {days.map((day, i) => (
+                  <div key={day} className={styles.demandDay}>
+                    {day}
+                    <strong
+                      data-peak={counts[i] > 0 && counts[i] === peak}
+                      className={styles.demandBadge}
+                      data-empty={counts[i] === 0}
+                      title={`${counts[i]} pedidos`}
+                    >
+                      {Math.round((counts[i] / peak) * 100)}%
+                    </strong>
+                  </div>
+                ))}
               </div>
-            ))}
-          </div>
-          <WeeklyDemandChart data={demandData} />
-          <p className={styles.legend}>
-            <span /> Pedidos respecto del día pico
-          </p>
+              <WeeklyDemandChart data={demandData} />
+              <p className={styles.legend}>
+                <span /> Pedidos respecto del día pico
+              </p>
+            </>
+          ) : (
+            <EmptyMetric>Sin pedidos en este período.</EmptyMetric>
+          )}
         </article>
       </div>
       <div className="grid gap-4 sm:grid-cols-2">
@@ -314,99 +281,107 @@ export default function Overview({
         </article>
         <article className={card + " bg-[#c2d4c8]"}>
           <div className="mb-4">{cardHeading("peak")}</div>
-          <div className={styles.clockWrap}>
-            <div
-              className={styles.clock}
-              aria-label={
-                hour == null
-                  ? "Sin hora pico registrada"
-                  : `Hora pico: ${hour}:00`
-              }
-            >
-              <span className={styles.clockCrown} aria-hidden />
-              <span
-                className={styles.clockPusher}
-                data-side="left"
-                aria-hidden
-              />
-              <span
-                className={styles.clockPusher}
-                data-side="right"
-                aria-hidden
-              />
-              <svg
-                className={styles.clockFace}
-                viewBox="0 0 320 320"
-                width="320"
-                height="320"
-                aria-hidden="true"
-                shapeRendering="geometricPrecision"
-              >
-                <circle
-                  cx="160"
-                  cy="160"
-                  r="158"
-                  fill="#f7faf8"
-                  stroke="#ffffff"
-                  strokeWidth="3"
-                />
-                {Array.from({ length: 120 }, (_, index) => {
-                  const major = index % 10 === 0;
-                  return (
-                    <line
-                      key={index}
-                      x1="160"
-                      x2="160"
-                      y1="8"
-                      y2={major ? "20" : "13"}
-                      transform={`rotate(${index * 3} 160 160)`}
-                      stroke={major ? "#61756b" : "#b8c8c0"}
-                      strokeWidth={major ? "1.6" : "0.8"}
-                      strokeLinecap="round"
+          {loading ? (
+            <BackofficeSkeleton variant="chart" />
+          ) : hour != null ? (
+            <>
+              <div className={styles.clockWrap}>
+                <div
+                  className={styles.clock}
+                  aria-label={
+                    hour == null
+                      ? "Sin hora pico registrada"
+                      : `Hora pico: ${hour}:00`
+                  }
+                >
+                  <span className={styles.clockCrown} aria-hidden />
+                  <span
+                    className={styles.clockPusher}
+                    data-side="left"
+                    aria-hidden
+                  />
+                  <span
+                    className={styles.clockPusher}
+                    data-side="right"
+                    aria-hidden
+                  />
+                  <svg
+                    className={styles.clockFace}
+                    viewBox="0 0 320 320"
+                    width="320"
+                    height="320"
+                    aria-hidden="true"
+                    shapeRendering="geometricPrecision"
+                  >
+                    <circle
+                      cx="160"
+                      cy="160"
+                      r="158"
+                      fill="#f7faf8"
+                      stroke="#ffffff"
+                      strokeWidth="3"
                     />
-                  );
-                })}
-                <circle
-                  cx="160"
-                  cy="160"
-                  r="105"
-                  fill="none"
-                  stroke="#dde5df"
-                  strokeWidth="1"
-                />
-              </svg>
-              <span className={styles.clockArc} aria-hidden />
-              <span className={styles.clockCenter} aria-hidden />
-              {hour != null && (
-                <span
-                  className={styles.clockHand}
-                  style={{ transform: `rotate(${(hour % 12) * 30}deg)` }}
-                  aria-hidden
-                />
-              )}
-              <div aria-hidden="true">
-                {Array.from({ length: 12 }, (_, index) => {
-                  const angle = (index * Math.PI) / 6;
-                  return (
+                    {Array.from({ length: 120 }, (_, index) => {
+                      const major = index % 10 === 0;
+                      return (
+                        <line
+                          key={index}
+                          x1="160"
+                          x2="160"
+                          y1="8"
+                          y2={major ? "20" : "13"}
+                          transform={`rotate(${index * 3} 160 160)`}
+                          stroke={major ? "#61756b" : "#b8c8c0"}
+                          strokeWidth={major ? "1.6" : "0.8"}
+                          strokeLinecap="round"
+                        />
+                      );
+                    })}
+                    <circle
+                      cx="160"
+                      cy="160"
+                      r="105"
+                      fill="none"
+                      stroke="#dde5df"
+                      strokeWidth="1"
+                    />
+                  </svg>
+                  <span className={styles.clockArc} aria-hidden />
+                  <span className={styles.clockCenter} aria-hidden />
+                  {hour != null && (
                     <span
-                      key={index}
-                      className={styles.clockNumber}
-                      style={{
-                        left: `${50 + 42 * Math.sin(angle)}%`,
-                        top: `${50 - 42 * Math.cos(angle)}%`,
-                      }}
-                    >
-                      {index || 12}
-                    </span>
-                  );
-                })}
+                      className={styles.clockHand}
+                      style={{ transform: `rotate(${(hour % 12) * 30}deg)` }}
+                      aria-hidden
+                    />
+                  )}
+                  <div aria-hidden="true">
+                    {Array.from({ length: 12 }, (_, index) => {
+                      const angle = (index * Math.PI) / 6;
+                      return (
+                        <span
+                          key={index}
+                          className={styles.clockNumber}
+                          style={{
+                            left: `${50 + 42 * Math.sin(angle)}%`,
+                            top: `${50 - 42 * Math.cos(angle)}%`,
+                          }}
+                        >
+                          {index || 12}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
-            </div>
-          </div>
-          <p className={styles.clockCaption}>
-            <span>Hora pico</span>
-            <strong>{hour == null ? "Sin datos" : `${hour}:00`}</strong>
-          </p>
+              <p className={styles.clockCaption}>
+                <span>Hora pico</span>
+                <strong>{hour == null ? "Sin datos" : `${hour}:00`}</strong>
+              </p>
+            </>
+          ) : (
+            <EmptyMetric>Sin hora pico en este período.</EmptyMetric>
+          )}
         </article>
       </div>
       <BackofficeChatPreview />
@@ -462,7 +437,7 @@ export default function Overview({
                   </tbody>
                 </table>
               ) : (
-                <p>Sin ventas en este período.</p>
+                <EmptyMetric>Sin ventas en este período.</EmptyMetric>
               )}
             </>
           )}
@@ -539,7 +514,7 @@ export default function Overview({
                 </dl>
               </>
             ) : (
-              <p>Sin datos para el período.</p>
+              <EmptyMetric>Sin hora pico en este período.</EmptyMetric>
             ))}
         </div>
       </dialog>
