@@ -41,8 +41,12 @@ export function MercadoPagoIntegrationPanel({
     outcome ? { tone: outcome.kind, text: outcome.message } : null,
   );
   const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const connected = status.status === "active";
 
   async function connect() {
+    if (busy) return;
+    setBusy(true);
     setMessage(null);
     try {
       const session = (await jsonOrThrow(
@@ -53,6 +57,7 @@ export function MercadoPagoIntegrationPanel({
       )) as { authorizationUrl: string };
       window.location.assign(session.authorizationUrl);
     } catch (error) {
+      setBusy(false);
       setMessage({
         tone: "error",
         text: error instanceof Error ? error.message : "Error inesperado.",
@@ -61,6 +66,8 @@ export function MercadoPagoIntegrationPanel({
   }
 
   async function revoke() {
+    if (busy) return;
+    setBusy(true);
     setMessage(null);
     try {
       const result = (await jsonOrThrow(
@@ -98,11 +105,23 @@ export function MercadoPagoIntegrationPanel({
         tone: "error",
         text: error instanceof Error ? error.message : "Error inesperado.",
       });
+    } finally {
+      setBusy(false);
     }
   }
 
   return (
-    <section className="space-y-5 rounded-2lg border border-border-button-default bg-background-primary-default/50 p-5">
+    <div className="space-y-3">
+      <button
+        type="button"
+        disabled={busy}
+        onClick={connected ? revoke : connect}
+        aria-busy={busy}
+        className="button-press-motion inline-flex min-h-10 items-center gap-2 rounded-xl border border-border-button-default bg-background-secondary-default px-4 text-body-medium text-text-primary hover:bg-background-primary-hover disabled:opacity-70"
+      >
+        {busy && <span aria-hidden className="size-4 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin" />}
+        {connected ? "Desconectar Mercado Pago" : "Conectar Mercado Pago"}
+      </button>
       {message ? (
         <p
           role="status"
@@ -115,47 +134,6 @@ export function MercadoPagoIntegrationPanel({
           {message.text}
         </p>
       ) : null}
-      <div className="grid gap-3 text-body-2-regular sm:grid-cols-2">
-        <div>
-          <p className="text-text-secondary">Estado</p>
-          <p className="mt-1 text-body-medium text-text-primary">{status.status}</p>
-        </div>
-        <div>
-          <p className="text-text-secondary">Cuenta vendedora</p>
-          <p className="mt-1 text-body-medium text-text-primary">{status.sellerAccountHint ?? "Sin conexión"}</p>
-        </div>
-        <div>
-          <p className="text-text-secondary">Última verificación</p>
-          <p className="mt-1 text-body-medium text-text-primary">
-            {status.lastVerifiedAt
-              ? new Date(status.lastVerifiedAt).toLocaleString()
-              : "Pendiente"}
-          </p>
-        </div>
-        <div>
-          <p className="text-text-secondary">Vencimiento</p>
-          <p className="mt-1 text-body-medium text-text-primary">
-            {status.expiresAt ? new Date(status.expiresAt).toLocaleString() : "No disponible"}
-          </p>
-        </div>
-      </div>
-      <div className="flex flex-wrap gap-2.5">
-        <button
-          type="button"
-          onClick={connect}
-          className="bg-button-primary button-press-motion inline-flex h-9 cursor-pointer items-center justify-center rounded-2lg px-4 text-body-medium text-text-white shadow-xs"
-        >
-          Conectar por OAuth
-        </button>
-        <button
-          type="button"
-          onClick={revoke}
-          disabled={status.status !== "active"}
-          className="inline-flex h-9 cursor-pointer items-center justify-center rounded-2lg border border-border-button-default bg-background-primary-default px-4 text-body-medium text-text-primary transition hover:bg-background-primary-hover disabled:cursor-not-allowed disabled:opacity-40"
-        >
-          Revocar
-        </button>
-      </div>
-    </section>
+    </div>
   );
 }

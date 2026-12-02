@@ -45,7 +45,7 @@ export default async function CatalogPage({
 
 
   return (
-    <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
+    <main className="w-full min-w-0 px-3 pb-8 sm:px-6">
       <h1 className="sr-only">Catálogo</h1>
       <CatalogShell
         tenantId={tenantId}

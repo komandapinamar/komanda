@@ -3,6 +3,7 @@
 import { useCallback, FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { CatalogImportRow } from "@/features/catalog/domain/catalog-import";
+import styles from "./CatalogLayout.module.css";
 import { ProductSheet, type SheetPatch } from "./ProductSheet";
 import { CatalogSnackbar } from "./CatalogSnackbar";
 import { CatalogImportPanel } from "./CatalogImportPanel";
@@ -300,11 +301,8 @@ export function CatalogEditor({
   }
 
   return (
-    <div id="cargar-productos" className="scroll-mt-6 space-y-6">
+    <div id="cargar-productos" className={`${styles.workspace} scroll-mt-6 space-y-5`}>
       <CatalogSnackbar message={message} pending={pending > 0} dismiss={dismiss} />
-      <button type="button" aria-pressed={sheet} onClick={() => setSheet(!sheet)} className="rounded-lg border border-white/20 px-3 py-2 text-sm">{sheet ? "Volver al catálogo" : "Editar en planilla"}</button>
-      {sheet && <ProductSheet items={items.filter(i => i.status !== "archived")} categories={activeCategories} save={saveFields} readOnly={isReadOnly} />}
-      {!isReadOnly && <CatalogImportPanel notify={setMessage} importRows={importRows} />}
       {!sheet && !isExpress ? (
         <nav
           className="inline-flex flex-wrap gap-1 rounded-2lg bg-background-secondary-default p-1 shadow-card"
@@ -320,6 +318,7 @@ export function CatalogEditor({
             <button
               key={value}
               type="button"
+              aria-pressed={tab === value}
               onClick={() => setTab(value)}
               className={`cursor-pointer rounded-md px-4 py-1.5 text-body-medium transition ${
                 tab === value
@@ -334,7 +333,7 @@ export function CatalogEditor({
       ) : null}
 
       {!sheet && tab === "menu" ? (
-        <section className="grid gap-6 lg:grid-cols-[240px_1fr]">
+        <section className={styles.panels}>
           <aside className="liquid-glass-card h-fit rounded-3xl p-5" data-business-tour-area="Categorías" data-business-tour-description="Creá una categoría para organizar los productos que vas a vender.">
             <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-3">
               <h2 className="text-sm font-medium text-[#f4f3f1]">Categorías</h2>
@@ -420,9 +419,6 @@ export function CatalogEditor({
           <div className="liquid-prism-ring liquid-glass-card min-w-0 rounded-3xl p-6 sm:p-7" data-business-tour-area="Productos" data-business-tour-description="Elegí una categoría para cargar un producto, asignarle un precio y publicarlo.">
             <header className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
               <div>
-                <p className="text-xs font-medium uppercase tracking-widest text-[#c2c2cc]">
-                  {isExpress ? "Catálogo" : "Menú"}
-                </p>
                 <h2 className="mt-1 text-xl font-medium tracking-tight text-[#f4f3f1]">
                   {categories.find((category) => category.id === categoryId)
                     ?.name ?? "Seleccioná una categoría"}
@@ -440,7 +436,7 @@ export function CatalogEditor({
             </header>
             {!isReadOnly && visibleItems.length > 0 && activeCategories.length > 1 && <p className="mb-3 hidden text-xs text-text-secondary [@media(pointer:fine)]:block">Arrastrá un producto a otra categoría para moverlo.</p>}
             {visibleItems.length ? (
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              <div className={styles.cards}>
                 {visibleItems.map((item) => (
                   <article
                     key={item.id}
@@ -593,6 +589,16 @@ export function CatalogEditor({
           onMessage={setMessage}
         />
       ) : null}
+      {sheet && <ProductSheet items={items.filter(i => i.status !== "archived")} categories={activeCategories} save={saveFields} readOnly={isReadOnly} />}
+      <footer className="flex flex-wrap items-start gap-3 border-t border-white/10 pt-4">
+        {!isReadOnly && <CatalogImportPanel notify={setMessage} importRows={importRows} />}
+        <button type="button" aria-pressed={sheet} onClick={() => {
+          setSheet(!sheet);
+          document.getElementById("cargar-productos")?.scrollIntoView({ block: "start" });
+        }} className="rounded-lg border border-separator-border px-4 py-2 text-sm font-semibold hover:bg-white/5">
+          {sheet ? "Volver al catálogo" : "Editar en planilla"}
+        </button>
+      </footer>
       {editing !== undefined ? (
         <ItemModal
           mutate={mutate}

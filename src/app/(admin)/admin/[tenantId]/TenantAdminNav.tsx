@@ -16,7 +16,7 @@ import styles from "./TenantAdminNav.module.css";
 import { MenuQr } from "@/features/catalog/web/MenuQr";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef } from "react";
+import { useEffect, useRef } from "react";
 
 export type TenantAdminNavItem = {
   href: string;
@@ -48,7 +48,17 @@ export function TenantAdminNav({
   menuUrl: string;
   email: string;
 }) {
-  const account = useRef<HTMLDetailsElement>(null);
+  const rail = useRef<HTMLElement>(null);
+  function closeMenus() {
+    rail.current?.querySelectorAll("details[open]").forEach(details => details.removeAttribute("open"));
+  }
+  useEffect(() => {
+    function dismiss(event: PointerEvent) {
+      if (event.target instanceof Node && !rail.current?.contains(event.target)) closeMenus();
+    }
+    document.addEventListener("pointerdown", dismiss);
+    return () => document.removeEventListener("pointerdown", dismiss);
+  }, []);
   const pathname = usePathname();
   const userName = email.split("@")[0];
   const activeIndex = items.findIndex((item) =>
@@ -59,9 +69,16 @@ export function TenantAdminNav({
   return (
     <div className={styles.track}>
       <aside
+        ref={rail}
         className={styles.rail}
+        onPointerLeave={event => {
+          if (event.pointerType === "mouse" && !event.currentTarget.querySelector(":focus-visible")) closeMenus();
+        }}
+        onBlur={event => {
+          if (!event.currentTarget.contains(event.relatedTarget)) closeMenus();
+        }}
         onKeyDown={(event) => {
-          const details = account.current;
+          const details = event.currentTarget.querySelector<HTMLDetailsElement>("details[open]");
           if (event.key === "Escape" && details?.open) {
             details.open = false;
             details.querySelector("summary")?.focus();
@@ -102,9 +119,7 @@ export function TenantAdminNav({
                 title={item.label}
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}
-                onClick={() => {
-                  if (account.current) account.current.open = false;
-                }}
+                onClick={closeMenus}
                 className={styles.link}
               >
                 <Icon size={18} aria-hidden />
@@ -113,8 +128,8 @@ export function TenantAdminNav({
             );
           })}
         </nav>
-        <div className={styles.menuQr}><MenuQr menuUrl={menuUrl} /></div>
-        <details ref={account} className={styles.account}>
+        <div className={styles.menuQr}><MenuQr key={menuUrl} menuUrl={menuUrl} /></div>
+        <details name="backoffice-rail" className={styles.account}>
           <summary
             className={styles.link}
             aria-label={`Cuenta de ${userName}`}

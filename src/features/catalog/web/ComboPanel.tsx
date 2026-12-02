@@ -1,3 +1,5 @@
+import styles from "./CatalogLayout.module.css";
+import { CatalogIndex } from "./CatalogIndex";
 import { type FormEvent, useState, useMemo } from "react";
 import type { Category, Item, Combo, MediaValue } from "./catalog-editor-types";
 import { catalogHeaders, normalizeMoneyInput, type catalogFetch } from "./catalog-client";
@@ -267,145 +269,9 @@ export function ComboPanel({
     }
   }
 
+  const visible = combos.filter(entry => entry.status !== "archived");
   return (
-    <section className="grid gap-6 lg:grid-cols-[1fr_360px]">
-      <div className="liquid-prism-ring liquid-glass-card rounded-3xl p-6 sm:p-7">
-        <header className="mb-5 border-b border-white/[0.08] pb-4">
-          <p className="text-xs font-medium uppercase tracking-widest text-[#c2c2cc]">
-            Venta agrupada
-          </p>
-          <h2 className="mt-1 text-xl font-medium tracking-tight text-[#f4f3f1]">
-            Combos
-          </h2>
-          <p className="mt-0.5 text-xs text-[#c2c2cc]">
-            Armá promociones con varios productos y publicalas dentro de una
-            categoría activa para que aparezcan en el menú.
-          </p>
-        </header>
-        {combos.filter((combo) => combo.status !== "archived").length ? (
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            {combos
-              .filter((combo) => combo.status !== "archived")
-              .map((combo) => {
-                const categoryName =
-                  categories.find((cat) => cat.id === combo.categoryId)?.name ??
-                  "Sin categoría";
-                return (
-                  <article
-                    key={combo.id}
-                    className="flex flex-col justify-between rounded-2xl border border-white/12 bg-[#101013]/90 p-4"
-                  >
-                    <div>
-                      <div className="flex items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <h3 className="text-sm font-medium text-[#f4f3f1]">
-                              {combo.name}
-                            </h3>
-                            <span
-                              className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ${
-                                combo.status === "active"
-                                  ? "border border-emerald-400/30 bg-emerald-500/15 text-emerald-300"
-                                  : combo.status === "unavailable"
-                                    ? "border border-amber-400/30 bg-amber-500/15 text-amber-200"
-                                    : "border border-white/15 bg-white/[0.06] text-[#c2c2cc]"
-                              }`}
-                            >
-                              {combo.status === "active"
-                                ? "Publicado"
-                                : combo.status === "unavailable"
-                                  ? "Pausado"
-                                  : "Borrador"}
-                            </span>
-                          </div>
-                          <p className="mt-0.5 text-[11px] text-[#9b9ba4]">
-                            Categoría: {categoryName}
-                          </p>
-                        </div>
-                        {combo.imageUrl ? (
-                          <img
-                            src={combo.imageUrl}
-                            alt={combo.name}
-                            loading="lazy"
-                            decoding="async"
-                            className="size-12 shrink-0 rounded-xl object-cover ring-1 ring-white/12"
-                          />
-                        ) : null}
-                      </div>
-
-                      <p className="mt-2 text-base font-medium text-[#f4f3f1] tabular-nums">
-                        ${combo.price}
-                      </p>
-
-                      {combo.description ? (
-                        <p className="mt-1.5 text-xs text-[#c2c2cc]">
-                          {combo.description}
-                        </p>
-                      ) : null}
-
-                      <ul className="mt-3 space-y-1 text-xs text-[#c2c2cc]">
-                        {combo.items.map((line) => (
-                          <li key={line.itemId}>
-                            {line.quantity} × {line.itemName}
-                          </li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    {!readOnly ? (
-                      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.08] pt-3">
-                        {combo.status !== "active" ? (
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() =>
-                              void updateComboStatus(combo, "active")
-                            }
-                            className="rounded-full bg-[#f4f3f1] px-2.5 py-1 text-[11px] font-medium text-[#141416] disabled:opacity-50 cursor-pointer"
-                          >
-                            Publicar
-                          </button>
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={saving}
-                            onClick={() =>
-                              void updateComboStatus(combo, "unavailable")
-                            }
-                            className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-[#f4f3f1] transition hover:bg-white/[0.12] disabled:opacity-50 cursor-pointer"
-                          >
-                            Pausar
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={() => startEdit(combo)}
-                          className="text-xs font-medium text-[#f4f3f1] underline underline-offset-2 transition hover:text-white disabled:opacity-50 cursor-pointer"
-                        >
-                          Editar
-                        </button>
-                        <button
-                          type="button"
-                          disabled={saving}
-                          aria-label={`Eliminar combo ${combo.name}`}
-                          onClick={() => void archiveCombo(combo)}
-                          className="ml-auto text-xs font-medium text-red-400 transition hover:text-red-300 disabled:opacity-50 cursor-pointer"
-                        >
-                          Borrar
-                        </button>
-                      </div>
-                    ) : null}
-                  </article>
-                );
-              })}
-          </div>
-        ) : (
-          <p className="rounded-2xl border border-dashed border-white/15 bg-[#101013]/90 p-8 text-center text-xs text-[#c2c2cc]">
-            Aún no hay combos.
-          </p>
-        )}
-      </div>
+    <section className={styles.panels}>
       {!readOnly ? (
         <form
           onSubmit={save}
@@ -525,7 +391,131 @@ export function ComboPanel({
                 : "Crear combo"}
           </button>
         </form>
-      ) : null}
+      ) : <CatalogIndex title="Combos disponibles" entries={visible} prefix="combo" />}
+      <div className="liquid-prism-ring liquid-glass-card rounded-3xl p-6 sm:p-7">
+        {visible.length ? (
+          <div className={styles.cards}>
+            {visible.map((combo) => {
+                const categoryName =
+                  categories.find((cat) => cat.id === combo.categoryId)?.name ??
+                  "Sin categoría";
+                return (
+                  <article
+                    id={`combo-${combo.id}`}
+                    key={combo.id}
+                    className="flex flex-col justify-between rounded-2xl border border-white/12 bg-[#101013]/90 p-4"
+                  >
+                    <div>
+                      <div className="flex items-start justify-between gap-2">
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h3 className="text-sm font-medium text-[#f4f3f1]">
+                              {combo.name}
+                            </h3>
+                            <span
+                              className={`rounded-full px-2 py-0.5 text-[10px] font-medium uppercase tracking-wide ${
+                                combo.status === "active"
+                                  ? "border border-emerald-400/30 bg-emerald-500/15 text-emerald-300"
+                                  : combo.status === "unavailable"
+                                    ? "border border-amber-400/30 bg-amber-500/15 text-amber-200"
+                                    : "border border-white/15 bg-white/[0.06] text-[#c2c2cc]"
+                              }`}
+                            >
+                              {combo.status === "active"
+                                ? "Publicado"
+                                : combo.status === "unavailable"
+                                  ? "Pausado"
+                                  : "Borrador"}
+                            </span>
+                          </div>
+                          <p className="mt-0.5 text-[11px] text-[#9b9ba4]">
+                            Categoría: {categoryName}
+                          </p>
+                        </div>
+                        {combo.imageUrl ? (
+                          <img
+                            src={combo.imageUrl}
+                            alt={combo.name}
+                            loading="lazy"
+                            decoding="async"
+                            className="size-12 shrink-0 rounded-xl object-cover ring-1 ring-white/12"
+                          />
+                        ) : null}
+                      </div>
+
+                      <p className="mt-2 text-base font-medium text-[#f4f3f1] tabular-nums">
+                        ${combo.price}
+                      </p>
+
+                      {combo.description ? (
+                        <p className="mt-1.5 text-xs text-[#c2c2cc]">
+                          {combo.description}
+                        </p>
+                      ) : null}
+
+                      <ul className="mt-3 space-y-1 text-xs text-[#c2c2cc]">
+                        {combo.items.map((line) => (
+                          <li key={line.itemId}>
+                            {line.quantity} × {line.itemName}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    {!readOnly ? (
+                      <div className="mt-4 flex flex-wrap items-center gap-2 border-t border-white/[0.08] pt-3">
+                        {combo.status !== "active" ? (
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() =>
+                              void updateComboStatus(combo, "active")
+                            }
+                            className="rounded-full bg-[#f4f3f1] px-2.5 py-1 text-[11px] font-medium text-[#141416] disabled:opacity-50 cursor-pointer"
+                          >
+                            Publicar
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={saving}
+                            onClick={() =>
+                              void updateComboStatus(combo, "unavailable")
+                            }
+                            className="rounded-full border border-white/15 bg-white/[0.06] px-2.5 py-1 text-[11px] font-medium text-[#f4f3f1] transition hover:bg-white/[0.12] disabled:opacity-50 cursor-pointer"
+                          >
+                            Pausar
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          disabled={saving}
+                          onClick={() => startEdit(combo)}
+                          className="text-xs font-medium text-[#f4f3f1] underline underline-offset-2 transition hover:text-white disabled:opacity-50 cursor-pointer"
+                        >
+                          Editar
+                        </button>
+                        <button
+                          type="button"
+                          disabled={saving}
+                          aria-label={`Eliminar combo ${combo.name}`}
+                          onClick={() => void archiveCombo(combo)}
+                          className="ml-auto text-xs font-medium text-red-400 transition hover:text-red-300 disabled:opacity-50 cursor-pointer"
+                        >
+                          Borrar
+                        </button>
+                      </div>
+                    ) : null}
+                  </article>
+                );
+              })}
+          </div>
+        ) : (
+          <p className="rounded-2xl border border-dashed border-white/15 bg-[#101013]/90 p-8 text-center text-xs text-[#c2c2cc]">
+            Aún no hay combos.
+          </p>
+        )}
+      </div>
     </section>
   );
 }

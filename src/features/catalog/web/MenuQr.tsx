@@ -2,53 +2,61 @@
 
 import { RiQrCodeLine } from "@remixicon/react";
 import Image from "next/image";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+
+async function brandedMenuQr(menuUrl: string) {
+  const { toCanvas } = await import("qrcode");
+  const width = 512;
+  const headingHeight = 80;
+  const qr = await toCanvas(menuUrl, {
+    width,
+    margin: 4,
+    color: { dark: "#ffffff", light: "#000000" },
+  });
+  const card = document.createElement("canvas");
+  card.width = width;
+  card.height = width + headingHeight;
+  const context = card.getContext("2d");
+  if (!context) throw new Error("Canvas unavailable");
+  context.fillStyle = "#000";
+  context.fillRect(0, 0, card.width, card.height);
+  context.fillStyle = "#fff";
+  context.font = "600 52px sans-serif";
+  context.textAlign = "center";
+  context.fillText("Komanda", width / 2, 68);
+  context.drawImage(qr, 0, headingHeight);
+  return card.toDataURL("image/png");
+}
 
 export function MenuQr({ menuUrl }: { menuUrl: string }) {
   const [png, setPng] = useState("");
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState(false);
 
-  async function generate() {
-    setLoading(true);
-    setError(false);
-    try {
-      const { default: QRCode } = await import("qrcode");
-      setPng(await QRCode.toDataURL(menuUrl, { width: 512 }));
-    } catch {
-      setError(true);
-    } finally {
-      setLoading(false);
-    }
-  }
+  useEffect(() => {
+    let active = true;
+    brandedMenuQr(menuUrl).then(
+      image => { if (active) setPng(image); },
+      () => { if (active) setError(true); },
+    );
+    return () => { active = false; };
+  }, [menuUrl]);
 
   return (
-    <details className="rounded-lg border border-separator-border px-4 py-2">
+    <details name="backoffice-rail">
       <summary className="cursor-pointer text-sm font-semibold text-text-primary">
         <RiQrCodeLine size={18} className="shrink-0" aria-hidden /> QR del menú
       </summary>
-      <div className="mt-4 space-y-3 text-sm">
-        <a href={menuUrl} className="block break-all text-text-primary underline" target="_blank" rel="noreferrer">
-          {new URL(menuUrl).hostname}
-        </a>
-        {png ? (
+      <div className="mt-2 overflow-hidden rounded-xl bg-black text-center text-white">
+        {png && (
           <>
-            <Image src={png} alt="Código QR del menú público" width={192} height={192} unoptimized />
-            <a href={png} download={`menu-${new URL(menuUrl).hostname}.png`} className="inline-block text-text-primary underline">
-              Descargar QR en PNG
+            <Image src={png} alt="Komanda · Código QR del menú" width={512} height={592} unoptimized className="block h-auto w-full" />
+            <a href={png} download={`menu-${new URL(menuUrl).hostname}.png`}
+              className="block border-t border-white/15 py-2 text-sm font-medium hover:bg-white/10">
+              Descargar
             </a>
           </>
-        ) : (
-          <button
-            type="button"
-            disabled={loading}
-            onClick={generate}
-            className="button-press-motion cursor-pointer rounded-lg bg-button-primary px-3 py-2 font-semibold text-text-white disabled:cursor-wait disabled:opacity-60"
-          >
-            {loading ? "Generando…" : "Generar QR"}
-          </button>
         )}
-        {error && <p role="alert" className="text-text-primary">No se pudo generar el QR. Volvé a intentarlo.</p>}
+        {error && <p role="alert" className="p-3 text-sm">No se pudo cargar el QR.</p>}
       </div>
     </details>
   );

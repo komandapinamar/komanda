@@ -1,3 +1,5 @@
+import styles from "./CatalogLayout.module.css";
+import { CatalogIndex } from "./CatalogIndex";
 import { type FormEvent, useState } from "react";
 import type { AddonGroup } from "./catalog-editor-types";
 import { catalogHeaders, normalizeMoneyInput, type catalogFetch } from "./catalog-client";
@@ -205,26 +207,57 @@ export function AddonPanel({
       setSaving(false);
     }
   }
+  const visible = groups.filter(entry => entry.status !== "archived");
   return (
-    <section className="grid gap-6 lg:grid-cols-[1fr_320px]">
+    <section className={styles.panels}>
+      {!readOnly ? (
+        <form
+          onSubmit={create}
+          className="liquid-glass-card h-fit space-y-3 rounded-3xl p-6"
+        >
+          <h2 className="text-base font-medium text-[#f4f3f1]">Nuevo grupo</h2>
+          <input
+            required
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            placeholder="Nombre del grupo"
+            className={inputClass}
+          />
+          <input
+            required
+            value={optionName}
+            onChange={(event) => setOptionName(event.target.value)}
+            placeholder="Primera opción"
+            className={inputClass}
+          />
+          <input
+            value={optionDescription}
+            onChange={(event) => setOptionDescription(event.target.value)}
+            placeholder="Descripción para el cliente (opcional)"
+            className={inputClass}
+          />
+          <input
+            required
+            value={optionPrice}
+            onChange={(event) => setOptionPrice(event.target.value)}
+            placeholder="Precio extra"
+            className={inputClass}
+          />
+          <button
+            disabled={saving}
+            className="inline-flex h-10 w-full items-center justify-center rounded-full bg-[#f4f3f1] px-4 text-xs font-medium text-[#141416] transition hover:bg-white"
+          >
+            {saving ? "Creando..." : "Crear grupo"}
+          </button>
+        </form>
+      ) : <CatalogIndex title="Grupos" entries={visible} prefix="grupo" />}
       <div className="liquid-prism-ring liquid-glass-card rounded-3xl p-6 sm:p-7">
-        <header className="mb-5 border-b border-white/[0.08] pb-4">
-          <p className="text-xs font-medium uppercase tracking-widest text-[#c2c2cc]">
-            Configuración reutilizable
-          </p>
-          <h2 className="mt-1 text-xl font-medium tracking-tight text-[#f4f3f1]">Adicionales</h2>
-          <p className="mt-0.5 text-xs text-[#c2c2cc]">
-            Creá opciones como salsas, tamaños o extras y asignalas a cualquier
-            producto.
-          </p>
-        </header>
-        {groups.length ? (
-          <div className="grid gap-3.5 sm:grid-cols-2">
-            {groups
-              .filter((group) => group.status !== "archived")
-              .map((group) => (
+        {visible.length ? (
+          <div className={styles.cards}>
+            {visible.map((group) => (
                 <article
-                  key={group.id}
+                  id={`grupo-${group.id}`}
+                    key={group.id}
                   className="rounded-2xl border border-white/12 bg-[#101013]/90 p-4"
                 >
                   <div className="flex items-start justify-between gap-2">
@@ -377,47 +410,6 @@ export function AddonPanel({
           </p>
         )}
       </div>
-      {!readOnly ? (
-        <form
-          onSubmit={create}
-          className="liquid-glass-card h-fit space-y-3 rounded-3xl p-6"
-        >
-          <h2 className="text-base font-medium text-[#f4f3f1]">Nuevo grupo</h2>
-          <input
-            required
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Nombre del grupo"
-            className={inputClass}
-          />
-          <input
-            required
-            value={optionName}
-            onChange={(event) => setOptionName(event.target.value)}
-            placeholder="Primera opción"
-            className={inputClass}
-          />
-          <input
-            value={optionDescription}
-            onChange={(event) => setOptionDescription(event.target.value)}
-            placeholder="Descripción para el cliente (opcional)"
-            className={inputClass}
-          />
-          <input
-            required
-            value={optionPrice}
-            onChange={(event) => setOptionPrice(event.target.value)}
-            placeholder="Precio extra"
-            className={inputClass}
-          />
-          <button
-            disabled={saving}
-            className="inline-flex h-10 w-full items-center justify-center rounded-full bg-[#f4f3f1] px-4 text-xs font-medium text-[#141416] transition hover:bg-white"
-          >
-            {saving ? "Creando..." : "Crear grupo"}
-          </button>
-        </form>
-      ) : null}
     </section>
   );
 }
