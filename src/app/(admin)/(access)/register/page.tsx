@@ -14,9 +14,5 @@ export default async function RegisterPage() {
     }
   }
 
-  return (
-    <main className="flex min-h-[calc(100dvh-4rem)] flex-col justify-center bg-background-full px-4 py-12 text-text-primary sm:px-6 lg:px-8">
-      <BusinessRegistrationWizard authenticatedEmail={authenticatedEmail} />
-    </main>
-  );
+  return <BusinessRegistrationWizard authenticatedEmail={authenticatedEmail} />;
 }
