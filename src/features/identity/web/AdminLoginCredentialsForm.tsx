@@ -5,12 +5,13 @@ import Link from "next/link";
 import { RiArrowRightLine, RiLockPasswordLine, RiMailLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 
-export default function AdminLoginCredentialsForm() {
+export default function AdminLoginCredentialsForm({ linkGoogle = false }: { linkGoogle?: boolean }) {
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (pending) return;
     setMessage(null);
     setPending(true);
     const form = new FormData(event.currentTarget);
@@ -21,6 +22,7 @@ export default function AdminLoginCredentialsForm() {
         body: JSON.stringify({
           email: form.get("email"),
           password: form.get("password"),
+          ...(linkGoogle && { linkGoogle: true }),
         }),
       });
       if (!response.ok) {
@@ -34,18 +36,17 @@ export default function AdminLoginCredentialsForm() {
             "No se pudo iniciar sesión. Verificá tus credenciales.",
         );
       }
-      window.location.href = "/admin/select-business";
+      window.location.href = "/admin";
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "No se pudo iniciar sesión.",
       );
-    } finally {
       setPending(false);
     }
   }
 
   return (
-    <form method="post" onSubmit={submit} className="flex flex-col gap-5">
+    <form method="post" onSubmit={submit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-4">
         <label className="flex flex-col gap-1.5 text-body-medium text-text-primary">
           <span>Email</span>
@@ -66,8 +67,8 @@ export default function AdminLoginCredentialsForm() {
         </label>
 
         <label className="flex flex-col gap-1.5 text-body-medium text-text-primary">
-          <div className="flex items-center justify-between">
-            <span>Password</span>
+          <div className="flex flex-wrap items-center justify-between gap-x-2">
+            <span>Contraseña</span>
             <Link
               href="/forgot-password"
               className="text-caption-1-medium text-accent-400 hover:underline"
@@ -104,11 +105,16 @@ export default function AdminLoginCredentialsForm() {
       <Button
         type="submit"
         disabled={pending}
-        trailingIcon={RiArrowRightLine}
-        className="w-full"
+        aria-busy={pending}
+        trailingIcon={pending ? undefined : RiArrowRightLine}
+        className="h-10 w-full disabled:text-white"
       >
-        {pending ? "Ingresando..." : "Iniciar sesión"}
+        {pending && (
+          <span aria-hidden className="mr-2 size-4 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin" />
+        )}
+        {pending ? "Iniciando sesión…" : linkGoogle ? "Vincular e iniciar sesión" : "Iniciar sesión"}
       </Button>
+      <span role="status" className="sr-only">{pending && "Iniciando sesión…"}</span>
     </form>
   );
 }

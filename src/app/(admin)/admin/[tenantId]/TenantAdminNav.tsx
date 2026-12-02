@@ -1,12 +1,28 @@
 "use client";
 
+import {
+  RiBarChartLine,
+  RiHome5Line,
+  RiMenuFoldLine,
+  RiMenuUnfoldLine,
+  RiUser3Line,
+  RiLogoutBoxRLine,
+  RiShoppingBagLine,
+  RiBookOpenLine,
+  RiSettingsLine,
+  RiPriceTag3Line,
+  RiTeamLine,
+} from "@remixicon/react";
+import { logoutAdmin } from "@/features/identity/web/logout.action";
+import styles from "./TenantAdminNav.module.css";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ReactNode } from "react";
+import { useRef, useState } from "react";
 
 export type TenantAdminNavItem = {
   href: string;
   label: string;
+  exact?: boolean;
   activePaths?: readonly string[];
 };
 
@@ -15,62 +31,129 @@ function matchesCurrentPath(pathname: string | null, href: string) {
   return pathname === href || pathname.startsWith(`${href}/`);
 }
 
-function NavItem({ item }: { item: TenantAdminNavItem }) {
-  const pathname = usePathname();
-  const isActive = (item.activePaths ?? [item.href]).some((activePath) =>
-    matchesCurrentPath(pathname, activePath),
-  );
-
-  return (
-    <Link
-      href={item.href}
-      prefetch={false}
-      aria-current={isActive ? "page" : undefined}
-      className={`inline-flex h-8 items-center justify-center rounded-lg px-3 text-body-medium transition outline-none focus-visible:ring-2 focus-visible:ring-border-focus-ring ${
-        isActive
-          ? "bg-button-primary text-text-white shadow-nav-selected"
-          : "text-text-secondary hover:bg-background-primary-hover hover:text-text-primary"
-      }`}
-    >
-      {item.label}
-    </Link>
-  );
-}
+const icons = {
+  analytics: RiBarChartLine,
+  orders: RiShoppingBagLine,
+  catalog: RiBookOpenLine,
+  settings: RiSettingsLine,
+  discounts: RiPriceTag3Line,
+  members: RiTeamLine,
+};
 
 export function TenantAdminNav({
   items,
-  switchBusiness,
+  email,
 }: {
   items: TenantAdminNavItem[];
-  switchBusiness: ReactNode;
+  email: string;
 }) {
+  const [open, setOpen] = useState(false);
+  const account = useRef<HTMLDetailsElement>(null);
+  function closeRail() {
+    if (account.current) account.current.open = false;
+    setOpen(false);
+  }
+  const pathname = usePathname();
+  const userName = email.split("@")[0];
+  const activeIndex = items.findIndex((item) =>
+    (item.activePaths ?? [item.href]).some((path) =>
+      item.exact ? pathname === path : matchesCurrentPath(pathname, path),
+    ),
+  );
   return (
-    <>
-      <nav className="hidden items-center gap-1 md:flex" aria-label="Navegación principal">
-        <div className="flex items-center gap-1 rounded-2lg bg-background-full p-1">
-          {items.map((item) => (
-            <NavItem key={item.href} item={item} />
-          ))}
-        </div>
-        <div className="ms-2">{switchBusiness}</div>
-      </nav>
-      <details className="relative md:hidden">
-        <summary className="flex h-8 cursor-pointer list-none items-center gap-2 rounded-lg border border-border-button-default bg-background-primary-default px-3 text-body-medium text-text-primary shadow-xs marker:hidden [&::-webkit-details-marker]:hidden">
-          Menú
-          <span aria-hidden className="text-text-secondary">▾</span>
-        </summary>
-        <nav
-          className="absolute right-0 top-10 z-50 grid min-w-52 gap-1 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-2 shadow-dropdown"
-          aria-label="Navegación principal"
+    <div className={styles.track} data-open={open}>
+      <aside
+        className={styles.rail}
+        onKeyDown={(event) => {
+          if (event.key === "Escape") closeRail();
+        }}
+      >
+        <span className="komanda-logo shrink-0 text-base sm:text-xl">
+          {open ?? `Komanda Business" : "Kda`}
+        </span>
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-label={open ? "Contraer menú" : "Expandir menú"}
+          onClick={() => (open ? closeRail() : setOpen(true))}
+          aria-controls="tenant-navigation"
+          className={styles.toggle}
         >
-          {items.map((item) => (
-            <NavItem key={item.href} item={item} />
-          ))}
-          <div className="mt-1 border-t border-separator-border pt-1.5">
-            {switchBusiness}
-          </div>
+          {open ? (
+            <RiMenuFoldLine size={20} aria-hidden />
+          ) : (
+            <RiMenuUnfoldLine size={20} aria-hidden />
+          )}
+        </button>
+        <nav
+          id="tenant-navigation"
+          aria-label="Navegación principal"
+          className={styles.nav}
+        >
+          {activeIndex >= 0 && (
+            <span
+              aria-hidden
+              className={styles.highlight}
+              style={{ transform: `translateY(${activeIndex * 48}px)` }}
+            />
+          )}
+          {items.map((item) => {
+            const active = (item.activePaths ?? [item.href]).some((path) =>
+              item.exact
+                ? pathname === path
+                : matchesCurrentPath(pathname, path),
+            );
+            const Icon = item.exact
+              ? RiHome5Line
+              : (icons[item.href.split("/").pop() as keyof typeof icons] ??
+                RiBarChartLine);
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                prefetch={false}
+                title={item.label}
+                aria-label={item.label}
+                aria-current={active ? "page" : undefined}
+                onClick={() => {
+                  if (window.matchMedia("(max-width: 639px)").matches)
+                    closeRail();
+                }}
+                className={styles.link}
+              >
+                <Icon size={18} aria-hidden />
+                <span>{item.label}</span>
+              </Link>
+            );
+          })}
         </nav>
-      </details>
-    </>
+        <details ref={account} className={styles.account}>
+          <summary
+            className={styles.link}
+            aria-label={`Cuenta de ${userName}`}
+            title={email}
+          >
+            <RiUser3Line size={18} aria-hidden />
+            <span>{userName}</span>
+          </summary>
+          <div className={styles.accountPanel}>
+            <p
+              className="truncate px-3 py-2 text-sm text-white/70"
+              title={email}
+            >
+              {email}
+            </p>
+            <form action={logoutAdmin}>
+              <button
+                className="flex w-full cursor-pointer items-center gap-2 rounded-lg px-3 py-2 text-sm hover:bg-white/10"
+                type="submit"
+              >
+                <RiLogoutBoxRLine size={16} aria-hidden /> Cerrar sesión
+              </button>
+            </form>
+          </div>
+        </details>
+      </aside>
+    </div>
   );
 }

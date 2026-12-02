@@ -62,6 +62,8 @@ type VariableSpec = {
 };
 
 const core = {
+  GOOGLE_CLIENT_ID: { description: "ID del cliente OAuth web de Google." },
+  GOOGLE_CLIENT_SECRET: { secret: true, description: "Secreto del cliente OAuth web de Google." },
   KOMANDA_ENV: { description: "Entorno activo: prod | stg | test." },
   KOMANDA_PUBLIC_BASE_URL: {
     description: "Unico origen publico (storefront, emails, Mercado Pago).",

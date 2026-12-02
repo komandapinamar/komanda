@@ -1,10 +1,17 @@
+import { DashboardViewport } from "@/features/analytics/web/DashboardViewport";
+import { BackofficeChatPreview } from "@/features/analytics/web/BackofficeChatPreview";
+import { getAdminNavItems } from "@/features/tenancy/web/admin-nav-items";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { adminRenderSession } from "@/features/identity/web/admin-render-session";
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 import { canAccess } from "@/lib/authorization/permissions";
+import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
+import { AnalyticsService } from "@/features/analytics/application/analytics.service";
+import Overview from "@/features/analytics/web/Overview";
+import Link from "next/link";
 
-export default async function TenantAdminIndexPage({
+export default async function TenantHomePage({
   params,
 }: {
   params: Promise<{ tenantId: string }>;
@@ -20,34 +27,56 @@ export default async function TenantAdminIndexPage({
     notFound();
   }
 
-  if (
-    canAccess(authority.membership.role, "configuracion") &&
-    authority.membership.tenantStatus === "onboarding"
-  ) {
-    redirect(`/admin/${tenantId}/settings`);
+  if (!canAccess(authority.membership.role, "analytics")) {
+    const links = getAdminNavItems(
+      tenantId,
+      authority.membership.role,
+      authority.membership.tenantPreset,
+    ).slice(1);
+    return (
+      <DashboardViewport compact>
+        <h1 className="mb-5 text-2xl font-semibold">Inicio</h1>
+        <div className="flex flex-wrap gap-3">
+          {links.map((item) => (
+            <Link
+              key={item.href}
+              href={item.href}
+              className="rounded-xl bg-white/10 px-4 py-3 hover:bg-white/15"
+            >
+              {item.label}
+            </Link>
+          ))}
+        </div>
+        <div className="mt-6 max-w-lg">
+          <BackofficeChatPreview />
+        </div>
+      </DashboardViewport>
+    );
   }
 
-  const isExpressRetail = authority.membership.tenantPreset === "express_retail";
-  if (isExpressRetail) {
-    if (canAccess(authority.membership.role, "analytics")) {
-      redirect(`/admin/${tenantId}/analytics`);
-    }
-    if (canAccess(authority.membership.role, "catalog")) {
-      redirect(`/admin/${tenantId}/catalog`);
-    }
-  }
+  const context = createVerifiedTenantContext({
+    tenantId,
+    correlationId: crypto.randomUUID(),
+    source: "administrative",
+    actor: {
+      kind: "user",
+      userId: authority.session.userId,
+      membershipId: authority.membership.id,
+      role: authority.membership.role,
+    },
+  });
 
-  if (canAccess(authority.membership.role, "pedidos")) {
-    redirect(`/admin/${tenantId}/orders`);
-  }
+  const initialData = await new AnalyticsService().getDashboardMetrics({
+    context,
+  });
 
-  if (canAccess(authority.membership.role, "analytics")) {
-    redirect(`/admin/${tenantId}/analytics`);
-  }
-
-  if (canAccess(authority.membership.role, "catalog")) {
-    redirect(`/admin/${tenantId}/catalog`);
-  }
-
-  notFound();
+  return (
+    <DashboardViewport>
+      <h1 className="sr-only">Inicio</h1>
+      <Overview
+        data={initialData}
+        tenantId={tenantId}
+      />
+    </DashboardViewport>
+  );
 }

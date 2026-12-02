@@ -1,0 +1,29 @@
+@media (prefers-reduced-motion: no-preference) {
+  .wizard {
+    --reveal-blur: 8px;
+    --reveal-offset: 8px;
+    --reveal-opacity: 0;
+    animation: reveal 420ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+
+  .step {
+    --reveal-blur: 4px;
+    --reveal-offset: 4px;
+    --reveal-opacity: 0.35;
+    animation: reveal 300ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+}
+
+@keyframes reveal {
+  from {
+    filter: blur(var(--reveal-blur));
+    opacity: var(--reveal-opacity);
+    transform: translateY(var(--reveal-offset));
+  }
+
+  to {
+    filter: blur(0);
+    opacity: 1;
+    transform: translateY(0);
+  }
+}

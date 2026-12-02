@@ -18,7 +18,9 @@ import type { LocationAddress } from "@/features/location/application/location.s
 import { Button } from "@/components/base/buttons/button";
 import { Chip } from "@/components/base/badges/chip";
 import { Divider } from "@/components/base/divider/divider";
+import { GoogleLoginButton } from "./GoogleLoginButton";
 import { CheckboxGlyph } from "@/components/base/checkbox/checkbox-glyph";
+import styles from "./BusinessRegistrationWizard.module.css";
 
 type Preset = "gastronomy" | "express_retail";
 
@@ -118,9 +120,9 @@ export default function BusinessRegistrationWizard({
   ];
 
   return (
-    <div className="mx-auto w-full max-w-2xl">
+    <div className={`mx-auto w-full max-w-2xl ${styles.wizard}`}>
       {/* Branding Header */}
-      <div className="mb-7 space-y-2 text-center">
+      <div className="mb-7 space-y-2 text-center text-white drop-shadow-sm">
         <div className="flex items-center justify-center gap-2">
           <Link
             href="/"
@@ -129,15 +131,26 @@ export default function BusinessRegistrationWizard({
             Komanda Business
           </Link>
         </div>
-        <h1 className="text-title-1-semibold text-text-primary sm:text-display-4-semibold">
+        <h1 className="text-title-1-semibold sm:text-display-4-semibold">
           Creá tu nuevo negocio
         </h1>
-        <p className="mx-auto max-w-lg text-body-regular text-text-secondary">
+        <p className="mx-auto max-w-lg text-body-regular">
           Configurá tu punto de venta en minutos. Elegí el modelo operativo que mejor se adapte a tu comercio.
         </p>
       </div>
 
       <div className="rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-8">
+        {step === 1 &&
+          (authenticatedEmail ? (
+            <p className="mb-6 text-body-2-regular text-text-secondary">
+              Vas a usar la cuenta {authenticatedEmail}.
+            </p>
+          ) : (
+            <div className="mb-6 flex flex-col gap-4">
+              <GoogleLoginButton />
+              <Divider>o registrate con email</Divider>
+            </div>
+          ))}
         {/* BoardUI Step Indicator */}
         <div className="mb-7 grid grid-cols-3 gap-2 rounded-2lg bg-background-full p-1.5">
           {steps.map((item) => {
@@ -179,7 +192,7 @@ export default function BusinessRegistrationWizard({
           </div>
         ) : null}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form key={step} onSubmit={handleSubmit} className={`space-y-6 ${styles.step}`}>
           {step === 1 && (
             <div className="space-y-6">
               <div>
@@ -478,9 +491,9 @@ export default function BusinessRegistrationWizard({
 
       {/* Login link */}
       {!authenticatedEmail ? (
-        <div className="mt-6 text-center text-body-2-regular text-text-secondary">
+        <div className="mt-6 text-center text-body-2-regular text-white drop-shadow-sm">
           ¿Ya tenés una cuenta en Komanda?{" "}
-          <Link href="/login" className="text-body-2-semibold text-accent-400 hover:underline">
+          <Link href="/login" className="text-body-2-semibold underline underline-offset-4 hover:text-accent-200">
             Iniciá sesión acá
           </Link>
         </div>

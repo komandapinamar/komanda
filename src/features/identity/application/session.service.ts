@@ -47,7 +47,7 @@ export interface SessionRepository {
   findCredentialByEmail(normalizedEmail: string): Promise<{
     userId: string;
     email: string;
-    passwordHash: string;
+    passwordHash: string | null;
     status: SessionIdentity["userStatus"];
   } | null>;
   insertSession(input: {
@@ -89,24 +89,34 @@ export class SessionService {
     password: string;
     metadata?: Record<string, unknown>;
   }) {
+    const userId = await this.verifyCredentials(input);
+    return this.issueVerifiedSession(userId, input.metadata);
+  }
+
+  async verifyCredentials(input: { email: string; password: string }) {
     const credential = await this.repository.findCredentialByEmail(
       input.email.trim().toLowerCase(),
     );
     if (
       !credential ||
       credential.status !== "active" ||
+      !credential.passwordHash ||
       !(await this.verifyPassword(input.password, credential.passwordHash))
     ) {
       throw new InvalidCredentialsError("Invalid credentials.");
     }
 
+    return credential.userId;
+  }
+
+  async issueVerifiedSession(userId: string, metadata: Record<string, unknown> = {}) {
     const token = randomBytes(32).toString("base64url");
     const expiresAt = new Date(this.now().getTime() + SESSION_TTL_MS);
     const session = await this.repository.insertSession({
-      userId: credential.userId,
+      userId,
       tokenDigest: digestSessionToken(token),
       expiresAt,
-      metadata: input.metadata ?? {},
+      metadata,
     });
     return { token, sessionId: session.id, expiresAt };
   }

@@ -22,7 +22,7 @@ export async function POST(request: Request, route: RouteContext) {
     const repo = new DatabaseSessionRepository();
 
     const credential = await repo.findCredentialByEmail(body.email.toLowerCase().trim());
-    if (!credential || credential.status !== "active") {
+    if (!credential?.passwordHash || credential.status !== "active") {
       return problemResponse({
         status: 401,
         title: "Unauthorized",

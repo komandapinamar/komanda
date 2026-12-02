@@ -1,6 +1,9 @@
 import bcrypt from "bcrypt";
 import { z, ZodError } from "zod";
 import { NextResponse } from "next/server";
+import { cookies } from "next/headers";
+import { googleCookie, googleLink, readGoogleCookie } from "@/features/identity/web/google-oauth";
+import { linkGoogleAccount } from "@/features/identity/infrastructure/google-account";
 import {
   InvalidCredentialsError,
   SessionService,
@@ -18,6 +21,7 @@ const loginSchema = z
   .object({
     email: z.string().trim().email().max(320),
     password: z.string().min(8).max(128),
+    linkGoogle: z.literal(true).optional(),
   })
   .strict();
 
@@ -25,14 +29,24 @@ export async function POST(request: Request) {
   const correlationId = correlationIdFromRequest(request);
   try {
     const credentials = loginSchema.parse(await request.json());
-    const session = await new SessionService(
+    const service = new SessionService(
       new DatabaseSessionRepository(),
       bcrypt.compare,
-    ).create({
-      ...credentials,
-      metadata: {
-        userAgent: request.headers.get("user-agent")?.slice(0, 200) ?? null,
-      },
+    );
+    const userId = await service.verifyCredentials(credentials);
+    if (credentials.linkGoogle) {
+      const cookie = (await cookies()).get(googleCookie("link").name);
+      const proof = await readGoogleCookie("link", cookie?.value).catch(() => null);
+      const link = googleLink.safeParse(proof);
+      if (!link.success || link.data.userId !== userId || !await linkGoogleAccount(userId, link.data.subject)) {
+        return problemResponse({
+          status: 403, title: "No se pudo vincular Google", code: "GOOGLE_LINK_FAILED",
+          detail: "Volvé a continuar con Google y confirmá con la cuenta correspondiente.", correlationId,
+        });
+      }
+    }
+    const session = await service.issueVerifiedSession(userId, {
+      userAgent: request.headers.get("user-agent")?.slice(0, 200) ?? null,
     });
     const response = new NextResponse(null, {
       status: 204,
@@ -43,6 +57,10 @@ export async function POST(request: Request) {
       session.token,
       sessionCookieOptions(),
     );
+    if (credentials.linkGoogle) {
+      const { name, options } = googleCookie("link");
+      response.cookies.set(name, "", { ...options, maxAge: 0 });
+    }
     return response;
   } catch (error) {
     if (error instanceof ZodError) {

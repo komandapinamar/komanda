@@ -192,8 +192,7 @@ export default async function TenantSettingsPage({
               Estado del negocio
             </h2>
             <p className="mt-0.5 text-body-2-regular text-text-secondary">
-              Cada requisito cuenta con un acceso directo al apartado donde se
-              configura.
+              Publicá tu primer producto para activar el negocio.
             </p>
           </div>
           <span
@@ -253,7 +252,9 @@ export default async function TenantSettingsPage({
                       </span>
                     </div>
                     <p className="mt-0.5 text-caption-1-regular text-text-secondary">
-                      {readinessHints[check.code]}
+                      {check.code === "payment_connected" && !check.complete
+                        ? "Sin Mercado Pago conectado no vas a poder cobrar online."
+                        : readinessHints[check.code]}
                     </p>
                   </div>
                 </div>
@@ -293,7 +294,7 @@ export default async function TenantSettingsPage({
             <p className="text-body-regular text-text-secondary">
               {readiness.ready
                 ? "Todos los requisitos obligatorios están completos. Activá las ventas para publicar el negocio."
-                : "Las ventas permanecen deshabilitadas hasta completar todos los requisitos obligatorios."}
+                : "Las ventas se habilitan al publicar tu primer producto."}
             </p>
             <TenantActivationPanel
               tenantId={tenantId}

@@ -121,12 +121,12 @@ export async function fetchTenantReadiness(
     {
       code: "public_slug",
       complete: Boolean(tenant.normalizedSlug && tenant.normalizedSlug.length > 0),
-      requiredForActivation: true,
+      requiredForActivation: false,
     },
     {
       code: "primary_location",
       complete: Boolean(location) && parseConfirmedLocation(location?.address) !== null,
-      requiredForActivation: true,
+      requiredForActivation: false,
     },
     {
       code: "published_item",
@@ -136,7 +136,7 @@ export async function fetchTenantReadiness(
     {
       code: "payment_connected",
       complete: Boolean(paymentIntegration),
-      requiredForActivation: true,
+      requiredForActivation: false,
     },
   ];
 

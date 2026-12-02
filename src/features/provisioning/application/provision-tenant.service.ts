@@ -84,10 +84,10 @@ function responseFromAggregate(
   handoffToken: string,
 ): ProvisionTenantResponse {
   const checks = [
-    { code: "public_slug", complete: true, requiredForActivation: true },
-    { code: "primary_location", complete: false, requiredForActivation: true },
+    { code: "public_slug", complete: true, requiredForActivation: false },
+    { code: "primary_location", complete: false, requiredForActivation: false },
     { code: "published_item", complete: false, requiredForActivation: true },
-    { code: "payment_connected", complete: false, requiredForActivation: true },
+    { code: "payment_connected", complete: false, requiredForActivation: false },
   ];
   return {
     tenant: {

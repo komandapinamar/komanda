@@ -3,6 +3,7 @@
 import { useState, useTransition } from "react";
 import type { DashboardAnalyticsData, DatePreset } from "./analytics-types";
 import { fetchDashboardAnalytics } from "./analytics-http";
+import { BackofficeSkeleton } from "@/features/tenancy/web/BackofficeSkeleton";
 import KpiCards from "./KpiCards";
 import RevenueTimelineChart from "./RevenueTimelineChart";
 import DwellTimeChart from "./DwellTimeChart";
@@ -234,11 +235,7 @@ export default function AnalyticsDashboardLive({
       )}
 
       {/* Loading overlay indicator */}
-      {isPending && (
-        <div className="text-center text-xs text-[#c2c2cc]">
-          Cargando datos analíticos actualizados...
-        </div>
-      )}
+      {isPending && <BackofficeSkeleton variant="chart" />}
 
       {/* KPI Cards */}
       <KpiCards data={data} />
