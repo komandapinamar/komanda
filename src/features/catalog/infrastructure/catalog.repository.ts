@@ -41,8 +41,8 @@ export class CatalogRepository {
       .orderBy(asc(catalogCategories.sortOrder), asc(catalogCategories.name));
   }
 
-  async findCategory(id: string) {
-    const [category] = await this.transaction
+  async findCategory(id: string, lockForUpdate = false) {
+    const query = this.transaction
       .select()
       .from(catalogCategories)
       .where(
@@ -52,6 +52,7 @@ export class CatalogRepository {
         ),
       )
       .limit(1);
+    const [category] = await (lockForUpdate ? query.for("update") : query);
     return category ?? null;
   }
 
@@ -130,6 +131,19 @@ export class CatalogRepository {
       .from(catalogItems)
       .where(eq(catalogItems.tenantId, this.tenantId))
       .orderBy(asc(catalogItems.sortOrder), asc(catalogItems.name));
+  }
+
+  listExistingItemNames(names: string[]) {
+    return this.transaction
+      .select({ normalizedName: catalogItems.normalizedName })
+      .from(catalogItems)
+      .where(
+        and(
+          eq(catalogItems.tenantId, this.tenantId),
+          isNull(catalogItems.archivedAt),
+          inArray(catalogItems.normalizedName, names),
+        ),
+      );
   }
 
   async findItem(id: string) {

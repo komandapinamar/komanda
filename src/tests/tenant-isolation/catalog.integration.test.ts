@@ -144,6 +144,33 @@ describe("catalog tenant isolation", () => {
             version: categoryA.version,
           }),
         ).rejects.toBeInstanceOf(CatalogConflictError);
+
+        const rows = [
+          { category: "A actualizado", name: "Producto", price: "11.00" },
+          { category: "A UPDATED", name: "Limonada", price: "12.50" },
+          { category: "B", name: "Café", price: "10.00" },
+          { category: "Otro", name: "café", price: "15.00" },
+        ];
+        const imported = await service.importMenu(contextA, { rows });
+        expect(imported.skipped).toBe(2);
+        expect(imported.categories).toMatchObject([{ name: "B", status: "draft" }]);
+        expect(imported.categories[0].id).not.toBe(categoryB.id);
+        expect(imported.items).toMatchObject([
+          { name: "Limonada", categoryId: categoryA.id, price: "12.50", status: "draft" },
+          { name: "Café", categoryId: imported.categories[0].id, status: "draft" },
+        ]);
+        expect(await service.importMenu(contextA, { rows })).toEqual({
+          categories: [], items: [], skipped: 4,
+        });
+        expect(await service.listItems(contextB)).toEqual([]);
+
+        expect(() => service.importMenu(contextA, {
+          rows: [
+            { category: "B", name: "Té", price: "10.00" },
+            { category: "B", name: "Agua", price: "0.00" },
+          ],
+        })).toThrow();
+        expect((await service.listItems(contextA)).map(({ name }) => name)).not.toContain("Té");
       } finally {
         await owner.end();
       }

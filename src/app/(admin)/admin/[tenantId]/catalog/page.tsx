@@ -1,11 +1,13 @@
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { CatalogService } from "@/features/catalog/application/catalog.service";
+import { MenuQr } from "@/features/catalog/web/MenuQr";
 import { CatalogShell } from "@/features/tenancy/web/shells/catalog-shell";
 import { adminRenderSession } from "@/features/identity/web/admin-render-session";
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 import { canAccess, canWriteCatalog } from "@/lib/authorization/permissions";
 import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
+import { buildStorefrontUrl } from "@/features/tenancy/utils/storefront-url";
 
 export default async function CatalogPage({
   params,
@@ -42,6 +44,7 @@ export default async function CatalogPage({
   );
 
   const isReadOnly = !canWriteCatalog(authority.membership.role);
+  const menuUrl = buildStorefrontUrl(authority.membership.tenantSlug, { rootDomain: "kda.ar" });
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
@@ -56,6 +59,7 @@ export default async function CatalogPage({
           Organizá categorías, productos, precios, adicionales y combos publicados.
         </p>
       </header>
+      <MenuQr menuUrl={menuUrl} />
       <CatalogShell
         tenantId={tenantId}
         initialCategories={categories}
