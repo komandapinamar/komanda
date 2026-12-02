@@ -1,5 +1,5 @@
 import cardStyles from "@/styles/backoffice-card.module.css";
-import { BackofficeSkeleton } from "@/features/tenancy/web/BackofficeSkeleton";
+import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
 import styles from "../Overview.module.css";
 import dynamic from "next/dynamic";
 import type { DashboardAnalyticsData } from "../analytics-types";
@@ -9,7 +9,7 @@ export const Map = dynamic(
     import("@/features/location/web/LocationMap").then(
       (module) => module.LocationMap,
     ),
-  { ssr: false, loading: () => <BackofficeSkeleton variant="chart" /> },
+  { ssr: false, loading: () => <BackofficeLoader variant="map" label="Cargando mapa" /> },
 );
 const ars = new Intl.NumberFormat("es-AR", {
   style: "currency",

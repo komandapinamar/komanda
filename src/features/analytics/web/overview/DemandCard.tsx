@@ -1,5 +1,5 @@
 import { WeeklyDemandChart } from "../WeeklyDemandChart";
-import { BackofficeSkeleton } from "@/features/tenancy/web/BackofficeSkeleton";
+import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
 import { card, CardHeading, days, EmptyMetric } from "./shared";
 import styles from "../Overview.module.css";
 export function DemandCard({
@@ -23,7 +23,7 @@ export function DemandCard({
         <span className={styles.period}>{range} días</span>
       </div>
       {loading ? (
-        <BackofficeSkeleton variant="chart" />
+        <BackofficeLoader variant="chart" />
       ) : hasDemand ? (
         <>
           <div className={styles.demandDays}>

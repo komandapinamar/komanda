@@ -2,14 +2,15 @@
 
 import {
   RiCloseLine,
+  RiArrowRightUpLine,
   RiNotification3Line,
   RiSearch2Line,
 } from "@remixicon/react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 
-import { BackofficeSkeleton } from "@/features/tenancy/web/BackofficeSkeleton";
+import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
 import { searchBackoffice } from "@/features/tenancy/web/backoffice-search";
 import "./backoffice-toolbar.css";
 
@@ -81,11 +82,29 @@ export function BackofficeToolbar({
   const searchToggle = useRef<HTMLButtonElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [searchOpen, setSearchOpen] = useState(false);
+  const [activeIndex, setActiveIndex] = useState(-1);
+  const listId = useId();
+  const list = useRef<HTMLUListElement>(null);
   const results = searchBackoffice(items, query);
+  const value = query.trim();
+  const searchUrl = `/admin/${tenantId}/search?${new URLSearchParams({ q: value })}`;
+  const suggestions = value
+    ? [
+        ...results.slice(0, 5),
+        { href: searchUrl, label: `Buscar «${value}»`, hint: "Ver todos los resultados" },
+      ]
+    : results;
+  const activeSuggestion = suggestions[activeIndex];
 
   useEffect(() => {
     if (searchOpen) input.current?.focus();
   }, [searchOpen]);
+
+  useEffect(() => {
+    if (activeIndex >= 0) {
+      list.current?.children[activeIndex]?.scrollIntoView({ block: "nearest" });
+    }
+  }, [activeIndex]);
 
   useEffect(() => {
     function dismiss(event: PointerEvent) {
@@ -96,7 +115,7 @@ export function BackofficeToolbar({
         toolbar.current
           ?.querySelector<HTMLDetailsElement>("details[open]")
           ?.removeAttribute("open");
-        setSearchOpen(false);
+        closeSearch();
       }
     }
     document.addEventListener("pointerdown", dismiss);
@@ -106,6 +125,13 @@ export function BackofficeToolbar({
   function closeSearch() {
     setSearchOpen(false);
     setQuery("");
+    setActiveIndex(-1);
+  }
+
+  function openResult(href: string) {
+    router.push(href);
+    closeSearch();
+    searchToggle.current?.focus();
   }
 
   async function loadNotices() {
@@ -149,9 +175,15 @@ export function BackofficeToolbar({
         role="search"
         data-open={searchOpen}
         className="toolbar-inline-search"
+        onBlur={(event) => {
+          if (searchOpen && !event.currentTarget.contains(event.relatedTarget)) closeSearch();
+        }}
         onSubmit={(event) => {
           event.preventDefault();
-          const value = query.trim();
+          if (activeSuggestion) {
+            openResult(activeSuggestion.href);
+            return;
+          }
           if (!value) {
             input.current?.focus();
             return;
@@ -162,11 +194,7 @@ export function BackofficeToolbar({
             (["mercadopago", "productos"].includes(shortcut)
               ? results[0]
               : undefined);
-          const destination = best
-            ? best.href
-            : `/admin/${tenantId}/search?${new URLSearchParams({ q: value })}`;
-          router.push(destination);
-          closeSearch();
+          openResult(best?.href ?? searchUrl);
         }}
       >
         <button
@@ -191,13 +219,31 @@ export function BackofficeToolbar({
           ref={input}
           inert={!searchOpen}
           aria-label="Buscar en el backoffice"
+          role="combobox"
+          aria-autocomplete="list"
+          aria-expanded={searchOpen}
+          aria-controls={searchOpen ? listId : undefined}
+          aria-activedescendant={activeSuggestion ? `${listId}-${activeIndex}` : undefined}
           placeholder="¿Qué necesitás hacer?"
           autoComplete="off"
           type="search"
           className="!border-0 !bg-transparent !p-0 !text-neutral-900 !shadow-none"
           maxLength={120}
           value={query}
-          onChange={(event) => setQuery(event.target.value)}
+          onChange={(event) => {
+            setQuery(event.target.value);
+            setActiveIndex(-1);
+          }}
+          onKeyDown={(event) => {
+            if (event.nativeEvent.isComposing || suggestions.length === 0) return;
+            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+              event.preventDefault();
+              setActiveIndex((index) => {
+                if (event.key === "ArrowDown") return (index + 1) % suggestions.length;
+                return index <= 0 ? suggestions.length - 1 : index - 1;
+              });
+            }
+          }}
         />
         <button
           type="button"
@@ -212,6 +258,30 @@ export function BackofficeToolbar({
           <RiCloseLine size={17} aria-hidden />
         </button>
       </form>
+
+      {searchOpen && (
+        <div className="toolbar-search-suggestions">
+          {!value && <p className="px-3 py-2 text-xs font-semibold text-white/65">Qué podés buscar</p>}
+          <ul ref={list} id={listId} role="listbox" aria-label="Sugerencias de búsqueda">
+            {suggestions.map(({ href, label, hint }, index) => (
+              <li
+                key={href}
+                id={`${listId}-${index}`}
+                role="option"
+                aria-selected={activeIndex === index}
+                onMouseDown={(event) => event.preventDefault()}
+                onClick={() => openResult(href)}
+              >
+                <span className="min-w-0 break-words">
+                  <span className="block font-medium">{label}</span>
+                  {hint && <span className="block text-xs text-white/65">{hint}</span>}
+                </span>
+                <RiArrowRightUpLine size={16} className="shrink-0 text-white/65" aria-hidden />
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       <div
         className="toolbar-shop-wrapper min-w-0"
@@ -245,7 +315,7 @@ export function BackofficeToolbar({
           <p className="mb-2 font-semibold">Notificaciones</p>
           <div aria-live="polite" className="text-sm text-white/75">
             {loading ? (
-              <BackofficeSkeleton variant="list" />
+              <BackofficeLoader variant="compact" />
             ) : failed ? (
               <p>No se pudieron cargar las notificaciones.</p>
             ) : notices?.length ? (

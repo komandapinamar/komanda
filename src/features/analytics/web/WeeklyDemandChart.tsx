@@ -24,7 +24,7 @@ export function WeeklyDemandChart({
   const dotGlow = `${id}-dot`;
   return (
     <div
-      className="relative z-10 mt-3 h-16 w-full min-w-0"
+      className="relative z-10 mt-3 min-h-32 w-full min-w-0 flex-1"
       aria-label="Pedidos por día de la semana"
     >
       <ResponsiveContainer width="100%" height="100%">

@@ -1,4 +1,14 @@
 type Section = { href: string; label: string };
+type Suggestion = Section & { hint?: string };
+
+const hints: Record<string, string> = {
+  analytics: "Facturación, demanda y hora pico",
+  orders: "Comandas o número de pedido",
+  catalog: "Nombre o código de barras de un producto",
+  discounts: "Nombre o código de promoción",
+  settings: "Ubicación, horarios y medios de pago",
+  members: "Correo o rol de un miembro",
+};
 
 const intents = {
   analytics:
@@ -88,7 +98,8 @@ function root(word: string) {
     : word;
 }
 
-export function searchBackoffice(items: Section[], query: string): Section[] {
+export function searchBackoffice(items: Section[], query: string): Suggestion[] {
+  const hasQuery = Boolean(query.trim());
   const normalizedQuery = query.replace(/mercado\s+pago/gi, "mercadopago");
   const tokens = [
     ...new Set(
@@ -102,10 +113,10 @@ export function searchBackoffice(items: Section[], query: string): Section[] {
     const description =
       intents[section as keyof typeof intents] ??
       "inicio home dashboard resumen panel";
-    const children = subpages[section as keyof typeof subpages] ?? [];
+    const children = hasQuery ? (subpages[section as keyof typeof subpages] ?? []) : [];
     const base = item.href.slice(0, item.href.lastIndexOf("/"));
     return [
-      { ...item, description },
+      { ...item, description, hint: hints[section] },
       ...children.map((child) => ({
         href: `${base}/${child.path}`,
         label: child.label,
@@ -113,7 +124,7 @@ export function searchBackoffice(items: Section[], query: string): Section[] {
       })),
     ];
   });
-  if (!query.trim()) return items;
+  if (!hasQuery) return entries;
   return entries
     .map((entry) => {
       const labels = words(entry.label).map(root);
@@ -125,8 +136,8 @@ export function searchBackoffice(items: Section[], query: string): Section[] {
             ? 4
             : keywords.includes(token)
               ? 2
-              : token.length >= 4 &&
-                  labels.some((label) => label.startsWith(token))
+              : token.length >= 2 &&
+                  [...labels, ...keywords].some((word) => word.startsWith(token))
                 ? 1
                 : 0),
         0,

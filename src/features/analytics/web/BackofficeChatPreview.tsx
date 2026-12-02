@@ -5,6 +5,27 @@ import {
   RiSparkling2Fill,
 } from "@remixicon/react";
 
+const conversation = [
+  { agent: true, text: "Hola. ¿Qué te gustaría revisar del negocio hoy?" },
+  { agent: false, text: "Mostrame cómo vienen las ventas esta semana." },
+  {
+    agent: true,
+    text: "Podemos comparar la facturación y el ticket promedio con la semana pasada.",
+  },
+  { agent: false, text: "¿Y cuándo se junta la mayor cantidad de pedidos?" },
+  { agent: true, text: "Te muestro la demanda por día y los picos por turno." },
+  { agent: false, text: "¿En esos turnos también hay más demora en cocina?" },
+  {
+    agent: true,
+    text: "Podemos cruzar los picos con el tiempo de preparación para ver dónde se acumulan los pedidos.",
+  },
+  { agent: false, text: "Dale, compará el mediodía con la noche." },
+  {
+    agent: true,
+    text: "Te armo el comparativo con pedidos, ticket promedio y demora de cada turno.",
+  },
+];
+
 export function BackofficeChatPreview() {
   return (
     <article
@@ -19,38 +40,27 @@ export function BackofficeChatPreview() {
       </h2>
       <div
         aria-hidden="true"
-        className="pointer-events-none mt-4 flex flex-1 flex-col justify-end gap-2.5 select-none text-sm opacity-65 blur-[3px]"
+        className="pointer-events-none mt-4 flex flex-1 flex-col gap-2 select-none text-sm opacity-65 blur-[2px]"
       >
-        <div className="flex items-start gap-2">
-          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-indigo-500">
-            <RiRobot2Fill size={14} />
-          </span>
-          <p className="max-w-[83%] rounded-2xl rounded-tl-sm bg-white/12 px-3 py-2">
-            Hola. ¿Qué te gustaría revisar del negocio hoy?
-          </p>
-        </div>
-        <p className="ml-auto max-w-[83%] rounded-2xl rounded-tr-sm bg-cyan-200/85 px-3 py-2 text-neutral-900">
-          Mostrame cómo vienen las ventas.
-        </p>
-        <div className="flex items-start gap-2">
-          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-indigo-500">
-            <RiRobot2Fill size={14} />
-          </span>
-          <p className="max-w-[83%] rounded-2xl rounded-tl-sm bg-white/12 px-3 py-2">
-            Podemos comparar la facturación, el ticket promedio y las horas de
-            mayor demanda.
-          </p>
-        </div>
-        <p className="ml-auto max-w-[83%] rounded-2xl rounded-tr-sm bg-cyan-200/85 px-3 py-2 text-neutral-900">
-          ¿Y en qué horario tuvimos más pedidos?
-        </p>
-        <div className="flex items-start gap-2">
-          <span className="grid size-7 shrink-0 place-items-center rounded-full bg-indigo-500">
-            <RiRobot2Fill size={14} />
-          </span>
-          <p className="max-w-[83%] rounded-2xl rounded-tl-sm bg-white/12 px-3 py-2">
-            Te muestro los picos por hora para que puedas comparar cada turno.
-          </p>
+        <div className="relative min-h-76 flex-1 overflow-hidden mask-[linear-gradient(to_bottom,transparent,#000_12%)]">
+          <div className="absolute inset-x-0 bottom-0 flex flex-col gap-1.5 leading-4">
+            {conversation.map(({ agent, text }) =>
+              agent ? (
+                <div key={text} className="flex items-start gap-2 pr-4">
+                  <span className="grid size-7 shrink-0 place-items-center rounded-full bg-indigo-500">
+                    <RiRobot2Fill size={14} />
+                  </span>
+                  <p className="rounded-2xl rounded-tl-sm bg-white/12 px-3 py-1.5">
+                    {text}
+                  </p>
+                </div>
+              ) : (
+                <p key={text} className="ml-auto max-w-[83%] rounded-2xl rounded-tr-sm bg-cyan-200/85 px-3 py-1.5 text-neutral-900">
+                  {text}
+                </p>
+              ),
+            )}
+          </div>
         </div>
         <div className="mt-1 flex h-9 items-center justify-between rounded-full bg-white/10 px-4 text-white/65">
           Escribí un mensaje <RiArrowUpLine size={18} />

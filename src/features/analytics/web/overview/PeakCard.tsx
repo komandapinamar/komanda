@@ -1,3 +1,4 @@
+import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
 import { card, CardHeading } from "./shared";
 import styles from "../Overview.module.css";
 export function PeakCard({
@@ -101,11 +102,7 @@ export function PeakCard({
         </div>
       </div>
       {loading ? (
-        <span
-          role="status"
-          aria-label="Cargando hora pico"
-          className="ml-auto block h-4 w-20 rounded-full bg-black/10 motion-safe:animate-pulse"
-        />
+        <BackofficeLoader variant="compact" label="Cargando hora pico" />
       ) : (
         <p className={styles.clockCaption} data-empty={hour == null}>
           <span>Hora pico</span>

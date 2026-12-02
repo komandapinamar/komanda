@@ -1,7 +1,7 @@
 import { RiArrowRightUpLine } from "@remixicon/react";
 import type { OverviewData } from "./shared";
 import { RevenuePatternChart } from "../RevenuePatternChart";
-import { BackofficeSkeleton } from "@/features/tenancy/web/BackofficeSkeleton";
+import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
 import { card, cardTitles, EmptyMetric, formatAmount } from "./shared";
 import { RangePicker } from "./RangePicker";
 import styles from "./RevenueCard.module.css";
@@ -42,7 +42,7 @@ export function RevenueCard({
         </p>
       )}
       {loading ? (
-        <BackofficeSkeleton variant="chart" />
+        <BackofficeLoader variant="chart" />
       ) : (
         <div className={styles.body}>
           {revenueTimeline.length ? (
