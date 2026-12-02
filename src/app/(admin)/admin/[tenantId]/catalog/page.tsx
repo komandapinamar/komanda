@@ -1,3 +1,4 @@
+import styles from "@/features/catalog/web/CatalogLayout.module.css";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { CatalogService } from "@/features/catalog/application/catalog.service";
@@ -45,7 +46,7 @@ export default async function CatalogPage({
 
 
   return (
-    <main className="w-full min-w-0 px-3 pb-8 sm:px-6">
+    <main className={`${styles.page} w-full min-w-0 px-3 sm:px-6`}>
       <h1 className="sr-only">Catálogo</h1>
       <CatalogShell
         tenantId={tenantId}

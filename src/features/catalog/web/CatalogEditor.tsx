@@ -301,7 +301,7 @@ export function CatalogEditor({
   }
 
   return (
-    <div id="cargar-productos" className={`${styles.workspace} scroll-mt-6 space-y-5`}>
+    <div id="cargar-productos" className={`${styles.workspace} scroll-mt-6`}>
       <CatalogSnackbar message={message} pending={pending > 0} dismiss={dismiss} />
       {!sheet && !isExpress ? (
         <nav
@@ -590,7 +590,7 @@ export function CatalogEditor({
         />
       ) : null}
       {sheet && <ProductSheet items={items.filter(i => i.status !== "archived")} categories={activeCategories} save={saveFields} readOnly={isReadOnly} />}
-      <footer className="flex flex-wrap items-start gap-3 border-t border-white/10 pt-4">
+      <footer className={styles.actions} aria-label="Herramientas del catálogo">
         {!isReadOnly && <CatalogImportPanel notify={setMessage} importRows={importRows} />}
         <button type="button" aria-pressed={sheet} onClick={() => {
           setSheet(!sheet);
