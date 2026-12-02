@@ -20,6 +20,7 @@ import { Chip } from "@/components/base/badges/chip";
 import { Divider } from "@/components/base/divider/divider";
 import { GoogleLoginButton } from "./GoogleLoginButton";
 import { CheckboxGlyph } from "@/components/base/checkbox/checkbox-glyph";
+import styles from "./BusinessRegistrationWizard.module.css";
 
 type Preset = "gastronomy" | "express_retail";
 
@@ -119,7 +120,7 @@ export default function BusinessRegistrationWizard({
   ];
 
   return (
-    <div className="mx-auto w-full max-w-2xl">
+    <div className={`mx-auto w-full max-w-2xl ${styles.wizard}`}>
       {/* Branding Header */}
       <div className="mb-7 space-y-2 text-center text-white drop-shadow-sm">
         <div className="flex items-center justify-center gap-2">
@@ -191,7 +192,7 @@ export default function BusinessRegistrationWizard({
           </div>
         ) : null}
 
-        <form onSubmit={handleSubmit} className="space-y-6">
+        <form key={step} onSubmit={handleSubmit} className={`space-y-6 ${styles.step}`}>
           {step === 1 && (
             <div className="space-y-6">
               <div>
