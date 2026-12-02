@@ -1,29 +1,30 @@
 .track {
   --closed: 3.75rem;
+  --open: clamp(7rem, 42vi, 14rem);
+  --expanded: 0;
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  width: var(--closed);
+  width: calc(var(--closed) + (var(--open) - var(--closed)) * var(--expanded));
   flex: none;
+  transition: width 360ms var(--ease);
 }
 .rail {
-  --expanded: 0;
   position: sticky;
   top: 0;
   z-index: 40;
   height: 100dvh;
-  width: calc(var(--closed) + (14rem - var(--closed)) * var(--expanded));
+  width: 100%;
   padding: max(1rem, env(safe-area-inset-top)) 0.65rem
     max(1rem, calc(env(safe-area-inset-bottom) + 0.5rem));
   display: flex;
   flex-direction: column;
   background: #131415;
   border-right: 1px solid #ffffff13;
-  transition: width 360ms var(--ease);
 }
-.rail:has(:focus-visible) {
+.track:has(.rail :focus-visible, .account[open]) {
   --expanded: 1;
 }
 @media (hover: hover) and (pointer: fine) {
-  .rail:hover {
+  .track:has(.rail:hover) {
     --expanded: 1;
   }
 }
@@ -76,15 +77,8 @@
     opacity 180ms,
     transform 300ms var(--ease);
 }
-@media (max-width: 639px) {
-  .rail {
-    position: fixed;
-    inset-block: 0;
-    left: 0;
-  }
-}
 @media (prefers-reduced-motion: reduce) {
-  .rail,
+  .track,
   .link,
   .link span,
   .highlight {
@@ -107,7 +101,7 @@
   position: absolute;
   left: 0;
   bottom: calc(100% + 0.5rem);
-  width: min(14rem, calc(100vw - 2rem));
+  width: 100%;
   z-index: 2;
   padding: 0.4rem;
   border: 1px solid #ffffff1a;
@@ -126,23 +120,21 @@
   margin-bottom: 0.5rem;
   overflow: hidden;
   white-space: nowrap;
+  font-size: clamp(0.75rem, 3.6vi, 1.25rem);
 }
 .brand span {
   grid-area: 1 / 1;
   transition:
     opacity 200ms,
-    transform 320ms var(--ease),
-    filter 260ms;
+    transform 320ms var(--ease);
 }
 .brand span:first-child {
   opacity: calc(1 - var(--expanded));
-  transform: translateY(calc(var(--expanded) * -6px));
-  filter: blur(calc(var(--expanded) * 3px));
+  transform: translateX(calc(var(--expanded) * -8px));
 }
 .brand span:last-child {
   opacity: var(--expanded);
-  transform: translateY(calc((1 - var(--expanded)) * 6px));
-  filter: blur(calc((1 - var(--expanded)) * 3px));
+  transform: translateX(calc((1 - var(--expanded)) * 12px));
 }
 .nav {
   overflow-y: auto;

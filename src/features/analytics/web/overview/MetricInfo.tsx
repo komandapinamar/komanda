@@ -1,5 +1,5 @@
 import { RiInformationLine } from "@remixicon/react";
-import { Button, Tooltip, TooltipTrigger } from "react-aria-components";
+import { Button, OverlayArrow, Tooltip, TooltipTrigger } from "react-aria-components";
 import { cardTitles, type CardKey } from "./shared";
 import styles from "../Overview.module.css";
 
@@ -14,13 +14,16 @@ const descriptions: Record<CardKey, [string, string]> = {
 export function MetricInfo({ section }: { section: CardKey }) {
   const [description, destination] = descriptions[section];
   return (
-    <TooltipTrigger delay={200} closeDelay={120}>
+    <TooltipTrigger delay={160} closeDelay={140}>
       <Button className={styles.metricInfo} aria-label={`Información sobre ${cardTitles[section].toLocaleLowerCase("es-AR")}`}>
         <RiInformationLine size={18} aria-hidden />
       </Button>
-      <Tooltip className={styles.metricTooltip} placement="bottom start" offset={8}>
-        <p>{description}</p>
-        <p>{destination}</p>
+      <Tooltip className={styles.metricTooltip} placement="bottom" offset={9} arrowBoundaryOffset={12}>
+        <OverlayArrow className={styles.metricTooltipArrow}><span /></OverlayArrow>
+        <div className={styles.metricTooltipBody}>
+          <p>{description}</p>
+          <p>{destination}</p>
+        </div>
       </Tooltip>
     </TooltipTrigger>
   );
