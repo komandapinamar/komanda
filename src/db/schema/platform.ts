@@ -99,6 +99,7 @@ export const users = pgTable(
     normalizedEmail: text("normalized_email").notNull(),
     passwordHash: text("password_hash"),
     businessWelcomeSeen: boolean("business_welcome_seen").default(false).notNull(),
+    businessTourSeen: boolean("business_tour_seen").default(false).notNull(),
     googleSubject: text("google_subject").unique(),
     status: text("status")
       .$type<UserStatus>()

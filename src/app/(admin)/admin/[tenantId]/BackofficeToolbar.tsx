@@ -43,7 +43,7 @@ export function BackofficeBreadcrumb({ items }: { items: NavItem[] }) {
       <span aria-hidden className="text-white/40">
         /
       </span>
-      <span aria-current="page" className="font-medium text-white">
+      <span aria-current="page" className="font-medium text-white" data-business-tour-heading>
         {section?.label ??
           (pathname.endsWith("/search") ? "Búsqueda" : "Inicio")}
       </span>

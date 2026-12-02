@@ -84,7 +84,7 @@ export default async function TenantAdminLayout({
           role={authority.membership.role}
           email={authority.session.email}
         />
-        <div className={`${fitStyles.content} min-w-0 flex-1`}>
+        <div className={`${fitStyles.content} min-w-0 flex-1`} data-business-tour-content>
           <header className="relative z-30 flex flex-wrap items-center justify-between gap-3 px-3 pb-4 pt-[max(1rem,env(safe-area-inset-top))] sm:px-6">
             <BackofficeBreadcrumb items={items} />
             <BackofficeToolbar
