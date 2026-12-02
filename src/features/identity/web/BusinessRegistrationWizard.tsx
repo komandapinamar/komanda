@@ -8,6 +8,7 @@ import {
   RiBarcodeBoxLine,
   RiCheckLine,
   RiLockPasswordLine,
+  RiLogoutBoxRLine,
   RiMailLine,
   RiMapPin2Line,
   RiRestaurant2Line,
@@ -19,6 +20,7 @@ import { Button } from "@/components/base/buttons/button";
 import { Chip } from "@/components/base/badges/chip";
 import { Divider } from "@/components/base/divider/divider";
 import { GoogleLoginButton } from "./GoogleLoginButton";
+import { logoutAdmin } from "./logout.action";
 import { CheckboxGlyph } from "@/components/base/checkbox/checkbox-glyph";
 import styles from "./BusinessRegistrationWizard.module.css";
 
@@ -142,9 +144,16 @@ export default function BusinessRegistrationWizard({
       <div className="rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-8">
         {step === 1 &&
           (authenticatedEmail ? (
-            <p className="mb-6 text-body-2-regular text-text-secondary">
-              Vas a usar la cuenta {authenticatedEmail}.
-            </p>
+            <div className="mb-6 flex items-center justify-between gap-3">
+              <p className="min-w-0 wrap-anywhere text-body-2-regular text-text-secondary">
+                Vas a usar la cuenta {authenticatedEmail}.
+              </p>
+              <form action={logoutAdmin} className="shrink-0">
+                <Button type="submit" variant="secondary" size="small" leadingIcon={RiLogoutBoxRLine}>
+                  Cerrar sesión
+                </Button>
+              </form>
+            </div>
           ) : (
             <div className="mb-6 flex flex-col gap-4">
               <GoogleLoginButton />

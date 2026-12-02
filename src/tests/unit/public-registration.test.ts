@@ -150,6 +150,7 @@ describe("Public Registration Feature", () => {
       expect(markup).toContain("kda.ar/");
       expect(markup).toContain("Komanda Kiosk");
       expect(markup).toContain("Iniciá sesión acá");
+      expect(markup).not.toContain("Cerrar sesión");
     });
 
     it("uses the active account without rendering credential fields", () => {
@@ -160,6 +161,7 @@ describe("Public Registration Feature", () => {
       );
 
       expect(markup).toContain("Vas a usar la cuenta owner@example.com.");
+      expect(markup).toContain("Cerrar sesión");
       expect(markup).not.toContain('id="password"');
     });
   });
