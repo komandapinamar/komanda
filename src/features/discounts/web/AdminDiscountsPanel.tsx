@@ -216,7 +216,7 @@ export function AdminDiscountsPanel({
   return (
     <div className="mx-auto w-full max-w-6xl space-y-6">
       {/* Header */}
-      <div className="flex flex-col justify-between gap-4 border-b border-separator-border pb-5 sm:flex-row sm:items-end">
+      <div className="flex flex-col justify-between gap-4 border-b border-separator-border pb-5 sm:flex-row sm:items-end" data-business-tour-area="Crear una promoción" data-business-tour-description="Creá un código de descuento y configurá el beneficio y su vigencia.">
         <div className="space-y-1">
           <p className="text-caption-1-semibold uppercase tracking-wider text-text-secondary">
             Promociones
@@ -246,7 +246,7 @@ export function AdminDiscountsPanel({
         </div>
       ) : null}
 
-      <section className="space-y-5 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7">
+      <section className="space-y-5 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7" data-business-tour-area="Promociones del negocio" data-business-tour-description="Filtrá las promociones por estado y revisá su uso.">
         {/* Filter Tabs */}
         <div className="inline-flex flex-wrap items-center gap-1 rounded-2lg bg-background-full p-1 text-body-2-medium">
           <button

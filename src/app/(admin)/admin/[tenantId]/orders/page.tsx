@@ -88,7 +88,7 @@ export default async function TenantOrdersPage({
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
-      <header className="flex flex-col justify-between gap-4 border-b border-separator-border pb-5 sm:flex-row sm:items-end">
+      <header className="flex flex-col justify-between gap-4 border-b border-separator-border pb-5 sm:flex-row sm:items-end" data-business-tour-area="Crear un pedido" data-business-tour-description="Registrá una venta desde el Backoffice con Crear pedido directo.">
         <div className="space-y-1">
           <p className="text-caption-1-semibold uppercase tracking-wider text-text-secondary">
             Operación · @{authority.membership.tenantSlug}

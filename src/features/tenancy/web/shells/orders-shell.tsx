@@ -20,13 +20,13 @@ export function OrdersShell({
 }) {
   const { preset } = useTenantPreset();
 
-  if (preset === "express_retail") {
-    return <ExpressOrdersLive tenantId={tenantId} initialOrders={initialOrders} />;
+  if (preset !== "express_retail" && preset !== "gastronomy") {
+    throw new Error(`[OrdersShell] Preset no soportado: ${preset}`);
   }
-
-  if (preset === "gastronomy") {
-    return <AdminOrdersLive tenantId={tenantId} initialOrders={initialOrders} />;
-  }
-
-  throw new Error(`[OrdersShell] Preset no soportado: ${preset}`);
+  const Dashboard = preset === "express_retail" ? ExpressOrdersLive : AdminOrdersLive;
+  return (
+    <div data-business-tour-area="Seguimiento de pedidos" data-business-tour-description="Consultá los pedidos, el estado del pago y su avance en la operación.">
+      <Dashboard tenantId={tenantId} initialOrders={initialOrders} />
+    </div>
+  );
 }

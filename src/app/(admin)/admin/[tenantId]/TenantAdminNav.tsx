@@ -115,7 +115,6 @@ export function TenantAdminNav({
                 title={item.label}
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}
-                data-business-tour-link={item.href}
                 onClick={() => {
                   if (window.matchMedia("(max-width: 639px)").matches)
                     closeRail();

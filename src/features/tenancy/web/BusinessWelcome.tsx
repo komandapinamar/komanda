@@ -22,25 +22,15 @@ function matches(item: TenantAdminNavItem, pathname: string) {
   );
 }
 
-function visibleBox(element: Element | null, width: number, height: number, padding: number) {
-  const rect = element?.getBoundingClientRect();
-  if (!rect || rect.width < 2 || rect.height < 2) return null;
-  const left = Math.max(0, rect.left - padding);
-  const top = Math.max(0, rect.top - padding);
-  const right = Math.min(width, rect.right + padding);
-  const bottom = Math.min(height, rect.bottom + padding);
-  return right > left && bottom > top ? { left, top, right, bottom } : null;
-}
+type Box = { left: number; top: number; right: number; bottom: number };
 
-function boxPath(box: NonNullable<ReturnType<typeof visibleBox>> | null) {
-  const { left, top, right, bottom } = box ?? { left: 0, top: 0, right: 0, bottom: 0 };
+function boxPath({ left, top, right, bottom }: Box) {
   return `M ${left} ${top} H ${right} V ${bottom} H ${left} Z`;
 }
 
-export function BusinessWelcome({ tenantId, items, onboarding }: {
+export function BusinessWelcome({ tenantId, items }: {
   tenantId: string;
   items: TenantAdminNavItem[];
-  onboarding: boolean;
 }) {
   const check = useRef<Promise<boolean> | null>(null);
   const [visible, setVisible] = useState(false);
@@ -54,19 +44,13 @@ export function BusinessWelcome({ tenantId, items, onboarding }: {
   }, [tenantId]);
 
   return visible && items.length > 0 && (
-    <BusinessTour
-      tenantId={tenantId}
-      items={items}
-      onboarding={onboarding}
-      onClose={() => setVisible(false)}
-    />
+    <BusinessTour tenantId={tenantId} items={items} onClose={() => setVisible(false)} />
   );
 }
 
-function BusinessTour({ tenantId, items, onboarding, onClose }: {
+function BusinessTour({ tenantId, items, onClose }: {
   tenantId: string;
   items: TenantAdminNavItem[];
-  onboarding: boolean;
   onClose: () => void;
 }) {
   const router = useRouter();
@@ -81,9 +65,15 @@ function BusinessTour({ tenantId, items, onboarding, onClose }: {
     return [...items.slice(start), ...items.slice(0, start)];
   });
   const [step, setStep] = useState(0);
+  const [areaIndex, setAreaIndex] = useState(0);
+  const [areas, setAreas] = useState<HTMLElement[]>([]);
   const [navigating, startNavigation] = useTransition();
   const item = steps[step];
-  const catalog = steps.findIndex(({ href }) => href === `/admin/${tenantId}/catalog`);
+  const currentRoute = matches(item, pathname);
+  const index = areaIndex < 0 ? Math.max(0, areas.length - 1) : areaIndex;
+  const area = currentRoute ? areas[index] : undefined;
+  const hasNextArea = currentRoute && index + 1 < areas.length;
+  const hasNext = hasNextArea || step + 1 < steps.length;
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
@@ -94,43 +84,78 @@ function BusinessTour({ tenantId, items, onboarding, onClose }: {
   }, []);
 
   useLayoutEffect(() => {
+    const content = document.querySelector("[data-business-tour-content]");
+    if (!content) return;
+    let frame = 0;
+    function readAreas() {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const found = currentRoute && content
+          ? Array.from(content.querySelectorAll<HTMLElement>("[data-business-tour-area]"))
+            .filter((element) => element.getClientRects().length > 0)
+          : [];
+        setAreas((previous) =>
+          previous.length === found.length && previous.every((entry, i) => entry === found[i])
+            ? previous
+            : found,
+        );
+      });
+    }
+    const observer = new MutationObserver(readAreas);
+    observer.observe(content, { childList: true, subtree: true });
+    readAreas();
+    return () => { observer.disconnect(); cancelAnimationFrame(frame); };
+  }, [currentRoute, pathname]);
+
+  useLayoutEffect(() => {
     const dialog = dialogRef.current;
     const panel = panelRef.current;
     if (!dialog || !panel) return;
 
-    const link = document.querySelector(`[data-business-tour-link="${CSS.escape(item.href)}"]`);
     const content = document.querySelector("[data-business-tour-content]");
+    const target = currentRoute
+      ? area ?? content?.querySelector("main > header, main h1") ?? content?.querySelector("[data-business-tour-heading]")
+      : null;
     let frame = 0;
 
     function position() {
       if (!dialog || !panel) return;
       const width = dialog.clientWidth;
       const height = dialog.clientHeight;
-      const anchor = visibleBox(link, width, height, 3);
-      const pageHeading = matches(item, pathname)
-        ? visibleBox(content?.querySelector("main h1") ?? null, width, height, 4)
-          ?? visibleBox(content?.querySelector("[data-business-tour-heading]") ?? null, width, height, 4)
-        : null;
-      dialog.style.setProperty("--tour-mask", `path(evenodd, "${boxPath({ left: 0, top: 0, right: width, bottom: height })} ${boxPath(anchor)} ${boxPath(pageHeading)}")`);
-      if (anchor) {
-        dialog.style.setProperty("--spotlight-left", `${anchor.left}px`);
-        dialog.style.setProperty("--spotlight-top", `${anchor.top}px`);
-        dialog.style.setProperty("--spotlight-width", `${anchor.right - anchor.left}px`);
-        dialog.style.setProperty("--spotlight-height", `${anchor.bottom - anchor.top}px`);
-      }
-      dialog.dataset.anchored = String(Boolean(anchor));
-
       const edge = 12;
-      const nextToAnchor = anchor && width - anchor.right >= panel.offsetWidth + edge * 2;
-      const left = nextToAnchor ? anchor.right + edge : (width - panel.offsetWidth) / 2;
-      const nearTop = anchor ? anchor.top : (height - panel.offsetHeight) / 2;
       const maxTop = Math.max(edge, height - panel.offsetHeight - edge);
-      const overlapsHeading = pageHeading
-        && left < pageHeading.right && left + panel.offsetWidth > pageHeading.left
-        && nearTop < pageHeading.bottom && nearTop + panel.offsetHeight > pageHeading.top;
-      const preferredTop = overlapsHeading ? pageHeading.bottom + edge : nearTop;
-      const top = Math.min(Math.max(edge, preferredTop), maxTop);
-      dialog.style.setProperty("--tour-panel-position", `translate(${left}px, ${top}px)`);
+      const bounds = target?.getBoundingClientRect();
+      let cutout = { left: 0, right: 0, top: 0, bottom: 0 };
+      let left = (width - panel.offsetWidth) / 2;
+      let top = (height - panel.offsetHeight) / 2;
+      if (bounds && bounds.width > 2 && bounds.height > 2) {
+        cutout = {
+          left: Math.max(0, bounds.left - 4),
+          right: Math.min(width, bounds.right + 4),
+          top: Math.max(0, bounds.top - 4),
+          bottom: Math.min(height, bounds.bottom + 4),
+        };
+        const freeRight = width - cutout.right;
+        if (freeRight >= panel.offsetWidth + 2 * edge) {
+          left = cutout.right + edge;
+          top = cutout.top;
+        } else {
+          left = Math.min(width - panel.offsetWidth - edge, Math.max(edge, cutout.left));
+          const above = cutout.top - panel.offsetHeight - edge;
+          const below = cutout.bottom + edge;
+          if (below <= maxTop) top = below;
+          else if (above >= edge) top = above;
+          else {
+            top = maxTop;
+            cutout.bottom = Math.min(cutout.bottom, top - edge);
+          }
+        }
+        if (cutout.bottom <= cutout.top || cutout.right <= cutout.left) {
+          cutout = { left: 0, right: 0, top: 0, bottom: 0 };
+        }
+      }
+      dialog.style.setProperty("--tour-mask", `path(evenodd, "${boxPath({ left: 0, top: 0, right: width, bottom: height })} ${boxPath(cutout)}")`);
+      dialog.style.setProperty("--tour-panel-position", `translate(${left}px, ${Math.min(Math.max(edge, top), maxTop)}px)`);
     }
 
     function schedulePosition() {
@@ -138,20 +163,24 @@ function BusinessTour({ tenantId, items, onboarding, onClose }: {
       frame = requestAnimationFrame(position);
     }
 
-    link?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    if (area) {
+      area.scrollIntoView({
+        block: area.getBoundingClientRect().height > dialog.clientHeight - panel.offsetHeight - 32 ? "start" : "center",
+        inline: "nearest",
+      });
+    }
     position();
     const resize = new ResizeObserver(schedulePosition);
     resize.observe(dialog);
     resize.observe(panel);
-    if (link) resize.observe(link);
-    if (content) resize.observe(content);
+    if (target) resize.observe(target);
     document.addEventListener("scroll", schedulePosition, true);
     return () => {
       document.removeEventListener("scroll", schedulePosition, true);
       cancelAnimationFrame(frame);
       resize.disconnect();
     };
-  }, [item, pathname]);
+  }, [area, currentRoute, pathname]);
 
   useEffect(() => {
     let frame = 0;
@@ -176,11 +205,14 @@ function BusinessTour({ tenantId, items, onboarding, onClose }: {
     };
   }, [tenantId]);
 
-  function visit(index: number) {
+  function visit(nextStep: number, nextArea: number) {
     if (navigating) return;
     dialogRef.current?.setAttribute("data-moving", "");
-    setStep(index);
-    const destination = steps[index].href;
+    setAreaIndex(nextArea);
+    if (nextStep === step) return;
+    setAreas([]);
+    setStep(nextStep);
+    const destination = steps[nextStep].href;
     if (destination !== pathname) startNavigation(() => router.push(destination));
   }
 
@@ -196,36 +228,32 @@ function BusinessTour({ tenantId, items, onboarding, onClose }: {
       }}
     >
       <div className={styles.scrim} aria-hidden="true" />
-      <div className={styles.spotlight} aria-hidden="true" />
       <div ref={panelRef} className={styles.panel}>
         <div aria-live="polite" aria-atomic="true">
-          <p className="text-xs text-neutral-600">Recorrido · {step + 1} de {steps.length}</p>
-          <h2 id={headingId} className="my-1 text-lg font-semibold">{item.label}</h2>
-          <p id={descriptionId} className="text-sm">
-            {descriptions[item.href.slice(`/admin/${tenantId}/`.length)]}
+          <p className="text-xs text-neutral-600">
+            {item.label} · {step + 1} de {steps.length}
+            {areas.length > 1 && ` · Área ${index + 1} de ${areas.length}`}
           </p>
-          {onboarding && step === 0 && catalog >= 0 && (
-            <p className="mt-2 text-sm">
-              Publicá tu primer producto para activar el negocio. Para cobrar online necesitás conectar Mercado Pago.
-            </p>
-          )}
+          <h2 id={headingId} className="my-1 text-lg font-semibold">{area?.dataset.businessTourArea ?? item.label}</h2>
+          <p id={descriptionId} className="text-sm">
+            {area?.dataset.businessTourDescription ?? descriptions[item.href.slice(`/admin/${tenantId}/`.length)]}
+          </p>
         </div>
         <div className={styles.actions}>
           <button type="button" className={styles.secondary} onClick={onClose}>Cerrar</button>
-          {onboarding && step === 0 && catalog > 0 && (
-            <button type="button" className={styles.secondary} aria-disabled={navigating} onClick={() => visit(catalog)}>
-              Subir primer producto
-            </button>
-          )}
-          {step > 0 && (
-            <button type="button" className={styles.secondary} aria-disabled={navigating} onClick={() => visit(step - 1)}>Anterior</button>
+          {(step > 0 || index > 0) && (
+            <button type="button" className={styles.secondary} aria-disabled={navigating} onClick={() => {
+              if (index > 0) visit(step, index - 1);
+              else visit(step - 1, -1);
+            }}>Anterior</button>
           )}
           <button ref={nextButtonRef} type="button" className={styles.primary} aria-disabled={navigating} onClick={() => {
             if (navigating) return;
-            if (step + 1 < steps.length) visit(step + 1);
+            if (hasNextArea) visit(step, index + 1);
+            else if (hasNext) visit(step + 1, 0);
             else onClose();
           }}>
-            {step + 1 < steps.length ? "Siguiente" : "Finalizar"}
+            {hasNext ? "Siguiente" : "Finalizar"}
           </button>
         </div>
       </div>

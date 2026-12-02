@@ -12,6 +12,7 @@ import { adminRenderSession } from "@/features/identity/web/admin-render-session
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 import { TenantPresetProvider } from "@/features/tenancy/web/tenant-preset-context";
 import { AdminNavShell } from "@/features/tenancy/web/shells/admin-nav-shell";
+import { canWriteCatalog } from "@/lib/authorization/permissions";
 
 export default async function TenantAdminLayout({
   children,
@@ -91,6 +92,9 @@ export default async function TenantAdminLayout({
               key={tenantId}
               tenantId={tenantId}
               items={items}
+              activationUrl={authority.membership.tenantStatus === "onboarding" && canWriteCatalog(authority.membership.role)
+                ? `/admin/${tenantId}/catalog#cargar-productos`
+                : undefined}
               ordersUrl={
                 items.find((item) => item.href === `/admin/${tenantId}/orders`)
                   ?.href
@@ -98,7 +102,7 @@ export default async function TenantAdminLayout({
               storeSwitcher={switcher}
             />
           </header>
-          <BusinessWelcome key={authority.membership.id} tenantId={tenantId} items={items} onboarding={authority.membership.tenantStatus === "onboarding"} />
+          <BusinessWelcome key={authority.membership.id} tenantId={tenantId} items={items} />
           {children}
         </div>
       </div>

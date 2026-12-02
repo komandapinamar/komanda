@@ -184,6 +184,8 @@ export default async function TenantSettingsPage({
       {/* 1. ESTADO DEL NEGOCIO & CHECKLIST DE ACTIVACIÓN CON CTAs */}
       <section
         id="estado-del-negocio"
+        data-business-tour-area="Estado del negocio"
+        data-business-tour-description="Revisá qué falta para activar el negocio y empezar a vender."
         className="scroll-mt-24 space-y-5 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -320,6 +322,8 @@ export default async function TenantSettingsPage({
       {/* 2. DATOS GENERALES, UBICACIÓN Y HORARIOS */}
       <section
         id="datos-generales"
+        data-business-tour-area="Ubicación y horarios"
+        data-business-tour-description="Cargá los datos de contacto, la ubicación del local y los horarios de atención."
         className="scroll-mt-24 space-y-6 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7"
       >
         <div className="border-b border-separator-border pb-4">
@@ -337,6 +341,8 @@ export default async function TenantSettingsPage({
       <div className="grid gap-6 lg:grid-cols-2">
         <section
           id="mercado-pago"
+          data-business-tour-area="Mercado Pago"
+          data-business-tour-description="Conectá tu cuenta para cobrar pedidos online y con QR."
           className="scroll-mt-24 flex flex-col justify-between space-y-4 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7"
         >
           <div className="space-y-1">
@@ -356,6 +362,8 @@ export default async function TenantSettingsPage({
 
         <section
           id="impresion"
+          data-business-tour-area="Impresión"
+          data-business-tour-description="Configurá Komanda Desktop para imprimir tickets y comandas en el local."
           className="scroll-mt-24 flex flex-col justify-between space-y-4 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-7"
         >
           <div className="space-y-1">

@@ -3,6 +3,8 @@
 import {
   RiCloseLine,
   RiArrowRightUpLine,
+  RiArrowRightLine,
+  RiBookOpenLine,
   RiNotification3Line,
   RiSearch2Line,
 } from "@remixicon/react";
@@ -66,11 +68,13 @@ export function BackofficeToolbar({
   tenantId,
   items,
   ordersUrl,
+  activationUrl,
   storeSwitcher,
 }: {
   tenantId: string;
   items: NavItem[];
   ordersUrl?: string;
+  activationUrl?: string;
   storeSwitcher: ReactNode;
 }) {
   const [query, setQuery] = useState("");
@@ -318,9 +322,15 @@ export function BackofficeToolbar({
       >
         {storeSwitcher}
       </div>
+      {activationUrl && (
+        <Link href={activationUrl} className="toolbar-activation-shortcut" aria-label="Publicá tu primer producto">
+          <span>Publicá tu primer producto</span>
+          <RiArrowRightLine size={16} aria-hidden />
+        </Link>
+      )}
       <details
         name="backoffice-toolbar"
-        className="toolbar-menu"
+        className="toolbar-menu toolbar-notification-menu"
         onToggle={(event) => {
           if (event.currentTarget.open) {
             closeSearch();
@@ -330,15 +340,27 @@ export function BackofficeToolbar({
       >
         <summary
           className={iconButton}
-          aria-label="Notificaciones"
+          aria-label={activationUrl ? "Notificaciones, publicación pendiente" : "Notificaciones"}
           title="Notificaciones"
         >
           <RiNotification3Line size={19} aria-hidden />
+          {activationUrl && <span className="toolbar-notification-dot" aria-hidden />}
         </summary>
         <div
           className={`toolbar-popover toolbar-notifications top-full ${panel}`}
         >
           <p className="mb-2 font-semibold">Notificaciones</p>
+          {activationUrl && (
+            <Link
+              href={activationUrl}
+              className="toolbar-activation-notice"
+              onClick={(event) => event.currentTarget.closest("details")?.removeAttribute("open")}
+            >
+              <span className="toolbar-activation-icon"><RiBookOpenLine size={18} aria-hidden /></span>
+              <span><strong>Publicá tu primer producto</strong><small>Esto activa tu negocio.</small></span>
+              <RiArrowRightLine className="toolbar-activation-arrow" size={18} aria-hidden />
+            </Link>
+          )}
           <div aria-live="polite" className="text-sm text-white/75">
             {loading ? (
               <BackofficeLoader variant="compact" />
@@ -355,13 +377,13 @@ export function BackofficeToolbar({
                   </li>
                 ))}
               </ul>
-            ) : (
+            ) : ordersUrl || !activationUrl ? (
               <p>
                 {ordersUrl
                   ? "No hay pedidos en cocina."
                   : "No hay notificaciones disponibles."}
               </p>
-            )}
+            ) : null}
           </div>
           {ordersUrl && (
             <Link

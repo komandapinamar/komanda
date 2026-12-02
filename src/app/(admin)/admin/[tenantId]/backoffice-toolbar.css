@@ -140,7 +140,79 @@
   width: min(25rem, calc(100vw - 5rem));
   max-height: min(32rem, 70dvh);
   overflow: auto;
-  padding: 1.25rem;
+  padding: 1rem;
+  border-color: #ffffff19;
+  background: #222325;
+  box-shadow: 0 14px 34px #0006;
+}
+.toolbar-notification-menu[open] > summary::after { display: none; }
+.toolbar-notification-dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 8px;
+  aspect-ratio: 1;
+  border: 1px solid white;
+  border-radius: 50%;
+  background: #c55439;
+}
+.toolbar-activation-shortcut,
+.toolbar-activation-notice {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  border: 1px solid #f1a78e30;
+  color: #fff2e9;
+}
+.toolbar-activation-shortcut {
+  min-height: 2.5rem;
+  padding: 0.35rem 0.75rem;
+  border-radius: 999px;
+  background: #322520;
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.toolbar-activation-notice {
+  margin-bottom: 0.85rem;
+  padding: 0.65rem 0.75rem;
+  border-radius: 0.75rem;
+  background: #332723;
+  font-size: 0.875rem;
+}
+.toolbar-activation-shortcut:hover,
+.toolbar-activation-notice:hover { background: #48332b; }
+.toolbar-activation-notice small { display: block; margin-top: 0.1rem; color: #e4c6b9; }
+.toolbar-activation-icon {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  aspect-ratio: 1;
+  border-radius: 0.5rem;
+  background: #f1a78e28;
+  color: #ffc0a8;
+}
+.toolbar-activation-arrow { flex: none; margin-left: auto; color: #ffc0a8; }
+@media (max-width: 850px) {
+  .toolbar-activation-shortcut { flex: none; padding-inline: 0.65rem; }
+  .toolbar-activation-shortcut span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+}
+@media (max-width: 480px) {
+  .toolbar-inline-search[data-open="true"] ~ .toolbar-activation-shortcut { display: none; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .toolbar-activation-shortcut,
+  .toolbar-notification-menu[open] .toolbar-activation-notice {
+    animation: toolbar-notice-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .toolbar-activation-shortcut svg,
+  .toolbar-activation-arrow { transition: translate 220ms cubic-bezier(0.22, 1, 0.36, 1); }
+  .toolbar-activation-shortcut:hover svg,
+  .toolbar-activation-notice:hover .toolbar-activation-arrow { translate: 2px 0; }
+}
+@keyframes toolbar-notice-in {
+  from { opacity: 0; translate: 0 -4px; }
+  to { opacity: 1; translate: 0; }
 }
 @media (max-width: 480px) {
   .toolbar-menu .toolbar-stores {

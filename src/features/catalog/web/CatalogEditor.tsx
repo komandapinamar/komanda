@@ -1,6 +1,7 @@
 "use client";
 
 import { FormEvent, useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
 import dynamic from "next/dynamic";
 import {
   catalogFetch,
@@ -104,6 +105,7 @@ export function CatalogEditor({
   const isExpress = preset === "express_retail";
   const [categories, setCategories] = useState(initialCategories);
   const [items, setItems] = useState(initialItems);
+  const router = useRouter();
   const [groups, setGroups] = useState(initialAddonGroups);
   const [combos, setCombos] = useState(initialCombos);
   const [tab, setTab] = useState<"menu" | "addons" | "combos">("menu");
@@ -293,6 +295,9 @@ export function CatalogEditor({
             ? "Producto pausado."
             : "Producto archivado.",
       );
+      if (action === "publish" && !items.some((entry) => entry.status === "active")) {
+        router.refresh();
+      }
     } catch (error) {
       if (error instanceof CatalogRequestError && error.status === 409) {
         try {
@@ -320,10 +325,13 @@ export function CatalogEditor({
         ? current.map((entry) => (entry.id === item.id ? item : entry))
         : [...current, item],
     );
+    if (item.status === "active" && !items.some((entry) => entry.status === "active")) {
+      router.refresh();
+    }
   }
 
   return (
-    <div className="space-y-6">
+    <div id="cargar-productos" className="scroll-mt-6 space-y-6">
       {message ? (
         <div
           role="alert"
@@ -370,7 +378,7 @@ export function CatalogEditor({
 
       {tab === "menu" ? (
         <section className="grid gap-6 lg:grid-cols-[240px_1fr]">
-          <aside className="liquid-glass-card h-fit rounded-3xl p-5">
+          <aside className="liquid-glass-card h-fit rounded-3xl p-5" data-business-tour-area="Categorías" data-business-tour-description="Creá una categoría para organizar los productos que vas a vender.">
             <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-3">
               <h2 className="text-sm font-medium text-[#f4f3f1]">Categorías</h2>
               <span className="rounded-full border border-white/12 bg-white/[0.05] px-2.5 py-0.5 text-xs text-[#c2c2cc] tabular-nums">
@@ -435,7 +443,7 @@ export function CatalogEditor({
               </form>
             ) : null}
           </aside>
-          <div className="liquid-prism-ring liquid-glass-card min-w-0 rounded-3xl p-6 sm:p-7">
+          <div className="liquid-prism-ring liquid-glass-card min-w-0 rounded-3xl p-6 sm:p-7" data-business-tour-area="Productos" data-business-tour-description="Elegí una categoría para cargar un producto, asignarle un precio y publicarlo.">
             <header className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
               <div>
                 <p className="text-xs font-medium uppercase tracking-widest text-[#c2c2cc]">
