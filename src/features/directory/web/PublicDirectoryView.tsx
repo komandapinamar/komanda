@@ -415,7 +415,7 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
             <span>·</span>
             <span>Plataforma gastronómica y retail</span>
           </div>
-          <div className="flex items-center gap-4">
+          <div className="flex flex-wrap items-center gap-4">
             <Link
               className="font-medium text-[#d4d4dc] transition hover:text-white"
               href="/about"
@@ -434,6 +434,12 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
               href="/para-comercios"
             >
               Para comercios
+            </Link>
+            <Link
+              className="font-medium text-[#d4d4dc] transition hover:text-white"
+              href="/privacidad"
+            >
+              Política de privacidad
             </Link>
           </div>
         </footer>
