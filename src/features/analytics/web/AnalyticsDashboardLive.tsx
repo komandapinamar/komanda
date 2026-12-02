@@ -3,7 +3,6 @@
 import { useState, useTransition } from "react";
 import type { DashboardAnalyticsData, DatePreset } from "./analytics-types";
 import { fetchDashboardAnalytics } from "./analytics-http";
-import Overview from "./Overview";
 import KpiCards from "./KpiCards";
 import RevenueTimelineChart from "./RevenueTimelineChart";
 import DwellTimeChart from "./DwellTimeChart";
@@ -137,11 +136,6 @@ export default function AnalyticsDashboardLive({
 
   return (
     <div className="font-[family-name:var(--font-instrument-sans)] space-y-6">
-      <Overview data={data} periodControl={
-        <select aria-label="Período de facturación" value={preset} onChange={event => handlePresetChange(event.target.value as DatePreset)} className="rounded-full px-3 py-2 text-sm">
-          <option value="today">Hoy</option><option value="7d">Últimos 7 días</option><option value="30d">Últimos 30 días</option><option value="month">Este mes</option><option value="custom">Personalizado</option>
-        </select>
-      } />
       {/* Controls Bar */}
       <div className="flex flex-col gap-4 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-4 shadow-card sm:flex-row sm:items-center sm:justify-between">
         {/* Date presets */}

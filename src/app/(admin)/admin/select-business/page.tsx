@@ -1,3 +1,4 @@
+import { getBusinessEntryHref } from "@/features/tenancy/web/admin-nav-items";
 import { canAccess } from "@/lib/authorization/permissions";
 import Link from "next/link";
 import { cookies } from "next/headers";
@@ -22,7 +23,7 @@ export default async function SelectBusinessPage({ searchParams }: { searchParam
 
   if (memberships.length && (await searchParams).elegir !== "1") {
     const initial = memberships.find(store => canAccess(store.role, "analytics")) ?? memberships[0];
-    redirect(`/admin/${initial.tenantId}`);
+    redirect(getBusinessEntryHref(initial));
   }
 
   const directoryListing = await new PublicTenantService()
@@ -53,7 +54,7 @@ export default async function SelectBusinessPage({ searchParams }: { searchParam
 
         <div className="grid gap-3">
           {memberships.map((membership) => {
-            const href = `/admin/${membership.tenantId}`;
+            const href = getBusinessEntryHref(membership);
             const isListed = directoryListing[membership.tenantId] === true;
             const statusLabel =
               membership.tenantStatus === "suspended"

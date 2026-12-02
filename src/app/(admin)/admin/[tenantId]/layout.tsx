@@ -1,4 +1,6 @@
-import Link from "next/link";
+import { RiArrowDownSLine, RiStore2Line } from "@remixicon/react";
+import { getAdminNavItems, getBusinessEntryHref } from "@/features/tenancy/web/admin-nav-items";
+import { BackofficeToolbar } from "./BackofficeToolbar";
 import { cookies } from "next/headers";
 import { notFound, redirect } from "next/navigation";
 import { adminRenderSession } from "@/features/identity/web/admin-render-session";
@@ -24,22 +26,38 @@ export default async function TenantAdminLayout({
   }
 
   const stores = await adminRenderSession.listTenants(token);
+  const items = getAdminNavItems(
+    tenantId,
+    authority.membership.role,
+    authority.membership.tenantPreset,
+  );
   const switcher = (
-    <details className="relative text-sm">
-      <summary className="cursor-pointer rounded-full bg-white px-4 py-2 font-semibold text-neutral-900">
-        {authority.membership.tenantName}
+    <details name="backoffice-toolbar" className="relative min-w-0 text-sm">
+      <summary
+        aria-label={`Cambiar negocio. Actual: ${authority.membership.tenantName}`}
+        className="flex h-10 max-w-full cursor-pointer list-none items-center gap-2 rounded-full bg-white px-2.5 font-semibold text-neutral-900 hover:bg-neutral-200 sm:w-60 [&::-webkit-details-marker]:hidden"
+      >
+        <RiStore2Line size={17} className="shrink-0" aria-hidden />
+        <span className="flex-1 truncate">
+          {authority.membership.tenantName}
+        </span>
+        <RiArrowDownSLine
+          size={18}
+          className="shrink-0 rounded-full bg-neutral-200"
+          aria-hidden
+        />
       </summary>
       <div className="absolute right-0 z-50 mt-2 grid max-h-72 w-44 overflow-auto rounded-xl bg-white p-2 text-neutral-900 shadow-xl">
         {stores.map((store) => (
           <a
             key={store.tenantId}
-            href={`/admin/${store.tenantId}`}
+            aria-current={store.tenantId === tenantId ? "true" : undefined}
+            href={getBusinessEntryHref(store)}
             className="rounded-lg p-2 hover:bg-neutral-100"
           >
             {store.tenantName}
           </a>
         ))}
-        <Link href="/admin/select-business?elegir=1" className="p-2">Ver mis tiendas</Link>
         <a href="/register" className="p-2">
           Registrar negocio
         </a>
@@ -50,18 +68,27 @@ export default async function TenantAdminLayout({
     <TenantPresetProvider
       preset={authority.membership.tenantPreset ?? "gastronomy"}
     >
-      <div className="flex min-h-dvh bg-[#212222] text-white">
+      <div className="flex min-h-dvh bg-[#171819] text-white">
         <AdminNavShell
           tenantId={tenantId}
           role={authority.membership.role}
-          switchBusiness={switcher}
+          email={authority.session.email}
         />
         <div className="min-w-0 flex-1">
-          <header className="flex items-center justify-between gap-3 px-4 py-4 sm:px-8">
-            <span className="komanda-logo text-xl">
-              Komanda Business
+          <header className="flex items-center justify-between gap-3 px-3 py-4 sm:px-8">
+            <span className="komanda-logo shrink-0 text-base sm:text-xl">
+              Business
             </span>
-            {switcher}
+            <BackofficeToolbar
+              key={tenantId}
+              tenantId={tenantId}
+              items={items}
+              ordersUrl={
+                items.find((item) => item.href === `/admin/${tenantId}/orders`)
+                  ?.href
+              }
+              storeSwitcher={switcher}
+            />
           </header>
           {children}
         </div>

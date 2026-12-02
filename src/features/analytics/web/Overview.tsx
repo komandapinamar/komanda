@@ -2,6 +2,7 @@
 
 import { useId, useState } from "react";
 import styles from "./Overview.module.css";
+import { BackofficeChatPreview } from "./BackofficeChatPreview";
 import dynamic from "next/dynamic";
 import type { DashboardAnalyticsData } from "./analytics-types";
 
@@ -24,7 +25,9 @@ export default function Overview({
   data,
   periodControl,
 }: {
-  data: DashboardAnalyticsData;
+  data: Pick<DashboardAnalyticsData, "dateRange" | "revenueTimeline" | "peakHoursHeatmap" | "location" | "kitchenDelays"> & {
+    financial: Pick<DashboardAnalyticsData["financial"], "totalRevenue" | "avgOrderValue">;
+  };
   periodControl: import("react").ReactNode;
 }) {
   const { financial, revenueTimeline, peakHoursHeatmap, location } = data;
@@ -217,24 +220,7 @@ export default function Overview({
           </div>
         </article>
       </div>
-      <article className={card + " bg-[#343234] text-white"}>
-        <h2 className={title}>Resumen operativo</h2>
-        <dl className="grid gap-4">
-          {[
-            ["Pedidos cobrados", financial.paidOrdersCount],
-            ["Sesiones del menú", data.dwell.totalSessions],
-            ["Conversión", data.dwell.conversionRate + "%"],
-          ].map(([label, value]) => (
-            <div
-              key={label}
-              className="flex justify-between border-b border-white/15 pb-2"
-            >
-              <dt>{label}</dt>
-              <dd>{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </article>
+      <BackofficeChatPreview />
     </section>
   );
 }

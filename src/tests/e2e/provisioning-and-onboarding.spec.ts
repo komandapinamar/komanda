@@ -50,7 +50,7 @@ test.describe("provisioning and onboarding", () => {
     );
     expect(replay.status()).toBe(409);
 
-    await page.goto("/admin/select-business");
+    await page.goto("/admin/select-business?elegir=1");
     await expect(page.getByText(pair.tenantA.name)).toBeVisible();
     await expect(page.getByText(pair.tenantB.name)).toBeVisible();
 
@@ -65,7 +65,7 @@ test.describe("provisioning and onboarding", () => {
       page.getByRole("button", { name: "Activar ventas" }),
     ).toBeDisabled();
 
-    await page.getByRole("link", { name: "Cambiar negocio" }).click();
+    await page.getByLabel(/^Cambiar negocio\./).click();
     await page.getByRole("link", { name: new RegExp(pair.tenantB.name) }).click();
     await expect(page).toHaveURL(
       new RegExp(`/admin/${pair.tenantB.id}/settings$`),
