@@ -59,7 +59,7 @@ export default async function Home() {
     throw error;
   }
 
-  if (catalog.orderingAvailable !== false && catalog.categories.length > 0) {
+  if (catalog.categories.length > 0) {
     redirect("/order");
   }
 

@@ -25,6 +25,7 @@ import {
   normalizePluCode,
 } from "@/features/catalog/domain/catalog.rules";
 import { CatalogRepository } from "@/features/catalog/infrastructure/catalog.repository";
+import { catalogImportSchema } from "@/features/catalog/domain/catalog-import";
 import { searchProjectionSyncService } from "@/features/search/application/search-sync.service";
 
 export class CatalogNotFoundError extends Error {}
@@ -138,7 +139,7 @@ export class CatalogService {
     return withTenantTransaction(context, async (transaction) => {
       const repository = new CatalogRepository(transaction, context.tenantId);
       await requireCatalogManagement(repository);
-      const category = await repository.findCategory(categoryId);
+      const category = await repository.findCategory(categoryId, true);
       if (!category) throw new CatalogNotFoundError("Category not found.");
       assertArchivableCategory({
         sellableChildren: await repository.countCategoryChildren(categoryId),
@@ -183,6 +184,76 @@ export class CatalogService {
       const addonGroups = includeMenuExtras ? await repository.listAddonGroupsWithOptions() : [];
       const combos = includeMenuExtras ? await repository.listCombosWithItems() : [];
       return { categories, items, addonGroups, combos };
+    });
+  }
+
+  importMenu(context: TenantContext, value: unknown) {
+    const { rows } = catalogImportSchema.parse(value);
+    return withTenantTransaction(context, async (transaction) => {
+      const repository = new CatalogRepository(transaction, context.tenantId);
+      await requireCatalogManagement(repository);
+      const existingCategories = await repository.listCategories();
+      const categoryByName = new Map(
+        existingCategories
+          .filter((category) => category.status !== "archived")
+          .map((category) => [category.normalizedName, category]),
+      );
+      const existingItems = await repository.listExistingItemNames(
+        rows.map(({ name }) => normalizeCatalogName(name)),
+      );
+      const itemNames = new Set(existingItems.map(({ normalizedName }) => normalizedName));
+      const lockedCategories = new Set<string>();
+      const categories = [];
+      const items = [];
+
+      for (const row of rows) {
+        const normalizedName = normalizeCatalogName(row.name);
+        if (itemNames.has(normalizedName)) continue;
+
+        const categoryName = normalizeCatalogName(row.category);
+        let category = categoryByName.get(categoryName);
+        if (category && !lockedCategories.has(category.id)) {
+          const current = await repository.findCategory(category.id, true);
+          if (!current || current.status === "archived" || current.normalizedName !== categoryName) {
+            throw new CatalogConflictError("Category version conflict.");
+          }
+        }
+        if (!category) {
+          category = await repository.createCategory({
+            name: row.category,
+            normalizedName: categoryName,
+            sortOrder: existingCategories.length + categories.length,
+            status: "draft",
+          });
+          categoryByName.set(categoryName, category);
+          categories.push(category);
+          await recordMutation(transaction, context, {
+            action: "catalog.category.created",
+            resourceType: "catalog_category",
+            resourceId: category.id,
+          });
+        }
+        lockedCategories.add(category.id);
+
+        const item = await repository.createItem({
+          categoryId: category.id,
+          name: row.name,
+          normalizedName,
+          description: row.description,
+          price: row.price,
+          currency: "ARS",
+          status: "draft",
+        }, []);
+        await recordMutation(transaction, context, {
+          action: "catalog.item.created",
+          resourceType: "catalog_item",
+          resourceId: item.id,
+        });
+        items.push(item);
+        itemNames.add(normalizedName);
+      }
+
+      return { categories, items, skipped: rows.length - items.length };
     });
   }
 
