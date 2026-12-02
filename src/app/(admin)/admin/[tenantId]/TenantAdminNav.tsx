@@ -3,8 +3,6 @@
 import {
   RiBarChartLine,
   RiHome5Line,
-  RiMenuFoldLine,
-  RiMenuUnfoldLine,
   RiUser3Line,
   RiLogoutBoxRLine,
   RiShoppingBagLine,
@@ -17,7 +15,7 @@ import { logoutAdmin } from "@/features/identity/web/logout.action";
 import styles from "./TenantAdminNav.module.css";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef, useState } from "react";
+import { useRef } from "react";
 
 export type TenantAdminNavItem = {
   href: string;
@@ -47,12 +45,7 @@ export function TenantAdminNav({
   items: TenantAdminNavItem[];
   email: string;
 }) {
-  const [open, setOpen] = useState(false);
   const account = useRef<HTMLDetailsElement>(null);
-  function closeRail() {
-    if (account.current) account.current.open = false;
-    setOpen(false);
-  }
   const pathname = usePathname();
   const userName = email.split("@")[0];
   const activeIndex = items.findIndex((item) =>
@@ -61,30 +54,21 @@ export function TenantAdminNav({
     ),
   );
   return (
-    <div className={styles.track} data-open={open}>
+    <div className={styles.track}>
       <aside
         className={styles.rail}
         onKeyDown={(event) => {
-          if (event.key === "Escape") closeRail();
+          const details = account.current;
+          if (event.key === "Escape" && details?.open) {
+            details.open = false;
+            details.querySelector("summary")?.focus();
+          }
         }}
       >
-        <span className="komanda-logo shrink-0 text-base sm:text-xl">
-          {open ?? `Komanda Business" : "Kda`}
+        <span className={`${styles.brand} komanda-logo text-base sm:text-xl`} aria-hidden>
+          <span>Ko</span>
+          <span>Komanda Business</span>
         </span>
-        <button
-          type="button"
-          aria-expanded={open}
-          aria-label={open ? "Contraer menú" : "Expandir menú"}
-          onClick={() => (open ? closeRail() : setOpen(true))}
-          aria-controls="tenant-navigation"
-          className={styles.toggle}
-        >
-          {open ? (
-            <RiMenuFoldLine size={20} aria-hidden />
-          ) : (
-            <RiMenuUnfoldLine size={20} aria-hidden />
-          )}
-        </button>
         <nav
           id="tenant-navigation"
           aria-label="Navegación principal"
@@ -116,8 +100,7 @@ export function TenantAdminNav({
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}
                 onClick={() => {
-                  if (window.matchMedia("(max-width: 639px)").matches)
-                    closeRail();
+                  if (account.current) account.current.open = false;
                 }}
                 className={styles.link}
               >
