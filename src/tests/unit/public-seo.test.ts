@@ -52,6 +52,7 @@ describe("public search metadata", () => {
       { url: "https://kda.ar/" },
       { url: "https://kda.ar/about" },
       { url: "https://kda.ar/para-comercios" },
+      { url: "https://kda.ar/privacidad" },
     ]);
     expect(getPublicCatalog).not.toHaveBeenCalled();
   });

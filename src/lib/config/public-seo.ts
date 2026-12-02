@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { buildStorefrontUrl } from "@/features/tenancy/utils/storefront-url";
 import { publicBaseUrl } from "./public-site";
 
-export const platformSitemapPaths = ["/", "/about", "/para-comercios"] as const;
+export const platformSitemapPaths = ["/", "/about", "/para-comercios", "/privacidad"] as const;
 export const noIndex: Metadata["robots"] = { index: false };
 
 export function platformUrl(path: string): string {
