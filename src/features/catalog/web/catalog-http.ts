@@ -9,7 +9,7 @@ import {
   MediaAssetNotFoundError,
   MediaVerificationError,
 } from "@/features/catalog/infrastructure/media.repository";
-import { TenantAccessDeniedError } from "@/features/identity/application/session.service";
+import { InvalidSessionError, TenantAccessDeniedError } from "@/features/identity/application/session.service";
 import { nonDisclosingNotFound, problemResponse } from "@/lib/http/problem";
 
 export class InvalidVersionHeaderError extends Error {}
@@ -23,6 +23,9 @@ export function versionFromRequest(request: Request) {
 }
 
 export function catalogErrorResponse(error: unknown, correlationId: string) {
+  if (error instanceof InvalidSessionError) {
+    return problemResponse({ status: 401, title: "Unauthorized", code: "INVALID_SESSION", correlationId });
+  }
   if (
     error instanceof CatalogNotFoundError ||
     error instanceof MediaAssetNotFoundError ||

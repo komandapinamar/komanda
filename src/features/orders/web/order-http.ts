@@ -13,7 +13,7 @@ import {
   OrderValidationError,
   OrderingNotSupportedError,
 } from "@/features/orders/application/order-errors";
-import { TenantAccessDeniedError } from "@/features/identity/application/session.service";
+import { InvalidSessionError, TenantAccessDeniedError } from "@/features/identity/application/session.service";
 import { CouponTenderMismatchError } from "@/features/discounts/domain/discount.rules";
 import { nonDisclosingNotFound, problemResponse } from "@/lib/http/problem";
 
@@ -30,6 +30,9 @@ export function orderVersionFromRequest(request: Request) {
 }
 
 export function orderErrorResponse(error: unknown, correlationId: string) {
+  if (error instanceof InvalidSessionError) {
+    return problemResponse({ status: 401, title: "Unauthorized", code: "INVALID_SESSION", correlationId });
+  }
   if (
     error instanceof OrderNotFoundError ||
     error instanceof CashOrderCartUnavailableError ||
