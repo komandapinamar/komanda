@@ -21,6 +21,8 @@ import { AddonPanel } from "./AddonPanel";
 import { ComboPanel } from "./ComboPanel";
 import { inputClass } from "./catalog-form";
 
+const catalogActionButton = "bg-button-primary button-press-motion inline-flex h-9 cursor-pointer items-center justify-center rounded-2lg px-4 text-body-medium text-text-white shadow-xs focus-visible:ring-2 focus-visible:ring-white/50 disabled:cursor-not-allowed disabled:opacity-50";
+
 export function CatalogEditor({
   tenantId,
   initialCategories,
@@ -43,12 +45,14 @@ export function CatalogEditor({
       "",
   );
   const [message, setMessage] = useState<string | null>(null);
-  const [editing, setEditing] = useState<Item | null | undefined>(undefined);
+  const [editing, setEditing] = useState<Item | null>(null);
+  const [itemModalOpen, setItemModalOpen] = useState(false);
   const [newCategory, setNewCategory] = useState("");
 
   const [dropCategory, setDropCategory] = useState<string | null>(null);
   const [sheet, setSheet] = useState(false);
   const [pending, setPending] = useState(0);
+  const [publishing, setPublishing] = useState(false);
   const dismiss = useCallback(() => setMessage(null), []);
   async function mutate<T>(url: string, init?: RequestInit) {
     setPending(n => n + 1);
@@ -84,6 +88,13 @@ export function CatalogEditor({
   const activeCategories = categories.filter(
     (category) => category.status !== "archived",
   );
+  const selectedCategory = activeCategories.find((category) => category.id === categoryId);
+  const draftItems = visibleItems.filter((item) => item.status === "draft");
+
+  function openItemModal(item: Item | null) {
+    setEditing(item);
+    setItemModalOpen(true);
+  }
 
   useEffect(() => {
     function selectLinkedProduct() {
@@ -128,7 +139,7 @@ export function CatalogEditor({
       setCategoryId(category.id);
       setNewCategory("");
       setMessage(
-        "Categoría creada. Publicala antes de publicar sus productos.",
+        "Categoría creada como borrador. Agregá productos para subir todo junto.",
       );
     } catch (error) {
       setMessage(
@@ -137,6 +148,20 @@ export function CatalogEditor({
           : "No se pudo crear la categoría.",
       );
     }
+  }
+
+  async function publishCategory(category: Category) {
+    const updated = await mutate<Category>(
+      `/api/v1/tenants/${tenantId}/catalog/categories/${category.id}`,
+      {
+        method: "PATCH",
+        headers: catalogHeaders(category.version),
+        body: JSON.stringify({ status: "active" }),
+      },
+    );
+    setCategories((current) =>
+      current.map((entry) => (entry.id === updated.id ? updated : entry)),
+    );
   }
 
   async function categoryAction(
@@ -189,24 +214,14 @@ export function CatalogEditor({
           current.filter((item) => item.id !== category.id),
         );
       } else {
-        const updated = await mutate<Category>(
-          `/api/v1/tenants/${tenantId}/catalog/categories/${category.id}`,
-          {
-            method: "PATCH",
-            headers: catalogHeaders(category.version),
-            body: JSON.stringify({ status: "active" }),
-          },
-        );
-        setCategories((current) =>
-          current.map((item) => (item.id === updated.id ? updated : item)),
-        );
+        await publishCategory(category);
       }
       if (action === "archive" && categoryId === category.id)
         setCategoryId(
           activeCategories.find((item) => item.id !== category.id)?.id ?? "",
         );
       setMessage(
-        action === "publish" ? "Categoría publicada." : "Categoría archivada.",
+        action === "publish" ? "Categoría publicada." : "Categoría borrada.",
       );
     } catch (error) {
       setMessage(
@@ -217,61 +232,99 @@ export function CatalogEditor({
     }
   }
 
+  async function changeItemStatus(item: Item, status: "active" | "unavailable" | "archived") {
+    const updated = await mutate<Item>(
+      `/api/v1/tenants/${tenantId}/catalog/items/${item.id}`,
+      {
+        method: "PATCH",
+        headers: catalogHeaders(item.version),
+        body: JSON.stringify({ status }),
+      },
+    );
+    setItems((current) =>
+      status === "archived"
+        ? current.filter((entry) => entry.id !== item.id)
+        : current.map((entry) =>
+            entry.id === updated.id ? { ...entry, ...updated } : entry,
+          ),
+    );
+    return updated;
+  }
+
+  async function reloadCatalog() {
+    try {
+      const [latestItems, latestCategories] = await Promise.all([
+        mutate<{ data: Item[] }>(`/api/v1/tenants/${tenantId}/catalog/items`),
+        mutate<{ data: Category[] }>(`/api/v1/tenants/${tenantId}/catalog/categories`),
+      ]);
+      setItems(latestItems.data);
+      setCategories(latestCategories.data);
+    } catch {
+      // Preserve the original, actionable conflict message if refresh fails.
+    }
+  }
+
   async function itemAction(
     item: Item,
     action: "publish" | "pause" | "archive",
   ) {
     try {
-      const updated = await mutate<Item>(
-        `/api/v1/tenants/${tenantId}/catalog/items/${item.id}`,
-        {
-          method: "PATCH",
-          headers: catalogHeaders(item.version),
-          body: JSON.stringify({
-            status:
-              action === "publish"
-                ? "active"
-                : action === "pause"
-                  ? "unavailable"
-                  : "archived",
-          }),
-        },
-      );
-      setItems((current) =>
-        action === "archive"
-          ? current.filter((entry) => entry.id !== item.id)
-          : current.map((entry) =>
-              entry.id === updated.id ? { ...entry, ...updated } : entry,
-            ),
+      const updated = await changeItemStatus(
+        item,
+        action === "publish" ? "active" : action === "pause" ? "unavailable" : "archived",
       );
       setMessage(
         action === "publish"
           ? "Producto publicado."
           : action === "pause"
             ? "Producto pausado."
-            : "Producto archivado.",
+            : "Producto borrado.",
       );
       if ((item.status === "active") !== (updated.status === "active") && !items.some(entry => entry.id !== item.id && entry.status === "active")) {
         router.refresh();
       }
     } catch (error) {
       if (error instanceof CatalogRequestError && error.status === 409) {
-        try {
-          const [latestItems, latestCategories] = await Promise.all([
-            mutate<{ data: Item[] }>(`/api/v1/tenants/${tenantId}/catalog/items`, { method: "GET" }),
-            mutate<{ data: Category[] }>(`/api/v1/tenants/${tenantId}/catalog/categories`, { method: "GET" }),
-          ]);
-          setItems(latestItems.data);
-          setCategories(latestCategories.data);
-        } catch {
-          // Preserve the original, actionable conflict message if refresh fails.
-        }
+        await reloadCatalog();
       }
       setMessage(
         error instanceof Error
           ? error.message
           : "No se pudo actualizar el producto.",
       );
+    }
+  }
+
+  async function publishAll() {
+    if (isReadOnly || publishing || pending || !selectedCategory || !draftItems.length) return;
+    setPublishing(true);
+    setMessage(null);
+    try {
+      const needsCategory = selectedCategory.status === "draft";
+      if (needsCategory) await publishCategory(selectedCategory);
+
+      let published = 0;
+      let firstFailure: string | undefined;
+      let hasConflict = false;
+      for (const item of draftItems) {
+        try {
+          await changeItemStatus(item, "active");
+          published++;
+        } catch (error) {
+          hasConflict ||= error instanceof CatalogRequestError && error.status === 409;
+          firstFailure ??= error instanceof Error ? error.message : "No se pudo publicar el producto.";
+        }
+      }
+      if (hasConflict) await reloadCatalog();
+      if (published > 0 && !items.some((item) => item.status === "active")) router.refresh();
+
+      const summary = `${needsCategory ? "Categoría publicada. " : ""}Productos publicados: ${published} de ${draftItems.length}.`;
+      setMessage(firstFailure ? `${summary} ${firstFailure}` : summary);
+    } catch (error) {
+      if (error instanceof CatalogRequestError && error.status === 409) await reloadCatalog();
+      setMessage(error instanceof Error ? error.message : "No se pudo publicar la categoría.");
+    } finally {
+      setPublishing(false);
     }
   }
 
@@ -302,7 +355,7 @@ export function CatalogEditor({
 
   return (
     <div id="cargar-productos" className={`${styles.workspace} scroll-mt-6`}>
-      <CatalogSnackbar message={message} pending={pending > 0} dismiss={dismiss} />
+      <CatalogSnackbar message={message} pending={pending > 0 || publishing} dismiss={dismiss} />
       {!sheet && !isExpress ? (
         <nav
           className="inline-flex flex-wrap gap-1 rounded-2lg bg-background-secondary-default p-1 shadow-card"
@@ -346,7 +399,7 @@ export function CatalogEditor({
                 <div
                   key={category.id}
                   onDragOver={event => {
-                    if (isReadOnly || !event.dataTransfer.types.includes("application/komanda-product")) return;
+                     if (isReadOnly || publishing || !event.dataTransfer.types.includes("application/komanda-product")) return;
                     event.preventDefault();
                     event.dataTransfer.dropEffect = "move";
                     setDropCategory(category.id);
@@ -357,8 +410,9 @@ export function CatalogEditor({
                     }
                   }}
                   onDrop={event => {
-                    setDropCategory(null);
-                    event.preventDefault();
+                     setDropCategory(null);
+                     event.preventDefault();
+                     if (isReadOnly || publishing) return;
                     const product = items.find(entry => entry.id === event.dataTransfer.getData("application/komanda-product"));
                     if (product && product.categoryId !== category.id) void saveFields(product, { categoryId: category.id });
                   }}
@@ -369,16 +423,18 @@ export function CatalogEditor({
                   }`}
                 >
                   <button
-                    type="button"
-                    onClick={() => setCategoryId(category.id)}
+                     type="button"
+                     disabled={publishing}
+                     onClick={() => setCategoryId(category.id)}
                     className="min-w-0 flex-1 truncate text-left text-xs font-medium text-[#f4f3f1]"
                   >
                     {category.name}
                   </button>
                   {category.status === "draft" && !isReadOnly ? (
                     <button
-                      type="button"
-                      title="Publicar categoría"
+                       type="button"
+                       disabled={publishing}
+                       title="Publicar categoría"
                       onClick={() => void categoryAction(category, "publish")}
                       className="text-[11px] font-medium text-emerald-400 cursor-pointer hover:underline"
                     >
@@ -387,8 +443,9 @@ export function CatalogEditor({
                   ) : null}
                   {!isReadOnly ? (
                     <button
-                      type="button"
-                      title="Eliminar categoría"
+                       type="button"
+                       disabled={publishing}
+                       title="Eliminar categoría"
                       aria-label={`Eliminar categoría ${category.name}`}
                       onClick={() => void categoryAction(category, "archive")}
                       className="text-[11px] font-medium text-red-400 transition hover:text-red-300 cursor-pointer"
@@ -410,7 +467,7 @@ export function CatalogEditor({
                   placeholder="Nueva categoría"
                   className={inputClass}
                 />
-                <button className="inline-flex h-9 w-full items-center justify-center rounded-full bg-[#f4f3f1] px-4 text-xs font-medium text-[#141416] transition hover:bg-white">
+                 <button disabled={publishing} className="inline-flex h-9 w-full items-center justify-center rounded-full bg-[#f4f3f1] px-4 text-xs font-medium text-[#141416] transition hover:bg-white disabled:opacity-50">
                   Agregar categoría
                 </button>
               </form>
@@ -420,18 +477,30 @@ export function CatalogEditor({
             <header className="mb-6 flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
               <div>
                 <h2 className="mt-1 text-xl font-medium tracking-tight text-[#f4f3f1]">
-                  {categories.find((category) => category.id === categoryId)
-                    ?.name ?? "Seleccioná una categoría"}
+                   {selectedCategory?.name ?? "Seleccioná una categoría"}
                 </h2>
               </div>
-              {!isReadOnly && categoryId ? (
-                <button
-                  type="button"
-                  onClick={() => setEditing(null)}
-                  className="bg-button-primary button-press-motion inline-flex h-9 cursor-pointer items-center justify-center rounded-2lg px-4 text-body-medium text-text-white shadow-xs"
-                >
-                  + Nuevo producto
-                </button>
+               {!isReadOnly && selectedCategory ? (
+                 <div className="flex flex-wrap gap-2">
+                   <button
+                     type="button"
+                     disabled={publishing}
+                     onClick={() => openItemModal(null)}
+                     className={catalogActionButton}
+                   >
+                     + Nuevo producto
+                   </button>
+                   {draftItems.length > 0 || publishing ? (
+                     <button
+                       type="button"
+                       disabled={publishing || pending > 0}
+                       onClick={() => void publishAll()}
+                       className={catalogActionButton}
+                     >
+                       {publishing ? "Publicando…" : "Subir todo"}
+                     </button>
+                   ) : null}
+                 </div>
               ) : null}
             </header>
             {!isReadOnly && visibleItems.length > 0 && activeCategories.length > 1 && <p className="mb-3 hidden text-xs text-text-secondary [@media(pointer:fine)]:block">Arrastrá un producto a otra categoría para moverlo.</p>}
@@ -441,7 +510,7 @@ export function CatalogEditor({
                   <article
                     key={item.id}
                     id={`producto-${item.id}`}
-                    draggable={!isReadOnly}
+                     draggable={!isReadOnly && !publishing}
                     onDragEnd={() => setDropCategory(null)}
                     onDragStart={event => event.dataTransfer.setData("application/komanda-product", item.id)}
                     className="scroll-mt-4 [&[draggable=true]]:cursor-grab overflow-hidden rounded-2xl border border-white/12 bg-[#101013]/90"
@@ -516,8 +585,9 @@ export function CatalogEditor({
                       {!isReadOnly ? (
                         <div className="flex flex-wrap gap-3 border-t border-white/[0.08] pt-3 text-xs font-medium">
                           <button
-                            type="button"
-                            onClick={() => setEditing(item)}
+                             type="button"
+                             disabled={publishing}
+                             onClick={() => openItemModal(item)}
                             className="text-[#f4f3f1] hover:underline"
                           >
                             Editar
@@ -525,24 +595,27 @@ export function CatalogEditor({
                           {item.status === "draft" ||
                           item.status === "unavailable" ? (
                             <button
-                              type="button"
-                              onClick={() => void itemAction(item, "publish")}
+                               type="button"
+                               disabled={publishing}
+                               onClick={() => void itemAction(item, "publish")}
                               className="text-emerald-400 hover:underline"
                             >
                               Publicar
                             </button>
                           ) : (
                             <button
-                              type="button"
-                              onClick={() => void itemAction(item, "pause")}
+                               type="button"
+                               disabled={publishing}
+                               onClick={() => void itemAction(item, "pause")}
                               className="text-amber-300 hover:underline"
                             >
                               Pausar
                             </button>
                           )}
                           <button
-                            type="button"
-                            onClick={() => void itemAction(item, "archive")}
+                             type="button"
+                             disabled={publishing}
+                             onClick={() => void itemAction(item, "archive")}
                             className="text-red-400 hover:underline"
                           >
                             Borrar
@@ -599,20 +672,20 @@ export function CatalogEditor({
           {sheet ? "Volver al catálogo" : "Editar en planilla"}
         </button>
       </footer>
-      {editing !== undefined ? (
+      {!isReadOnly ? (
         <ItemModal
+          open={itemModalOpen}
           mutate={mutate}
           tenantId={tenantId}
           item={editing}
           categories={activeCategories}
           groups={groups}
           isExpress={isExpress}
-          onClose={() => setEditing(undefined)}
-          onError={setMessage}
+          onClose={() => setItemModalOpen(false)}
           defaultCategoryId={categoryId}
           onSaved={(item) => {
             updateItem(item);
-            setEditing(undefined);
+            setItemModalOpen(false);
             setMessage(
               editing
                 ? "Producto actualizado."

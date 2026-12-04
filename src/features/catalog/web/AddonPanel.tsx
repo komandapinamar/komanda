@@ -114,7 +114,7 @@ export function AddonPanel({
         },
       );
       setGroups(groups.filter((entry) => entry.id !== group.id));
-      onMessage("Grupo de adicionales eliminado.");
+      onMessage("Grupo de adicionales borrado.");
     } catch (error) {
       onMessage(
         error instanceof Error
@@ -152,7 +152,7 @@ export function AddonPanel({
       setGroups(
         groups.map((entry) => (entry.id === updated.id ? updated : entry)),
       );
-      onMessage("Opción adicional eliminada.");
+      onMessage("Opción adicional borrada.");
     } catch (error) {
       onMessage(
         error instanceof Error
