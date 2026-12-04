@@ -3,23 +3,13 @@ import type { Item, Category, AddonGroup, MediaValue } from "./catalog-editor-ty
 import { catalogHeaders, normalizeMoneyInput, type catalogFetch } from "./catalog-client";
 import { inputClass, MediaUploader } from "./catalog-form";
 import dynamic from "next/dynamic";
+import { Dialog, Heading, Modal, ModalOverlay } from "react-aria-components";
+import styles from "./CatalogLayout.module.css";
+
 const ProductBarcodeScanner = dynamic(
   () => import("./ProductBarcodeScanner").then((module) => module.ProductBarcodeScanner),
 );
-
-
-export function ItemModal({
-  mutate,
-  tenantId,
-  item,
-  categories,
-  groups,
-  isExpress,
-  onClose,
-  defaultCategoryId,
-  onError,
-  onSaved,
-}: {
+type ItemModalProps = {
   mutate: typeof catalogFetch;
   tenantId: string;
   item: Item | null;
@@ -28,9 +18,46 @@ export function ItemModal({
   isExpress: boolean;
   onClose: () => void;
   defaultCategoryId: string;
-  onError: (message: string | null) => void;
   onSaved: (item: Item) => void;
-}) {
+};
+
+export function ItemModal({ open, ...props }: ItemModalProps & { open: boolean }) {
+  const [saving, setSaving] = useState(false);
+  const title = props.item ? "Editar producto" : "Nuevo producto";
+
+  return (
+    <ModalOverlay
+      isOpen={open}
+      onOpenChange={(nextOpen) => {
+        if (!nextOpen) props.onClose();
+      }}
+      isDismissable={!saving}
+      isKeyboardDismissDisabled={saving}
+      className={`${styles.itemOverlay} fixed inset-0 z-50 flex items-end justify-center bg-black/80 backdrop-blur-sm sm:items-center sm:p-6`}
+    >
+      <Modal className={`${styles.itemModal} w-full max-w-3xl overflow-hidden rounded-t-3xl border border-white/12 bg-[#181818] shadow-2xl sm:rounded-3xl`}>
+        <Dialog className="outline-none">
+          <ItemForm {...props} title={title} saving={saving} setSaving={setSaving} />
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+}
+
+function ItemForm({
+  mutate,
+  tenantId,
+  item,
+  categories,
+  groups,
+  isExpress,
+  onClose,
+  defaultCategoryId,
+  onSaved,
+  title,
+  saving,
+  setSaving,
+}: ItemModalProps & { title: string; saving: boolean; setSaving: (saving: boolean) => void }) {
   const [name, setName] = useState(item?.name ?? "");
   const [description, setDescription] = useState(item?.description ?? "");
   const [price, setPrice] = useState(item?.price ?? "");
@@ -54,10 +81,12 @@ export function ItemModal({
   const [trackStock, setTrackStock] = useState(item?.trackStock ?? false);
   const [stock, setStock] = useState(String(item?.stockQuantity ?? 0));
   const [barcode, setBarcode] = useState(item?.barcode ?? "");
-  const setError = onError;
-  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [imageBusy, setImageBusy] = useState(false);
+  const [videoBusy, setVideoBusy] = useState(false);
   async function save(event: FormEvent) {
     event.preventDefault();
+    if (saving || imageBusy || videoBusy) return;
     const normalizedPrice = normalizeMoneyInput(price);
     if (!normalizedPrice) {
       setError("Ingresá un precio válido, por ejemplo 3500 o 3500,50.");
@@ -129,36 +158,28 @@ export function ItemModal({
     }
   }
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label={item ? "Editar producto" : "Nuevo producto"}
-      className="fixed inset-0 z-50 flex items-end justify-center bg-black/80 p-0 backdrop-blur-sm sm:items-center sm:p-6"
-    >
-      <form
-        onSubmit={save}
-        className="liquid-glass-card max-h-[95vh] w-full max-w-3xl overflow-y-auto rounded-t-3xl p-6 sm:p-7 shadow-2xl sm:rounded-3xl"
-      >
-        <header className="mb-5 flex items-start justify-between border-b border-white/[0.08] pb-4">
+      <form onSubmit={save} className="flex max-h-[95dvh] flex-col">
+        <header className="flex shrink-0 items-start justify-between gap-4 bg-[#1f1f1f] px-4 py-4 sm:px-6">
           <div>
-            <p className="text-xs font-medium uppercase tracking-widest text-[#c2c2cc]">
-              {item ? "Editar producto" : "Nuevo producto"}
+            <Heading slot="title" className="text-xl font-semibold tracking-tight text-[#f4f3f1]">
+              {title}
+            </Heading>
+            <p className="mt-1 text-sm text-[#c2c2cc]">
+              {item ? "Actualizá los datos del catálogo." : "Cargá los datos y guardá el producto como borrador."}
             </p>
-            <h2 className="mt-1 text-xl font-medium tracking-tight text-[#f4f3f1]">
-              Información del producto
-            </h2>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="text-2xl text-[#c2c2cc] hover:text-white"
+            disabled={saving}
+            className="button-press-motion inline-grid size-10 shrink-0 cursor-pointer place-items-center rounded-full bg-white/5 text-xl text-[#c2c2cc] hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white/50 disabled:opacity-40"
             aria-label="Cerrar"
           >
             ×
           </button>
         </header>
-        <div className="grid gap-5 md:grid-cols-2">
-          <div className="space-y-3.5">
+        <div className="grid min-h-0 gap-6 overflow-y-auto overscroll-contain px-4 py-6 sm:px-6 md:grid-cols-2">
+          <div className="space-y-4">
             <label className="block text-xs font-medium text-[#c2c2cc]">
               Nombre
               <input
@@ -187,7 +208,7 @@ export function ItemModal({
                   value={price}
                   onChange={(event) => setPrice(event.target.value)}
                   className={`${inputClass} mt-1.5`}
-                  placeholder="3500,50"
+                  placeholder="$1000"
                 />
               </label>
               <label className="block text-xs font-medium text-[#c2c2cc]">
@@ -262,18 +283,23 @@ export function ItemModal({
               </>
             ) : null}
           </div>
-          <div className="space-y-5">
+          <div className="space-y-4">
             <MediaUploader
               tenantId={tenantId}
               kind="image"
               value={image}
               onChange={setImage}
+              onBusyChange={setImageBusy}
+              allowBackgroundRemoval
+              disabled={saving}
             />
             <MediaUploader
               tenantId={tenantId}
               kind="video"
               value={video}
               onChange={setVideo}
+              onBusyChange={setVideoBusy}
+              disabled={saving}
             />
             {!isExpress ? (
               <div>
@@ -314,22 +340,25 @@ export function ItemModal({
             ) : null}
           </div>
         </div>
-        <footer className="mt-6 flex justify-end gap-2.5 border-t border-white/[0.08] pt-4">
-          <button
-            type="button"
-            onClick={onClose}
-            className="inline-flex h-10 items-center justify-center rounded-full border border-white/15 bg-white/[0.05] px-4 text-xs font-medium text-[#f4f3f1] transition hover:bg-white/[0.12]"
-          >
-            Cancelar
-          </button>
-          <button
-            disabled={saving}
-            className="inline-flex h-10 items-center justify-center rounded-full bg-[#f4f3f1] px-5 text-xs font-medium text-[#141416] transition hover:bg-white disabled:opacity-50"
-          >
-            {saving ? "Guardando..." : "Guardar producto"}
-          </button>
+        <footer className="shrink-0 space-y-2 bg-[#1f1f1f] px-4 py-4 sm:px-6">
+          {error ? <p role="alert" className="text-sm text-amber-300">{error}</p> : null}
+          <div className="flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={saving}
+              className="button-press-motion rounded-2lg px-3 py-2 text-base font-semibold text-[#f4f3f1] hover:bg-white/10 focus-visible:ring-2 focus-visible:ring-white/50 disabled:opacity-40"
+            >
+              Cancelar
+            </button>
+            <button
+              disabled={saving || imageBusy || videoBusy}
+              className="bg-button-primary button-press-motion rounded-2lg px-3 py-2 text-base font-semibold text-text-white shadow-xs focus-visible:ring-2 focus-visible:ring-white/50 disabled:opacity-50"
+            >
+              {saving ? "Guardando…" : "Guardar producto"}
+            </button>
+          </div>
         </footer>
       </form>
-    </div>
   );
 }

@@ -257,7 +257,7 @@ export function ComboPanel({
       if (editingCombo?.id === combo.id) {
         resetForm();
       }
-      onMessage("Combo eliminado.");
+      onMessage("Combo borrado.");
     } catch (error) {
       onMessage(
         error instanceof Error
