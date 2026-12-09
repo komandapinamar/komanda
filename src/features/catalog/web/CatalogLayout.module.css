@@ -81,3 +81,39 @@
   from { opacity: 0; transform: translateY(6px); }
   to { opacity: 1; transform: translateY(0); }
 }
+
+@media (prefers-reduced-motion: no-preference) {
+  .itemOverlay[data-entering] {
+    animation: item-overlay-enter 300ms cubic-bezier(.32, .72, 0, 1) both;
+  }
+
+  .itemOverlay[data-exiting] {
+    animation: item-overlay-exit 220ms cubic-bezier(.32, .72, 0, 1) both;
+  }
+
+  .itemModal[data-entering] {
+    animation: item-modal-enter 380ms cubic-bezier(.32, .72, 0, 1) both;
+  }
+
+  .itemModal[data-exiting] {
+    animation: item-modal-exit 220ms cubic-bezier(.32, .72, 0, 1) both;
+  }
+}
+
+@keyframes item-overlay-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes item-modal-enter {
+  from { opacity: 0; transform: translateY(1.5rem) scale(.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+
+@keyframes item-overlay-exit {
+  to { opacity: 0; }
+}
+
+@keyframes item-modal-exit {
+  to { opacity: 0; transform: translateY(1.5rem) scale(.98); }
+}
