@@ -9,7 +9,7 @@ it("submits both approved templates through the AWS sender with their original p
   vi.stubEnv("WHATSAPP_META_API_VERSION", "v23.0");
   vi.stubEnv("KOMANDA_WHATSAPP_READY_TEMPLATE", "ready");
   vi.stubEnv("KOMANDA_WHATSAPP_OWNER_CASH_TEMPLATE", "cash");
-  const send = vi.spyOn(SocialMessagingClient.prototype, "send").mockResolvedValue({ messageId: "submitted" });
+  const send = vi.spyOn(SocialMessagingClient.prototype, "send").mockImplementation(async () => ({ messageId: "submitted" }));
   await sendReadyWhatsApp("5491100000000", "123");
   await sendOwnerCashPendingWhatsApp({ phone: "5491100000000", business: "Local", purchaseNumber: "123", amount: "100 ARS", items: "Pizza" });
   const payloads = send.mock.calls.map(([command]) => {
