@@ -124,6 +124,28 @@ export class DiscountService {
         );
       }
 
+      if (input.discountValue !== undefined) {
+        const value = Number(input.discountValue);
+        const maximum = existing.discountType === "percentage" ? 100 : 1_000_000;
+        if (value <= 0 || value > maximum) {
+          throw new DiscountRuleViolationError(
+            existing.discountType === "percentage"
+              ? "El porcentaje debe estar entre 0,01 y 100."
+              : "El monto fijo debe estar entre $0,01 y $1.000.000.",
+          );
+        }
+      }
+
+      if (input.startsAt !== undefined || input.endsAt !== undefined) {
+        const startsAt = input.startsAt ?? existing.startsAt;
+        const endsAt = input.endsAt === undefined ? existing.endsAt : input.endsAt;
+        if (endsAt && endsAt < startsAt) {
+          throw new DiscountRuleViolationError(
+            "La fecha de expiración debe ser igual o posterior a la de inicio.",
+          );
+        }
+      }
+
       await ensureScannableEpc(transaction, context.tenantId, input.epc);
       const updated = await repository.update(id, input, expectedVersion);
       if (!updated) {
