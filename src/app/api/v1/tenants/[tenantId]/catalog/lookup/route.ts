@@ -23,7 +23,7 @@ export async function GET(request: Request, route: RouteContext) {
     }
 
     const service = new BarcodeLookupService();
-    const result = await service.lookup(context, barcode);
+    const result = await service.lookup(context, barcode, searchParams.get("includeDiscount") === "true");
     return Response.json(result);
   } catch (error) {
     return catalogErrorResponse(error, correlationId);

@@ -12,6 +12,8 @@ import { catalogItems, globalProductCatalog } from "@/db/schema/catalog";
 import { catalogItemInputSchema } from "@/features/catalog/domain/catalog.rules";
 import { BarcodeLookupService } from "@/features/catalog/application/barcode-lookup.service";
 import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
+import { db } from "@/db";
+import { discounts } from "@/db/schema/discounts";
 
 describe("Epic 2: Barcode, Generic Products & Atomic Stock", () => {
   describe("Schema Invariants", () => {
@@ -110,6 +112,18 @@ describe("Epic 2: Barcode, Generic Products & Atomic Stock", () => {
       const service = new BarcodeLookupService();
       const result = await service.lookup(mockContext, "   ");
       expect(result).toEqual({ source: "none", suggestion: null });
+    });
+
+    it("resolves a kiosk EPC to the canonical coupon before looking for external products", async () => {
+      const from = vi.fn((table: unknown) => ({ where: () => ({ limit: async () =>
+        table === discounts ? [{ code: "PROMO10" }] : [] }) }));
+      vi.mocked(db.transaction).mockImplementationOnce(async (run) => run({
+        execute: vi.fn(), select: () => ({ from }),
+      } as unknown as Parameters<typeof run>[0]));
+      expect(await new BarcodeLookupService().lookup(mockContext, "0001a", true)).toEqual({
+        source: "discount", discountCode: "PROMO10",
+      });
+      expect(from.mock.calls.map(([table]) => table)).toEqual([catalogItems, discounts]);
     });
   });
 });

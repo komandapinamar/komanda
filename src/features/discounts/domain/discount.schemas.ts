@@ -4,6 +4,10 @@ import type { DiscountRow } from "@/features/discounts/infrastructure/discount.r
 export const DiscountTypeSchema = z.enum(["percentage", "fixed_amount"]);
 export const DiscountScopeSchema = z.enum(["global", "category", "item"]);
 export const ApplicableTenderSchema = z.enum(["all", "cash"]);
+const epcSchema = z.string().trim().max(128).refine(
+  (value) => !/^2\d{12}$/.test(value),
+  "Los EAN-13 con prefijo 20–29 están reservados para balanzas.",
+).transform(value => value || null).nullish();
 
 export type DiscountStatus =
   | "active"
@@ -19,6 +23,7 @@ export const CreateDiscountSchema = z
       .trim()
       .min(1, "Code is required")
       .max(50, "Code cannot exceed 50 characters"),
+    epc: epcSchema,
     name: z
       .string()
       .trim()
@@ -96,6 +101,7 @@ export const CreateDiscountSchema = z
 export const UpdateDiscountSchema = z
   .object({
     name: z.string().trim().min(1).max(100).optional(),
+    epc: epcSchema,
     description: z.string().trim().max(500).optional().nullable(),
     discountValue: z
       .string()
@@ -135,6 +141,7 @@ export type DiscountOutput = {
   id: string;
   tenantId: string;
   code: string;
+  epc: string | null;
   name: string;
   description: string | null;
   discountType: "percentage" | "fixed_amount";
@@ -194,6 +201,7 @@ export function formatDiscountOutput(
     id: discount.id,
     tenantId: discount.tenantId,
     code: discount.code,
+    epc: discount.epc,
     name: discount.name,
     description: discount.description,
     discountType: discount.discountType,

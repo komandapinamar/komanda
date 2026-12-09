@@ -25,6 +25,7 @@ import {
   normalizePluCode,
 } from "@/features/catalog/domain/catalog.rules";
 import { CatalogRepository } from "@/features/catalog/infrastructure/catalog.repository";
+import { DiscountRepository } from "@/features/discounts/infrastructure/discount.repository";
 import { catalogImportSchema } from "@/features/catalog/domain/catalog-import";
 import { searchProjectionSyncService } from "@/features/search/application/search-sync.service";
 
@@ -36,6 +37,23 @@ async function requireCatalogManagement(repository: CatalogRepository) {
   if (!(await repository.hasCatalogEntitlement())) {
     throw new CatalogEntitlementDeniedError(
       "Catalog management is unavailable.",
+    );
+  }
+}
+
+async function assertBarcodeIsNotCoupon(
+  transaction: TenantTransaction,
+  tenantId: string,
+  barcode: string | null | undefined,
+) {
+  if (!barcode) return;
+  const couponCode = await new DiscountRepository(
+    transaction,
+    tenantId,
+  ).codeForEpc(barcode);
+  if (couponCode) {
+    throw new CatalogRuleViolationError(
+      `Ese código de barras ya identifica el descuento ${couponCode}.`,
     );
   }
 }
@@ -313,6 +331,11 @@ export class CatalogService {
           "Weighted items require a valid 5-digit non-zero PLU code.",
         );
       }
+      await assertBarcodeIsNotCoupon(
+        transaction,
+        context.tenantId,
+        normalizedBarcode,
+      );
       const createdItem = await repository.createItem(
         {
           ...values,
@@ -407,6 +430,11 @@ export class CatalogService {
           "Weighted items require a valid 5-digit non-zero PLU code.",
         );
       }
+      await assertBarcodeIsNotCoupon(
+        transaction,
+        context.tenantId,
+        normalizedBarcode,
+      );
       const updatedItem = await repository.updateItem(
         itemId,
         version,

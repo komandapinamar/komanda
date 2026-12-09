@@ -2,6 +2,7 @@ import { eq } from "drizzle-orm";
 import { withTenantTransaction } from "@/db/tenant-transaction";
 import { globalProductCatalog, type CatalogItemType } from "@/db/schema/catalog";
 import { CatalogRepository } from "@/features/catalog/infrastructure/catalog.repository";
+import { DiscountRepository } from "@/features/discounts/infrastructure/discount.repository";
 import {
   isScaleEan13Prefix,
   parseScaleEan13,
@@ -9,6 +10,7 @@ import {
 import type { TenantContext } from "@/lib/tenant-context/types";
 
 export type BarcodeLookupResult =
+  | { source: "discount"; discountCode: string }
   | {
       source: "tenant";
       item: {
@@ -40,7 +42,7 @@ export type BarcodeLookupResult =
     };
 
 export class BarcodeLookupService {
-  async lookup(context: TenantContext, barcode: string): Promise<BarcodeLookupResult> {
+  async lookup(context: TenantContext, barcode: string, includeDiscount = false): Promise<BarcodeLookupResult> {
     const cleanBarcode = barcode.trim();
     if (!cleanBarcode) {
       return { source: "none", suggestion: null };
@@ -101,6 +103,11 @@ export class BarcodeLookupService {
       }
 
       // Level 2: Platform global catalog cache
+      if (includeDiscount) {
+        const discountCode = await new DiscountRepository(transaction, context.tenantId).codeForEpc(cleanBarcode);
+        if (discountCode) return { source: "discount", discountCode };
+      }
+
       const [globalItem] = await transaction
         .select()
         .from(globalProductCatalog)

@@ -21,6 +21,10 @@ export function versionFromRequest(request: Request): number | undefined {
 }
 
 export function discountErrorResponse(error: unknown, correlationId: string) {
+  const pg = (error instanceof Error ? error.cause ?? error : error) as { code?: string; constraint?: string; constraint_name?: string } | null;
+  if (pg?.code === "23505" && (pg.constraint ?? pg.constraint_name) === "discounts_tenant_epc_key") {
+    return problemResponse({ status: 409, title: "EPC duplicado", detail: "Otro descuento ya usa ese código de barras.", code: "DISCOUNT_CONFLICT", correlationId });
+  }
   if (
     error instanceof DiscountNotFoundError ||
     error instanceof TenantAccessDeniedError ||

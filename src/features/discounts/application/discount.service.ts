@@ -1,6 +1,6 @@
 import "server-only";
 
-import { withTenantTransaction } from "@/db/tenant-transaction";
+import { withTenantTransaction, type TenantTransaction } from "@/db/tenant-transaction";
 import {
   CreateDiscountSchema,
   UpdateDiscountSchema,
@@ -10,10 +10,19 @@ import {
 } from "@/features/discounts/domain/discount.schemas";
 import { DiscountRepository } from "@/features/discounts/infrastructure/discount.repository";
 import type { TenantContext } from "@/lib/tenant-context/types";
+import { CatalogRepository } from "@/features/catalog/infrastructure/catalog.repository";
 
 export class DiscountNotFoundError extends Error {}
 export class DiscountConflictError extends Error {}
 export class DiscountRuleViolationError extends Error {}
+
+async function ensureScannableEpc(tx: TenantTransaction, tenantId: string, epc?: string | null) {
+  if (!epc) return;
+  const product = await new CatalogRepository(tx, tenantId).findItemByBarcode(epc);
+  if (product) {
+    throw new DiscountConflictError("Ese código de barras ya identifica un producto del catálogo.");
+  }
+}
 
 export class DiscountService {
   constructor(private readonly now: () => Date = () => new Date()) {}
@@ -34,6 +43,7 @@ export class DiscountService {
         );
       }
 
+      await ensureScannableEpc(transaction, context.tenantId, input.epc);
       const created = await repository.create(input);
       return formatDiscountOutput(created, this.now());
     });
@@ -114,6 +124,29 @@ export class DiscountService {
         );
       }
 
+      if (input.discountValue !== undefined) {
+        const value = Number(input.discountValue);
+        const maximum = existing.discountType === "percentage" ? 100 : 1_000_000;
+        if (value <= 0 || value > maximum) {
+          throw new DiscountRuleViolationError(
+            existing.discountType === "percentage"
+              ? "El porcentaje debe estar entre 0,01 y 100."
+              : "El monto fijo debe estar entre $0,01 y $1.000.000.",
+          );
+        }
+      }
+
+      if (input.startsAt !== undefined || input.endsAt !== undefined) {
+        const startsAt = input.startsAt ?? existing.startsAt;
+        const endsAt = input.endsAt === undefined ? existing.endsAt : input.endsAt;
+        if (endsAt && endsAt < startsAt) {
+          throw new DiscountRuleViolationError(
+            "La fecha de expiración debe ser igual o posterior a la de inicio.",
+          );
+        }
+      }
+
+      await ensureScannableEpc(transaction, context.tenantId, input.epc);
       const updated = await repository.update(id, input, expectedVersion);
       if (!updated) {
         throw new DiscountConflictError(
