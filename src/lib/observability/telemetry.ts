@@ -25,7 +25,7 @@ const operations = [
 export type Operation = typeof operations[number];
 const serviceNames = [
   "komanda-web", "komanda-fastify", "komanda-outbox", "komanda-reconcile",
-  "komanda-whatsapp", "komanda-expire-unpaid",
+  "komanda-expire-unpaid",
 ] as const;
 const identities = ["tenantId", "orderId", "paymentAttemptId", "attemptId", "jobId", "correlationId", "eventId"] as const;
 type Identifiers = Partial<Record<typeof identities[number], string | undefined>>;

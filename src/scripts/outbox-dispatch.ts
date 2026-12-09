@@ -52,11 +52,29 @@ export async function runOutboxDispatchScript() {
     25,
   );
 
+  // Keep the existing notification queue and leases in the shared process.
+  let nextNotificationsAt = 0;
+  async function runRound() {
+    const result = await dispatchOutboxOnce({ batchSize });
+    if (!process.env.AWS_WHATSAPP_PHONE_NUMBER_ID || !process.env.WHATSAPP_META_API_VERSION ||
+        Date.now() < nextNotificationsAt) return result;
+    nextNotificationsAt = Date.now() + 300_000;
+    if (process.env.KOMANDA_WHATSAPP_READY_TEMPLATE) {
+      const { dispatchReadyWhatsApp } = await import("@/features/orders/application/dispatch-ready-whatsapp.job");
+      await dispatchReadyWhatsApp(batchSize);
+    }
+    if (process.env.KOMANDA_WHATSAPP_OWNER_CASH_TEMPLATE) {
+      const { dispatchOwnerCashWhatsApp } = await import("@/features/orders/application/dispatch-owner-cash-whatsapp.job");
+      await dispatchOwnerCashWhatsApp(batchSize);
+    }
+    return result;
+  }
+
   return runWorkerLoop({
     name: "outbox-dispatch",
     intervalMs,
     once,
-    run: () => dispatchOutboxOnce({ batchSize }),
+    run: runRound,
   });
 }
 
