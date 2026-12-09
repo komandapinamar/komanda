@@ -18,6 +18,7 @@ jobs:
       - uses: opentofu/setup-opentofu@v2
         with:
           tofu_version: 1.12.2
-      - run: tofu fmt -check
+      - run: tofu fmt -check -recursive
       - run: tofu init -backend=false
       - run: tofu validate
+      - run: tofu test

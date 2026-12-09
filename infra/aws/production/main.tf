@@ -170,7 +170,7 @@ resource "aws_iam_role_policy" "runtime" {
     Statement = concat([
       { Effect = "Allow", Action = ["s3:GetObject", "s3:PutObject"], Resource = "${aws_s3_bucket.media.arn}/*" },
       { Effect = "Allow", Action = ["logs:CreateLogStream", "logs:PutLogEvents"], Resource = "${aws_cloudwatch_log_group.app.arn}:*" }
-    ], length(var.whatsapp_phone_arns) == 0 ? [] : [
+      ], length(var.whatsapp_phone_arns) == 0 ? [] : [
       { Effect = "Allow", Action = ["social-messaging:SendWhatsAppMessage"], Resource = var.whatsapp_phone_arns }
     ])
   })
@@ -183,4 +183,19 @@ output "database_endpoint" {
 }
 output "whatsapp_events_topic" {
   value = aws_sns_topic.whatsapp.arn
+}
+
+data "aws_caller_identity" "current" {}
+resource "aws_sns_topic_policy" "whatsapp" {
+  arn = aws_sns_topic.whatsapp.arn
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "social-messaging.amazonaws.com" }
+      Action    = "sns:Publish"
+      Resource  = aws_sns_topic.whatsapp.arn
+      Condition = { StringEquals = { "aws:SourceAccount" = data.aws_caller_identity.current.account_id } }
+    }]
+  })
 }
