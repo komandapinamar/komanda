@@ -41,6 +41,33 @@ export function getStatusLabel(status: DiscountStatus): string {
 
 type FilterTab = "all" | "active" | "paused" | "expired_exhausted";
 
+async function saveDiscountEpc(
+  tenantId: string,
+  discount: DiscountOutput,
+  epc: string,
+): Promise<DiscountOutput> {
+  const patch = (version: number) =>
+    fetch(`/api/v1/tenants/${tenantId}/discounts/${discount.id}`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "If-Match": String(version) },
+      body: JSON.stringify({ epc: epc || null }),
+    });
+
+  let res = await patch(discount.version);
+  if (res.status === 409) {
+    // Redemptions bump the coupon version while the page is open.
+    const latest = await fetch(`/api/v1/tenants/${tenantId}/discounts/${discount.id}`);
+    if (latest.ok) {
+      const current: DiscountOutput = await latest.json();
+      res = await patch(current.version);
+    }
+  }
+
+  const data = await res.json();
+  if (!res.ok) throw new Error(data.detail || "No se pudo guardar el EPC.");
+  return data;
+}
+
 export function AdminDiscountsPanel({
   tenantId,
   initialDiscounts,
@@ -343,13 +370,8 @@ export function AdminDiscountsPanel({
                           const epc = String(new FormData(event.currentTarget).get("epc") ?? "").trim();
                           setActionError(null);
                           try {
-                            const res = await fetch(`/api/v1/tenants/${tenantId}/discounts/${discount.id}`, {
-                              method: "PATCH", headers: { "Content-Type": "application/json", "If-Match": String(discount.version) },
-                              body: JSON.stringify({ epc: epc || null }),
-                            });
-                            const data = await res.json();
-                            if (!res.ok) throw new Error(data.detail || "No se pudo guardar el EPC.");
-                            setDiscounts(prev => prev.map(d => d.id === discount.id ? data : d));
+                            const updated = await saveDiscountEpc(tenantId, discount, epc);
+                            setDiscounts(prev => prev.map(d => d.id === discount.id ? updated : d));
                           } catch (err) { setActionError(err instanceof Error ? err.message : "Error al guardar EPC."); }
                         }}>
                           <input aria-label={`Código de barras de ${discount.code}`} name="epc" maxLength={128} placeholder="Código de barras / EPC" defaultValue={discount.epc ?? ""} className={inputClass} />
