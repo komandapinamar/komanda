@@ -56,23 +56,44 @@ test.describe("provisioning and onboarding", () => {
 
     await page.getByRole("link", { name: new RegExp(pair.tenantA.name) }).click();
     await expect(page).toHaveURL(
-      new RegExp(`/admin/${pair.tenantA.id}/settings$`),
+      `/admin/businesses/${pair.tenantA.slug}/settings`,
     );
     await expect(
-      page.getByRole("heading", { name: "Operación del negocio" }),
+      page.getByRole("heading", { name: "Estado del negocio" }).first(),
     ).toBeVisible();
     await expect(
       page.getByRole("button", { name: "Activar ventas" }),
     ).toBeDisabled();
 
+    const tourClose = page.getByRole("button", { name: "Cerrar" });
+    if (await tourClose.isVisible().catch(() => false)) {
+      await tourClose.click();
+    }
+
     await page.getByLabel(/^Cambiar negocio\./).click();
     await page.getByRole("link", { name: new RegExp(pair.tenantB.name) }).click();
     await expect(page).toHaveURL(
-      new RegExp(`/admin/${pair.tenantB.id}/settings$`),
+      `/admin/businesses/${pair.tenantB.slug}/settings`,
     );
     await expect(page.getByText(`Contexto: ${pair.tenantB.id}`)).not.toBeVisible();
     await expect(
       page.getByRole("button", { name: "Activar ventas" }),
     ).toBeDisabled();
+
+    await page.goto(`/admin/${pair.tenantA.id}/settings?mercadopago=connected`);
+    await expect(page).toHaveURL(
+      `/admin/businesses/${pair.tenantA.slug}/settings?mercadopago=connected`,
+    );
+
+    await arrangeTenantPair(page.request, "unrelated-owner");
+    await page.goto(`/admin/businesses/${pair.tenantA.slug}/settings`);
+    await expect(
+      page.getByRole("heading", { name: "Estado del negocio" }),
+    ).toHaveCount(0);
+    const legacy = await page.request.get(`/admin/${pair.tenantA.id}/settings`, {
+      maxRedirects: 0,
+    });
+    expect(legacy.status()).toBe(404);
+    expect(legacy.headers().location).toBeUndefined();
   });
 });

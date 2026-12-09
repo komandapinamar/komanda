@@ -19,38 +19,28 @@ test.describe("catalog administration", () => {
     const itemA = `Producto A ${Date.now()}`;
     const categoryB = `Hamburguesas B ${Date.now()}`;
 
-    await page.goto(`/admin/${pair.tenantA.id}/catalog`);
+    await page.goto(`/admin/businesses/${pair.tenantA.slug}/catalog`);
     await page.getByPlaceholder("Nueva categoría").fill(categoryA);
     await page
       .getByRole("button", { name: "Agregar categoría", exact: true })
       .click();
-    await page
-      .getByRole("button", { name: "Publicar categoría", exact: true })
-      .click();
-    await expect(page.locator('p[role="alert"]')).toContainText(
-      "Categoría publicada",
-    );
+    await expect(page.getByRole("button", { name: "Subir todo" })).toHaveCount(0);
 
     await page.getByRole("button", { name: "+ Nuevo producto" }).click();
     const productDialog = page.getByRole("dialog", { name: "Nuevo producto" });
     await productDialog.getByLabel("Nombre").fill(itemA);
-    await productDialog.getByPlaceholder("3500,50").fill("3500");
+    await productDialog.getByPlaceholder("$1000").fill("3500");
     await productDialog.locator("select").selectOption({
       label: categoryA,
     });
     await productDialog
       .getByRole("button", { name: "Guardar producto" })
       .click();
-    await page
-      .getByRole("article")
-      .filter({ hasText: itemA })
-      .getByRole("button", { name: "Publicar" })
-      .click();
-    await expect(page.locator('p[role="alert"]')).toContainText(
-      "Producto publicado",
-    );
+    await page.getByRole("button", { name: "Subir todo" }).click();
+    await expect(page.getByText("Categoría publicada. Productos publicados: 1 de 1.")).toBeVisible();
+    await expect(page.getByRole("button", { name: "Subir todo" })).toHaveCount(0);
 
-    await page.goto(`/admin/${pair.tenantB.id}/catalog`);
+    await page.goto(`/admin/businesses/${pair.tenantB.slug}/catalog`);
     await expect(page.getByText(categoryA)).toHaveCount(0);
     await expect(page.getByText(itemA)).toHaveCount(0);
     await page.getByPlaceholder("Nueva categoría").fill(categoryB);
@@ -59,7 +49,7 @@ test.describe("catalog administration", () => {
       .click();
     await expect(page.getByText(categoryB, { exact: true })).toBeVisible();
 
-    await page.goto(`/admin/${pair.tenantA.id}/catalog`);
+    await page.goto(`/admin/businesses/${pair.tenantA.slug}/catalog`);
     await expect(page.getByText(categoryA, { exact: true })).toBeVisible();
     await expect(
       page.getByRole("article").filter({ hasText: itemA }),

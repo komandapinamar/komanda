@@ -24,7 +24,27 @@ vi.mock("@/features/identity/web/session-cookie", () => ({
 
 import { POST } from "@/app/api/v1/auth/register/route";
 
-describe("POST /api/v1/auth/register unexpected errors", () => {
+describe("POST /api/v1/auth/register", () => {
+  it("returns a slug-based backoffice redirect after registration", async () => {
+    register.mockResolvedValueOnce({
+      tenantId: "b5f6da5f-36fc-4856-ac79-92fc94be8388",
+      slug: "pinamar-demo",
+      sessionToken: "test-session",
+    });
+    const response = await POST(
+      new Request("https://komanda.example/api/v1/auth/register", {
+        method: "POST",
+        body: "{}",
+      }),
+    );
+
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({
+      tenantId: "b5f6da5f-36fc-4856-ac79-92fc94be8388",
+      redirectUrl: "/admin/businesses/pinamar-demo",
+    });
+  });
+
   it("does not disclose database error details in the 500 response", async () => {
     register.mockRejectedValueOnce(
       new Error(

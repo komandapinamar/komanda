@@ -9,7 +9,7 @@ function membership(
 ): LiveMembership {
   return {
     id: tenantId,
-    tenantId,
+    tenantId: `id-${tenantId}`,
     role,
     status: "active",
     tenantStatus,
@@ -26,10 +26,10 @@ describe("Backoffice entry", () => {
         membership("new-shop", "owner", "onboarding"),
         membership("active-shop", "owner"),
       ]),
-    ).toBe("/admin/active-shop");
+    ).toBe("/admin/businesses/active-shop");
     expect(
       getBackofficeEntry([membership("new-shop", "owner", "onboarding")]),
-    ).toBe("/admin/new-shop");
+    ).toBe("/admin/businesses/new-shop");
   });
 
   it("preserves the entry flow for employees and accounts without a business", () => {

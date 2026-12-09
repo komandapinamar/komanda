@@ -9,7 +9,7 @@ test("offers camera scanning only in mobile Express Retail and keeps manual savi
   await createPublishedCatalog(page.request, retail, "Retail");
   await createPublishedCatalog(page.request, gastronomy, "Gastronomía");
 
-  await page.goto(`/admin/${retail.id}/catalog`);
+  await page.goto(`/admin/businesses/${retail.slug}/catalog`);
   await page.getByRole("button", { name: "+ Nuevo producto" }).click();
   await expect(page.getByRole("button", { name: "Escanear código" })).toHaveCount(0);
 
@@ -41,7 +41,7 @@ test("offers camera scanning only in mobile Express Retail and keeps manual savi
   expect(response.ok()).toBe(true);
   expect(response.request().postDataJSON()).toMatchObject({ barcode: "0012345678905" });
 
-  await page.goto(`/admin/${gastronomy.id}/catalog`);
+  await page.goto(`/admin/businesses/${gastronomy.slug}/catalog`);
   await page.getByRole("button", { name: "+ Nuevo producto" }).click();
   await expect(page.getByRole("button", { name: "Escanear código" })).toHaveCount(0);
 });

@@ -214,13 +214,8 @@ const payments = {
 } satisfies Record<string, VariableSpec>;
 
 const messaging = {
-  KOMANDA_WHATSAPP_ACCESS_TOKEN: {
-    secret: true,
-    description: "Token de WhatsApp Cloud API.",
-  },
-  KOMANDA_WHATSAPP_PHONE_NUMBER_ID: {
-    description: "Phone number ID de WhatsApp.",
-  },
+  AWS_WHATSAPP_PHONE_NUMBER_ID: { description: "AWS origination phone-number-id." },
+  WHATSAPP_META_API_VERSION: { description: "Supported Graph API version." },
   KOMANDA_WHATSAPP_READY_TEMPLATE: { description: "Template de pedido listo." },
   KOMANDA_WHATSAPP_OWNER_CASH_TEMPLATE: {
     description: "Template de aviso al dueno.",
