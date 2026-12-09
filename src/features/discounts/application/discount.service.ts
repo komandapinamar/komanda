@@ -1,6 +1,6 @@
 import "server-only";
 
-import { withTenantTransaction } from "@/db/tenant-transaction";
+import { withTenantTransaction, type TenantTransaction } from "@/db/tenant-transaction";
 import {
   CreateDiscountSchema,
   UpdateDiscountSchema,
@@ -10,10 +10,19 @@ import {
 } from "@/features/discounts/domain/discount.schemas";
 import { DiscountRepository } from "@/features/discounts/infrastructure/discount.repository";
 import type { TenantContext } from "@/lib/tenant-context/types";
+import { CatalogRepository } from "@/features/catalog/infrastructure/catalog.repository";
 
 export class DiscountNotFoundError extends Error {}
 export class DiscountConflictError extends Error {}
 export class DiscountRuleViolationError extends Error {}
+
+async function ensureScannableEpc(tx: TenantTransaction, tenantId: string, epc?: string | null) {
+  if (!epc) return;
+  const product = await new CatalogRepository(tx, tenantId).findItemByBarcode(epc);
+  if (product && product.itemType !== "weighted") {
+    throw new DiscountConflictError("Ese código de barras ya identifica un producto del catálogo.");
+  }
+}
 
 export class DiscountService {
   constructor(private readonly now: () => Date = () => new Date()) {}
@@ -34,6 +43,7 @@ export class DiscountService {
         );
       }
 
+      await ensureScannableEpc(transaction, context.tenantId, input.epc);
       const created = await repository.create(input);
       return formatDiscountOutput(created, this.now());
     });
@@ -114,6 +124,7 @@ export class DiscountService {
         );
       }
 
+      await ensureScannableEpc(transaction, context.tenantId, input.epc);
       const updated = await repository.update(id, input, expectedVersion);
       if (!updated) {
         throw new DiscountConflictError(

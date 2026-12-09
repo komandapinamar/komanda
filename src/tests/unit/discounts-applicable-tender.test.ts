@@ -19,11 +19,19 @@ import type { DiscountRow } from "@/features/discounts/infrastructure/discount.r
 
 const tenantId = "00000000-0000-4000-8000-000000000001";
 
+it("preserves EPC identifiers, distinguishes unlink from omission and reserves scale labels", () => {
+  expect(UpdateDiscountSchema.parse({ epc: " 001a9 " })).toEqual({ epc: "001a9" });
+  expect(UpdateDiscountSchema.parse({ epc: " " })).toEqual({ epc: null });
+  expect(UpdateDiscountSchema.parse({ name: "Promo" })).not.toHaveProperty("epc");
+  expect(UpdateDiscountSchema.safeParse({ epc: "2000123024509" }).success).toBe(false);
+});
+
 function buildRow(overrides: Partial<DiscountRow> = {}): DiscountRow {
   return {
     id: "00000000-0000-4000-8000-000000000099",
     tenantId,
     code: "EFECTIVO10",
+    epc: null,
     name: "Promo efectivo",
     description: null,
     discountType: "percentage",

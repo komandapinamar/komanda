@@ -44,9 +44,11 @@ type FilterTab = "all" | "active" | "paused" | "expired_exhausted";
 export function AdminDiscountsPanel({
   tenantId,
   initialDiscounts,
+  expressRetail = false,
 }: {
   tenantId: string;
   initialDiscounts: DiscountOutput[];
+  expressRetail?: boolean;
 }) {
   const [discounts, setDiscounts] = useState<DiscountOutput[]>(initialDiscounts);
   const [activeTab, setActiveTab] = useState<FilterTab>("all");
@@ -56,6 +58,7 @@ export function AdminDiscountsPanel({
 
   // Form state
   const [code, setCode] = useState("");
+  const [epc, setEpc] = useState("");
   const [name, setName] = useState("");
   const [description, setDescription] = useState("");
   const [discountType, setDiscountType] = useState<"percentage" | "fixed_amount">("percentage");
@@ -70,6 +73,7 @@ export function AdminDiscountsPanel({
 
   const resetForm = () => {
     setCode("");
+    setEpc("");
     setName("");
     setDescription("");
     setDiscountType("percentage");
@@ -91,6 +95,7 @@ export function AdminDiscountsPanel({
     try {
       const payload: Record<string, unknown> = {
         code: code.trim().toUpperCase(),
+        ...(expressRetail ? { epc: epc.trim() || null } : {}),
         name: name.trim(),
         description: description.trim() || null,
         discountType,
@@ -333,6 +338,23 @@ export function AdminDiscountsPanel({
                           {discount.code}
                         </div>
                         <div className="text-caption-1-regular text-text-secondary">{discount.name}</div>
+                        {expressRetail && <form key={discount.version} onSubmit={async event => {
+                          event.preventDefault();
+                          const epc = String(new FormData(event.currentTarget).get("epc") ?? "").trim();
+                          setActionError(null);
+                          try {
+                            const res = await fetch(`/api/v1/tenants/${tenantId}/discounts/${discount.id}`, {
+                              method: "PATCH", headers: { "Content-Type": "application/json", "If-Match": String(discount.version) },
+                              body: JSON.stringify({ epc: epc || null }),
+                            });
+                            const data = await res.json();
+                            if (!res.ok) throw new Error(data.detail || "No se pudo guardar el EPC.");
+                            setDiscounts(prev => prev.map(d => d.id === discount.id ? data : d));
+                          } catch (err) { setActionError(err instanceof Error ? err.message : "Error al guardar EPC."); }
+                        }}>
+                          <input aria-label={`Código de barras de ${discount.code}`} name="epc" maxLength={128} placeholder="Código de barras / EPC" defaultValue={discount.epc ?? ""} className={inputClass} />
+                          <button type="submit">Guardar EPC</button>
+                        </form>}
                         {discount.applicableTender === "cash" ? (
                           <span className="mt-1 inline-block rounded-md bg-status-lime-background px-2 py-0.5 text-caption-2-semibold text-status-lime-text">
                             Exclusivo Efectivo
@@ -418,6 +440,9 @@ export function AdminDiscountsPanel({
             ) : null}
 
             <form onSubmit={handleCreateDiscount} className="space-y-4 text-body-regular">
+              {expressRetail && <label className="block">Código de barras / EPC (opcional)
+                <input className={inputClass} value={epc} maxLength={128} onChange={event => setEpc(event.target.value)} />
+              </label>}
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="code" className="mb-1.5 block text-body-2-medium text-text-primary">

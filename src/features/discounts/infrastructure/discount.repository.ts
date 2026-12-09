@@ -14,6 +14,7 @@ import type { TenantTransaction } from "@/db/tenant-transaction";
 export type DiscountRow = typeof discounts.$inferSelect;
 
 export type CreateDiscountInput = {
+  epc?: string | null;
   code: string;
   name: string;
   description?: string | null;
@@ -31,6 +32,7 @@ export type CreateDiscountInput = {
 };
 
 export type UpdateDiscountInput = {
+  epc?: string | null;
   name?: string;
   description?: string | null;
   discountValue?: string;
@@ -65,6 +67,7 @@ export class DiscountRepository {
       .values({
         tenantId: this.tenantId,
         code: normalizedCode,
+        epc: input.epc ?? null,
         name: input.name.trim(),
         description: input.description?.trim() ?? null,
         discountType: input.discountType,
@@ -161,6 +164,12 @@ export class DiscountRepository {
     return row ?? null;
   }
 
+  async codeForEpc(epc: string): Promise<string | null> {
+    const [row] = await this.transaction.select({ code: discounts.code }).from(discounts)
+      .where(and(eq(discounts.tenantId, this.tenantId), eq(discounts.epc, epc), isNull(discounts.deletedAt))).limit(1);
+    return row?.code ?? null;
+  }
+
   async list(options?: {
     limit?: number;
     offset?: number;
@@ -219,6 +228,7 @@ export class DiscountRepository {
     };
 
     if (input.name !== undefined) setValues.name = input.name.trim();
+    if (input.epc !== undefined) setValues.epc = input.epc;
     if (input.description !== undefined)
       setValues.description = input.description?.trim() ?? null;
     if (input.discountValue !== undefined)

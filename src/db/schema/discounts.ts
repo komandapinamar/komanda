@@ -12,6 +12,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 import { tenants } from "./platform";
@@ -37,6 +38,7 @@ export const discounts = pgTable(
     id: uuid("id").defaultRandom().primaryKey(),
     tenantId: uuid("tenant_id").notNull(),
     code: text("code").notNull(),
+    epc: text("epc"),
     name: text("name").notNull(),
     description: text("description"),
     discountType: text("discount_type").$type<DiscountType>().notNull(),
@@ -70,6 +72,7 @@ export const discounts = pgTable(
     }).onDelete("restrict"),
     unique("discounts_tenant_id_id_key").on(table.tenantId, table.id),
     unique("discounts_tenant_code_key").on(table.tenantId, table.code),
+    uniqueIndex("discounts_tenant_epc_key").on(table.tenantId, table.epc).where(sql`${table.deletedAt} is null`),
     index("discounts_tenant_active_idx").on(
       table.tenantId,
       table.isActive,
