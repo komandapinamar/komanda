@@ -19,7 +19,7 @@ export class DiscountRuleViolationError extends Error {}
 async function ensureScannableEpc(tx: TenantTransaction, tenantId: string, epc?: string | null) {
   if (!epc) return;
   const product = await new CatalogRepository(tx, tenantId).findItemByBarcode(epc);
-  if (product && product.itemType !== "weighted") {
+  if (product) {
     throw new DiscountConflictError("Ese código de barras ya identifica un producto del catálogo.");
   }
 }
