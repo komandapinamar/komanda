@@ -1,0 +1,23 @@
+name: Validate AWS production infrastructure
+on:
+  pull_request:
+    paths: ['infra/aws/**', '.github/workflows/aws-infra.yml']
+  push:
+    branches: [main]
+    paths: ['infra/aws/**', '.github/workflows/aws-infra.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: infra/aws/production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: opentofu/setup-opentofu@v2
+        with:
+          tofu_version: 1.12.2
+      - run: tofu fmt -check
+      - run: tofu init -backend=false
+      - run: tofu validate

@@ -252,3 +252,5 @@ syntax, the environment profile and the VPS egress path.
 Rollback: deploy the previous image or fix the configuration. Telemetry cannot
 be switched off in `prod`/`stg`, but export failures never block checkout,
 payments or printing. No database migration or API/client change is required.
+
+Production infrastructure: [AWS deployment with OpenTofu](infra/aws/production/README.md).
