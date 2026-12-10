@@ -1,7 +1,5 @@
+import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
+
 export default function OrderLoading() {
-  return (
-    <div>
-      <h1>Loading...</h1>
-    </div>
-  );
+  return <BackofficeLoader label="Cargando pedido" />;
 }
