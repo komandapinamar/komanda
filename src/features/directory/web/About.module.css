@@ -1,6 +1,5 @@
 .page {
   --rim: 16px;
-  --corner: 32px;
   --gutter: clamp(1.25rem, 5vw, 4rem);
   --paper: #101010;
   --ink: #f2efe8;
@@ -18,27 +17,6 @@
   margin-inline: var(--rim);
   overflow: clip;
   background: var(--paper);
-}
-
-:global(html):has(.page),
-:global(body):has(.page) {
-  background-color: #000;
-}
-
-.viewportBorder {
-  position: fixed;
-  inset: 0;
-  z-index: 30;
-  pointer-events: none;
-  border: var(--rim) solid #000;
-  border-bottom-width: calc(var(--rim) + env(safe-area-inset-bottom, 0px));
-  background:
-    radial-gradient(circle at bottom right, transparent calc(var(--corner) - .5px), #000 var(--corner)) top left,
-    radial-gradient(circle at bottom left, transparent calc(var(--corner) - .5px), #000 var(--corner)) top right,
-    radial-gradient(circle at top right, transparent calc(var(--corner) - .5px), #000 var(--corner)) bottom left,
-    radial-gradient(circle at top left, transparent calc(var(--corner) - .5px), #000 var(--corner)) bottom right;
-  background-size: var(--corner) var(--corner);
-  background-repeat: no-repeat;
 }
 
 .wrap {
@@ -342,7 +320,6 @@
 @media (max-width: 47.999rem) {
   .page {
     --rim: 8px;
-    --corner: 24px;
   }
 }
 
