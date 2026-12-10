@@ -1,0 +1,73 @@
+name: Deploy to Cloud Run
+
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: cloud-run-main
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      GCP_PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+      CLOUD_RUN_REGION: ${{ vars.CLOUD_RUN_REGION }}
+      CLOUD_RUN_SERVICE: ${{ vars.CLOUD_RUN_SERVICE }}
+      GAR_LOCATION: ${{ vars.GAR_LOCATION }}
+      GAR_REPOSITORY: ${{ vars.GAR_REPOSITORY }}
+      GCP_WORKLOAD_IDENTITY_PROVIDER: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+      GCP_DEPLOY_SERVICE_ACCOUNT: ${{ vars.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+    steps:
+      - name: Validate deployment configuration
+        run: |
+          for name in GCP_PROJECT_ID CLOUD_RUN_REGION CLOUD_RUN_SERVICE GAR_LOCATION GAR_REPOSITORY GCP_WORKLOAD_IDENTITY_PROVIDER GCP_DEPLOY_SERVICE_ACCOUNT; do
+            if [[ -z "${!name}" ]]; then
+              echo "::error::Missing GitHub Actions variable: $name (see infra/gcp/cloud-run/README.md)"
+              exit 1
+            fi
+          done
+          registry="${GAR_LOCATION}-docker.pkg.dev"
+          image="$registry/$GCP_PROJECT_ID/$GAR_REPOSITORY/komanda"
+          {
+            printf 'REGISTRY=%s\n' "$registry"
+            printf 'IMAGE=%s\n' "$image"
+            printf 'IMAGE_TAG=%s:%s-%s-%s\n' "$image" "$GITHUB_SHA" "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT"
+          } >> "$GITHUB_ENV"
+
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Build the application image
+        run: docker buildx build --platform linux/amd64 --load --tag "$IMAGE_TAG" ./src
+
+      - uses: google-github-actions/auth@7c6bc770dae815cd3e89ee6cdf493a5fab2cc093 # v3
+        with:
+          workload_identity_provider: ${{ env.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ env.GCP_DEPLOY_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db # v3
+
+      - name: Publish image and update the existing service
+        run: |
+          gcloud run services describe "$CLOUD_RUN_SERVICE" \
+            --project="$GCP_PROJECT_ID" --region="$CLOUD_RUN_REGION" >/dev/null
+          gcloud auth configure-docker "$REGISTRY" --quiet
+          docker push "$IMAGE_TAG"
+          image_ref=$(docker image inspect "$IMAGE_TAG" --format '{{range .RepoDigests}}{{println .}}{{end}}' | grep -F "${IMAGE}@sha256:")
+          digest="${image_ref#"$IMAGE"@}"
+          if [[ "$image_ref" != "$IMAGE@$digest" || ! "$digest" =~ ^sha256:[0-9a-f]{64}$ ]]; then
+            echo '::error::Could not resolve the published image digest'
+            exit 1
+          fi
+          gcloud run services update "$CLOUD_RUN_SERVICE" \
+            --project="$GCP_PROJECT_ID" --region="$CLOUD_RUN_REGION" \
+            --image="$image_ref" --quiet
