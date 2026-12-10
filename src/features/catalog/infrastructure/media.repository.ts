@@ -2,6 +2,7 @@ import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { S3Client } from "@aws-sdk/client-s3";
+import { GcsObjectStorage } from "@/lib/object-storage/gcs-object-storage";
 import { mediaAssets } from "@/db/schema";
 import type { TenantTransaction } from "@/db/tenant-transaction";
 import {
@@ -129,6 +130,7 @@ async function resolvePublicUrl(storage: ObjectStorage, storageKey: string) {
 
 export function objectStorageFromEnvironment(): ObjectStorage {
   const bucket = process.env.OBJECT_STORAGE_BUCKET;
+  if (bucket && process.env.OBJECT_STORAGE_PROVIDER === "gcs") return new GcsObjectStorage(bucket);
   const region = process.env.OBJECT_STORAGE_REGION;
   const accessKeyId = process.env.OBJECT_STORAGE_ACCESS_KEY_ID;
   const secretAccessKey = process.env.OBJECT_STORAGE_SECRET_ACCESS_KEY;

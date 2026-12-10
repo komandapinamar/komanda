@@ -52,6 +52,7 @@
     "@aws-sdk/client-s3": "^3.1079.0",
     "@aws-sdk/client-socialmessaging": "^3.1187.0",
     "@aws-sdk/s3-request-presigner": "^3.1079.0",
+    "@google-cloud/storage": "^9.0.0",
     "@mercadopago/sdk-react": "^1.0.7",
     "@opentelemetry/api": "1.9.0",
     "@opentelemetry/api-logs": "0.208.0",
