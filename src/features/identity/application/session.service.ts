@@ -3,6 +3,7 @@ import { createHash, randomBytes } from "node:crypto";
 import type { Role, TenantPreset } from "@/db/schema/platform";
 
 const SESSION_TTL_MS = 8 * 60 * 60 * 1000;
+const ANDROID_SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 export const SESSION_ACTIVITY_INTERVAL_MS = 5 * 60 * 1000;
 
 export type SessionIdentity = {
@@ -111,7 +112,8 @@ export class SessionService {
 
   async issueVerifiedSession(userId: string, metadata: Record<string, unknown> = {}) {
     const token = randomBytes(32).toString("base64url");
-    const expiresAt = new Date(this.now().getTime() + SESSION_TTL_MS);
+    const ttl = metadata.client === "android" ? ANDROID_SESSION_TTL_MS : SESSION_TTL_MS;
+    const expiresAt = new Date(this.now().getTime() + ttl);
     const session = await this.repository.insertSession({
       userId,
       tokenDigest: digestSessionToken(token),

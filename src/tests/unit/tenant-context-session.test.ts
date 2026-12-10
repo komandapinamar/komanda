@@ -148,6 +148,13 @@ describe("revocable session service", () => {
 
     expect(insertedDigest).toBe(digestSessionToken(created.token));
     expect(insertedDigest).not.toContain(created.token);
+    expect(created.expiresAt.toISOString()).toBe("2026-07-05T20:00:00.000Z");
+    const android = await service.create({
+      email: "owner.a@example.test",
+      password: "correct-password",
+      metadata: { client: "android" },
+    });
+    expect(android.expiresAt.toISOString()).toBe("2026-08-04T12:00:00.000Z");
     await expect(
       service.authorizeTenant(created.token, "tenant-a"),
     ).resolves.toEqual(
