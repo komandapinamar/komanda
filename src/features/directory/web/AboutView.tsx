@@ -45,12 +45,13 @@ export function AboutView() {
           <div className={styles.photo}>
             <Image
               src="/images/about-service.webp"
-              alt="Mostrador de una pizzería de noche, con estelas de luz cálida en el pase de pedidos."
+              alt="Mostrador de una pizzería de noche, con estelas de luz en el pase de pedidos."
               fill
               sizes="100vw"
               preload
             />
           </div>
+          <p className={`komanda-logo ${styles.heroBrand}`}>Komanda Business</p>
           <h1 className={styles.heroTitle}>
             <span>Encargate de lo importante,</span>{" "}
             <span>de las comandas nos encargamos nosotros</span>
@@ -87,12 +88,16 @@ export function AboutView() {
           <div className={styles.journeyGrid}>
             <figure className={styles.ticketPhoto}>
               {/* Betül Üstün / Pexels, photo 37539842. */}
-              <Image
-                src="/images/about-printed-orders.webp"
-                alt="Una mano retira una comanda impresa del riel de la cocina."
-                fill
-                sizes="(min-width: 896px) 48vw, 90vw"
-              />
+              <div className={styles.ticketScene}>
+                <Image
+                  src="/images/about-printed-orders.webp"
+                  alt="Una mano coloca la comanda impresa en el riel de la cocina."
+                  fill
+                  sizes="(min-width: 896px) 48vw, 90vw"
+                />
+                <div aria-hidden="true" className={styles.ticketBackdrop} />
+                <div aria-hidden="true" className={styles.ticketHand} />
+              </div>
             </figure>
 
             <ol className={styles.chapters}>
@@ -165,6 +170,10 @@ export function AboutView() {
               Sumar mi comercio <span aria-hidden="true">↗</span>
             </Link>
           </div>
+        </section>
+        <section className={`${styles.wrap} ${styles.pricing}`} aria-labelledby="precios">
+          <h2 id="precios">Precios</h2>
+          <p data-reveal><strong>3%</strong> del bruto registrado en caja.</p>
         </section>
       </main>
 

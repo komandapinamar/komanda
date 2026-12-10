@@ -1,10 +1,10 @@
 .page {
   --gutter: clamp(1.25rem, 5vw, 4rem);
-  --paper: #f4f3f1;
-  --ink: #181818;
-  --muted: #5e5751;
-  --rule: #d8d2ca;
-  --accent: #913e28;
+  --paper: #101010;
+  --ink: #f2efe8;
+  --muted: #bbb9b4;
+  --rule: #434343;
+  --accent: #d3d0c9;
   --motion: cubic-bezier(0.32, 0.72, 0, 1);
   background: #000;
   color: var(--ink);
@@ -72,7 +72,7 @@
   padding: 48px var(--gutter);
   overflow: clip;
   background: #181818;
-  color: var(--paper);
+  color: var(--ink);
 }
 
 .eyebrow {
@@ -110,7 +110,7 @@
 
 .hero .scrollLink {
   background-color: rgb(20 20 24 / 72%);
-  color: var(--paper);
+  color: var(--ink);
 }
 
 .hero .scrollLink:hover {
@@ -126,7 +126,7 @@
   position: absolute;
   z-index: -1;
   inset: 0;
-  background: #272727;
+  background: #000;
 }
 
 .photo::after {
@@ -239,19 +239,19 @@
   gap: 24px;
   padding: clamp(20px, 4vw, 40px);
   border-radius: 24px;
-  background: var(--ink);
-  color: var(--paper);
+  background: #232323;
+  color: var(--ink);
 }
 
 .adoptionChart figcaption { font-weight: 600; }
 .adoptionChart dl { display: grid; gap: 16px; }
-.adoptionChart dt, .adoptionChart p { color: #d8d2ca; font-size: .875rem; }
+.adoptionChart dt, .adoptionChart p { color: #aaa9a5; font-size: .875rem; }
 .adoptionChart dd { display: grid; gap: 8px; }
 .adoptionChart dd span {
   width: var(--share);
   height: 8px;
   border-radius: 9999px;
-  background: #e4c2a9;
+  background: #e3e0da;
   transform-origin: left;
 }
 
@@ -285,7 +285,7 @@
   gap: 24px;
   padding: 48px 24px;
   border-radius: 24px;
-  background: #e9e4dd;
+  background: #202020;
 }
 
 .primaryLink {
@@ -308,11 +308,11 @@
   align-items: baseline;
   gap: 24px;
   padding-block: 48px;
-  color: var(--paper);
+  color: var(--ink);
 }
 
 .footer :global(.komanda-logo) {
-  color: var(--paper);
+  color: var(--ink);
 }
 
 .footer nav {
@@ -487,4 +487,189 @@
 
 @keyframes draw-bar {
   from { transform: scaleX(0); }
+}
+
+.hero { background: #000; }
+.heroBrand { font-size: clamp(2.5rem, 7vw, 7rem); line-height: 1; }
+.heroTitle { font-weight: 400; }
+.photo {
+  inset: 8% 5% 8% 38%;
+  clip-path: polygon(0 0, 30% 0, 30% 68%, 0 68%, 0 0, 33% 0, 66% 0, 66% 100%, 33% 100%, 33% 0, 69% 0, 100% 0, 100% 83%, 69% 83%, 69% 0);
+}
+.photo img, .ticketPhoto img { filter: grayscale(1); }
+.photo::after { background: linear-gradient(90deg, rgb(0 0 0 / 72%), rgb(0 0 0 / 24%)); }
+.pricing { padding-block: clamp(4rem, 10vw, 9rem); }
+.pricing h2 { border-top: 1px solid var(--rule); padding-top: 1rem; font-size: 1.125rem; }
+.pricing p { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 2rem; font-size: clamp(1.4rem, 3vw, 3rem); }
+.pricing strong { font-size: clamp(6rem, 17vw, 15rem); font-weight: 400; line-height: 1.1; letter-spacing: -.075em; }
+@media (max-width: 40rem) {
+  .hero { padding-top: 15rem; }
+  .photo { inset: 2rem 5% auto 15%; height: 12rem; }
+}
+
+.frame {
+  isolation: isolate;
+}
+
+/* The grain stays behind the article so small type remains crisp. */
+.frame::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  opacity: .09;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='144' height='144'%3E%3Cfilter id='grain'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.82' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix type='saturate' values='0'/%3E%3C/filter%3E%3Cpath fill='%23fff' filter='url(%23grain)' d='M0 0h144v144H0z'/%3E%3C/svg%3E");
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) and (mask-composite: add) {
+    .photo {
+      mask-image: linear-gradient(to bottom, black 35%, transparent 65%),
+        radial-gradient(circle, black 29%, transparent 39%);
+      mask-size: 100% 400%, 6px 6px;
+      mask-repeat: no-repeat, repeat;
+      animation: dissolve-to-dots linear both;
+    }
+
+    .photo {
+      animation-timeline: --hero;
+      animation-range: exit 0% exit 85%;
+    }
+
+
+  }
+}
+
+@keyframes dissolve-to-dots {
+  from { mask-position: 0 0%, 0 0; }
+  to { mask-position: 0 100%, 0 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .journeyGrid { view-timeline-name: --order-story; }
+    .photo {
+      animation-name: dissolve-to-dots, spread-panels;
+      animation-timeline: --hero, --hero;
+      animation-range: exit 0% exit 85%, exit 0% exit 85%;
+    }
+
+    .pricing { view-timeline-name: --price; }
+    .pricing h2 { position: relative; border-color: transparent; }
+    .pricing h2::before {
+      content: "";
+      position: absolute;
+      inset: -1px 0 auto;
+      height: 1px;
+      background: var(--ink);
+      transform-origin: left;
+      animation: draw-bar linear both;
+      animation-timeline: --price;
+      animation-range: entry 0% entry 95%;
+    }
+  }
+}
+
+@keyframes spread-panels {
+  to {
+    clip-path: polygon(0 12%, 25% 12%, 25% 78%, 0 78%, 0 12%, 35% 0, 61% 0, 61% 95%, 35% 95%, 35% 0, 74% 18%, 100% 18%, 100% 91%, 74% 91%, 74% 18%);
+  }
+}
+
+
+
+.manifesto {
+  position: relative;
+  isolation: isolate;
+  overflow: clip;
+  border-block: 1px solid #565653;
+  background: #141414;
+  justify-items: start;
+  align-content: center;
+  padding-block: clamp(6rem, 13vw, 12rem);
+  text-align: left;
+}
+
+/* A cropped accordion of folded steel occupies the outer edge of the spread. */
+.manifesto::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -14% -6% -14% 66%;
+  transform: skewY(-18deg);
+  border-left: 1px solid #85847f;
+  background: repeating-linear-gradient(90deg,
+    #101010 0, #393938 1px, #666662 42px, #bcbab3 47px,
+    #464644 48px, #262625 58px, #151515 76px);
+  pointer-events: none;
+}
+
+.manifesto h2 { max-width: min(17ch, 60%); }
+.manifesto .chapterCopy { max-width: min(44ch, 58%); }
+
+@media (max-width: 40rem) {
+  .manifesto { padding-block: 8rem 3.5rem; }
+  .manifesto::before {
+    inset: -4rem -8% auto 20%;
+    height: 9rem;
+    transform: skewY(-8deg);
+    border-bottom: 1px solid #85847f;
+  }
+  .manifesto h2, .manifesto .chapterCopy { max-width: 100%; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .manifesto { view-timeline-name: --steel; }
+    .manifesto::before {
+      animation: steel-shift linear both;
+      animation-timeline: --steel;
+      animation-range: entry 0% exit 100%;
+    }
+  }
+}
+
+@keyframes steel-shift {
+  from { background-position: -76px 0; }
+  to { background-position: 76px 0; }
+}
+
+/* All three photographic layers share the source image's coordinates. */
+.ticketPhoto { container-type: size; background: #181818; }
+.ticketScene {
+  position: absolute;
+  width: max(100cqw, 66.667cqh);
+  aspect-ratio: 2 / 3;
+  left: 50%;
+  top: 54%;
+  transform: translate(-50%, -54%);
+  filter: grayscale(1);
+  --hand-outline: polygon(14.6% 44%, 35.7% 37.7%, 44% 51%, 46% 49%, 55% 45%, 60% 44%, 65% 45%, 75% 50%, 84% 53.7%, 100% 56%, 100% 72.3%, 82% 67%, 76% 65%, 69% 65%, 60% 61%, 58% 64%, 56% 64.7%, 58% 69%, 42% 79.4%, 37% 74%, 29% 64%, 21% 55%, 17% 49%);
+}
+.ticketBackdrop, .ticketHand { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  @supports (animation-timeline: view()) {
+    .ticketBackdrop, .ticketHand {
+      display: block;
+      position: absolute;
+      inset: 0;
+      background-image: url("/images/about-printed-orders.webp");
+      clip-path: var(--hand-outline);
+    }
+    .ticketBackdrop {
+      background: var(--paper);
+    }
+    .ticketHand {
+      background-size: 100% 100%;
+      animation: place-ticket linear both;
+      animation-timeline: --order-story;
+      animation-range: entry 10% cover 52%;
+    }
+  }
+}
+@keyframes place-ticket {
+  from { transform: translate(22%, 20%) rotate(6deg); }
+  80% { transform: translate(1%, 2%) rotate(-1deg); }
+  to { transform: none; }
 }
