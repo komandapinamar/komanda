@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildStorefrontUrl } from "@/features/tenancy/utils/storefront-url";
+import { storefrontSeoUrl } from "@/lib/config/public-seo";
 import {
   buildGoogleMapsDirectUrl,
   parseLocationAddress,
@@ -56,6 +57,21 @@ describe("buildStorefrontUrl", () => {
       rootDomain: "komanda.app",
     });
     expect(url).toBe("https://tenant-mock.komanda.app");
+  });
+});
+
+describe("canonical storefront URL used by the menu QR", () => {
+  it.each([
+    ["https://kda.ar", "https://demo-store.kda.ar/"],
+    ["https://test.kda.ar", "https://demo-store.test.kda.ar/"],
+    ["http://127.0.0.1:3000", "http://demo-store.localhost:3000/"],
+  ])("uses the configured public origin %s", (origin, expected) => {
+    vi.stubEnv("KOMANDA_PUBLIC_BASE_URL", origin);
+    try {
+      expect(storefrontSeoUrl("demo-store", "/")).toBe(expected);
+    } finally {
+      vi.unstubAllEnvs();
+    }
   });
 });
 
