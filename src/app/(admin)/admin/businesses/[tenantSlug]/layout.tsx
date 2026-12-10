@@ -1,4 +1,4 @@
-import { buildStorefrontUrl } from "@/features/tenancy/utils/storefront-url";
+import { storefrontSeoUrl } from "@/lib/config/public-seo";
 import { BusinessWelcome } from "@/features/tenancy/web/BusinessWelcome";
 import fitStyles from "@/features/analytics/web/DashboardViewport.module.css";
 import { RiArrowDownSLine, RiStore2Line } from "@remixicon/react";
@@ -78,7 +78,7 @@ export default async function TenantAdminLayout({
         className={`${fitStyles.shell} flex min-h-dvh bg-[#0f1011] pb-[env(safe-area-inset-bottom)] text-white`}
       >
         <AdminNavShell
-          menuUrl={buildStorefrontUrl(tenantSlug, { rootDomain: "kda.ar" })}
+          menuUrl={storefrontSeoUrl(tenantSlug, "/")}
           tenantSlug={tenantSlug}
           role={membership.role}
           email={session.email}
