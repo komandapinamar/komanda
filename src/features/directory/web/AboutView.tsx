@@ -2,6 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { CSSProperties } from "react";
 import { DirectoryHeader } from "@/features/directory/web/DirectoryHeader";
+import borderStyles from "./ViewportBorder.module.css";
 import styles from "./About.module.css";
 
 const manifesto = "En pleno servicio, tu equipo tiene que saber qué entró, qué falta y qué ya puede entregar.";
@@ -38,7 +39,7 @@ export function AboutView() {
     <div className={styles.page} lang="es-AR">
       <a href="#contenido" className={styles.skipLink}>Saltar al contenido</a>
       <DirectoryHeader currentPage="about" />
-      <div className={styles.viewportBorder} aria-hidden="true" />
+      <div className={borderStyles.viewportBorder} aria-hidden="true" />
 
       <main id="contenido" tabIndex={-1} className={styles.frame}>
         <section className={styles.hero}>

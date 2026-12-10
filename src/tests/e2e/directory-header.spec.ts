@@ -42,9 +42,10 @@ for (const width of [320, 360, 390, 640, 1280]) {
     await expect(border).toHaveCSS("position", "fixed");
     const borderBox = (await border.boundingBox())!;
     const inset = width < 768 ? 8 : 16;
-    expect(borderBox.x).toBe(inset);
-    expect(borderBox.y).toBe(inset);
-    expect(borderBox.width).toBe(width - inset * 2);
+    await expect(border).toHaveCSS("border-left-width", inset + "px");
+    expect(borderBox.x).toBe(0);
+    expect(borderBox.y).toBe(0);
+    expect(borderBox.width).toBe(width);
   });
 }
 
@@ -63,9 +64,8 @@ test("directory preserves its original animated background and content inside a 
     await expect(card).toHaveCSS("background-color", "rgb(0, 0, 0)");
   }
   const frame = page.locator("main").locator("..");
-  await expect(frame).toHaveCSS("border-top-color", "rgb(0, 0, 0)");
-  await expect(frame).toHaveCSS("border-top-width", "2px");
-  await expect(frame).toHaveCSS("border-radius", "32px");
+  await expect(page.getByTestId("directory-viewport-border")).toHaveCSS("border-top-color", "rgb(0, 0, 0)");
+  await expect(frame).toHaveCSS("border-top-width", "0px");
   await expect(page.locator('img[src*="directory-restaurant"]')).toHaveCount(0);
   await expect(page.getByText("Algo rico, cerca tuyo.")).toHaveCount(0);
 });

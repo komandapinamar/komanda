@@ -1,0 +1,26 @@
+:global(html):has(.viewportBorder),
+:global(body):has(.viewportBorder) {
+  background-color: #000;
+}
+
+.viewportBorder {
+  --rim: 16px;
+  --corner: 32px;
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  pointer-events: none;
+  border: var(--rim) solid #000;
+  border-bottom-width: calc(var(--rim) + env(safe-area-inset-bottom, 0px));
+  background:
+    radial-gradient(circle at bottom right, transparent calc(var(--corner) - .5px), #000 var(--corner)) top left,
+    radial-gradient(circle at bottom left, transparent calc(var(--corner) - .5px), #000 var(--corner)) top right,
+    radial-gradient(circle at top right, transparent calc(var(--corner) - .5px), #000 var(--corner)) bottom left,
+    radial-gradient(circle at top left, transparent calc(var(--corner) - .5px), #000 var(--corner)) bottom right;
+  background-size: var(--corner) var(--corner);
+  background-repeat: no-repeat;
+}
+
+@media (max-width: 767px) {
+  .viewportBorder { --rim: 8px; --corner: 24px; }
+}

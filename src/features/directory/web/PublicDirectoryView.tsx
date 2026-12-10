@@ -12,6 +12,7 @@ import { OpeningHoursSummary } from "@/features/directory/web/OpeningHoursSummar
 import { AsciiVideoOverlay } from "@/features/directory/web/AsciiVideoOverlay";
 import { DirectoryHeader } from "@/features/directory/web/DirectoryHeader";
 import { buildStorefrontUrl } from "@/features/tenancy/utils/storefront-url";
+import borderStyles from "./ViewportBorder.module.css";
 import styles from "./DirectoryLanding.module.css";
 
 export type DirectoryTenantItem = PublicDirectoryTenant & {
@@ -120,7 +121,7 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
   return (
     <div className="relative flex min-h-svh flex-col justify-between overflow-x-clip bg-black text-[#f4f3f1] antialiased">
       <DirectoryHeader />
-      <div className={styles.viewportBorder} aria-hidden="true" data-testid="directory-viewport-border" />
+      <div className={borderStyles.viewportBorder} aria-hidden="true" data-testid="directory-viewport-border" />
       <div className={`${styles.frame} relative z-10 flex min-h-svh flex-1 flex-col justify-between`}>
         <div className="pointer-events-none fixed inset-x-0 top-0 -z-10 h-dvh overflow-hidden bg-[#f4f3f1] md:h-svh">
           <AsciiVideoOverlay />
