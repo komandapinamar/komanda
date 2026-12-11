@@ -41,10 +41,10 @@ export async function runOutboxDispatchScript() {
   const { dispatchOutboxOnce } = await import(
     "@/workers/outbox/outbox-dispatch-worker"
   );
-  const { getEnabledWhatsAppNotifications } = await import(
+  const { isWhatsAppEnabled } = await import(
     "@/features/orders/infrastructure/whatsapp.client"
   );
-  const notifications = getEnabledWhatsAppNotifications();
+  const whatsappEnabled = isWhatsAppEnabled();
 
   const once = process.argv.includes("--once");
   const intervalMs = parseWorkerInterval(
@@ -60,17 +60,12 @@ export async function runOutboxDispatchScript() {
   let nextNotificationsAt = 0;
   async function runRound() {
     const result = await dispatchOutboxOnce({ batchSize });
-    if ((!notifications.ready && !notifications.ownerCash) ||
-        Date.now() < nextNotificationsAt) return result;
+    if (!whatsappEnabled || Date.now() < nextNotificationsAt) return result;
     nextNotificationsAt = Date.now() + 300_000;
-    if (notifications.ready) {
-      const { dispatchReadyWhatsApp } = await import("@/features/orders/application/dispatch-ready-whatsapp.job");
-      await dispatchReadyWhatsApp(batchSize);
-    }
-    if (notifications.ownerCash) {
-      const { dispatchOwnerCashWhatsApp } = await import("@/features/orders/application/dispatch-owner-cash-whatsapp.job");
-      await dispatchOwnerCashWhatsApp(batchSize);
-    }
+    const { dispatchReadyWhatsApp } = await import("@/features/orders/application/dispatch-ready-whatsapp.job");
+    await dispatchReadyWhatsApp(batchSize);
+    const { dispatchOwnerCashWhatsApp } = await import("@/features/orders/application/dispatch-owner-cash-whatsapp.job");
+    await dispatchOwnerCashWhatsApp(batchSize);
     return result;
   }
 

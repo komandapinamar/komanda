@@ -3,8 +3,8 @@
 El worker `outbox:dispatch` de Komanda puede enviar avisos de **pedido listo**
 y **pedido en efectivo pendiente** mediante Cloud Run y la WhatsApp Cloud API
 de Meta. Komanda conserva el consentimiento, las reglas por negocio, la cola y
-los reintentos. El relay no usa la base de datos ni almacena mensajes. AWS
-sigue siendo el transporte por defecto; no se migra el backend a GCP.
+los reintentos. El relay no usa la base de datos ni almacena mensajes.
+WhatsApp está desactivado por defecto; no se migra el backend a GCP.
 
 ## Preparación
 
@@ -16,8 +16,8 @@ sigue siendo el transporte por defecto; no se migra el backend a GCP.
    un número propio que reciba SMS o llamadas.
    Prepará su **Phone Number ID** (no el identificador de AWS) y un token de usuario del sistema con permiso
    `whatsapp_business_messaging` y acceso al número. Elegí una versión de Graph
-   API soportada. Si el número está vinculado a AWS, verificá con Meta si se
-   puede reutilizar; no desvincules el número de producción para probar.
+   API soportada. Si el número ya está vinculado a otro proveedor, verificá con
+   Meta si se puede reutilizar; no desvincules el número de producción para probar.
 2. Aprobá dos plantillas en `es_AR`: pedido listo (número de compra) y efectivo
    pendiente (negocio, número de compra, importe/moneda y artículos, en ese
    orden). Usá remitente, plantillas y secretos separados para test.
@@ -116,6 +116,7 @@ Komanda no recibe confirmación, el reintento puede producir un duplicado.
 Antes del cambio en producción, revisá los eventos pendientes antiguos y
 detené cualquier dispatcher independiente de WhatsApp. Para pausar los avisos
 sin detener el resto de la outbox, configurá `KOMANDA_WHATSAPP_PROVIDER=off` y
-reiniciá. Para volver a AWS, usá `aws` y conservá su configuración y número
-habilitados. Para rotar el bearer, pausá primero, desplegá la nueva versión del
+reiniciá. Retirá las variables del transporte anterior antes de actualizar el
+worker: `KOMANDA_WHATSAPP_PROVIDER` solo admite `cloud_run` u `off`. Para rotar
+el bearer, pausá primero, desplegá la nueva versión del
 secreto, actualizá el valor en Komanda y reanudá.

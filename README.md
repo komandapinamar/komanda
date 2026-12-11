@@ -166,7 +166,8 @@ CNAME in Cloudflare as **DNS only**, then run Verify in Resend. The failure is
 logged as `[password-recovery] delivery failed:` with the provider message while
 the public endpoint keeps answering generically to avoid account enumeration.
 
-Order notifications use AWS End User Messaging Social through the shared outbox process. See the [AWS production runbook](infra/aws/production/README.md) for setup.
+WhatsApp order notifications are off by default. To enable them in the shared
+outbox process, see the [Cloud Run and Meta setup guide](infra/gcp/whatsapp/README.md).
 
 # Infrasture and use cases
 
@@ -228,4 +229,5 @@ Rollback: deploy the previous image or fix the configuration. Telemetry cannot
 be switched off in `prod`/`stg`, but export failures never block checkout,
 payments or printing. No database migration or API/client change is required.
 
-Production infrastructure: [AWS deployment with OpenTofu](infra/aws/production/README.md).
+Production infrastructure and deployment environments are documented in
+`docs/entornos.md` in the Komanda workspace repository.

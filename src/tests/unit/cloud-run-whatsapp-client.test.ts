@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from "vitest";
-import { getEnabledWhatsAppNotifications, sendOwnerCashPendingWhatsApp, sendReadyWhatsApp } from "@/features/orders/infrastructure/whatsapp.client";
+import { isWhatsAppEnabled, sendOwnerCashPendingWhatsApp, sendReadyWhatsApp } from "@/features/orders/infrastructure/whatsapp.client";
 
 const token = "a".repeat(64);
 const phone = "5491100000000";
@@ -14,7 +14,7 @@ it("enables both notifications and submits only their required fields to Cloud R
   const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", send);
 
-  expect(getEnabledWhatsAppNotifications()).toEqual({ ready: true, ownerCash: true });
+  expect(isWhatsAppEnabled()).toBe(true);
   await sendReadyWhatsApp(phone, "123");
   await sendOwnerCashPendingWhatsApp({ phone, business: "Local", purchaseNumber: "123", amount: "100 ARS", items: "Pizza" });
 
@@ -39,13 +39,13 @@ it("does not send credentials to a non-Cloud Run host", async () => {
   vi.stubEnv("KOMANDA_WHATSAPP_RELAY_URL", "https://komanda-test.run.app.example.com");
   const send = vi.fn();
   vi.stubGlobal("fetch", send);
-  expect(() => getEnabledWhatsAppNotifications()).toThrow("not configured");
+  expect(() => isWhatsAppEnabled()).toThrow("not configured");
   await expect(sendReadyWhatsApp(phone, "123")).rejects.toThrow("not configured");
   expect(send).not.toHaveBeenCalled();
 });
 
-it("pauses both notification types in off mode", async () => {
-  vi.stubEnv("KOMANDA_WHATSAPP_PROVIDER", "off");
-  expect(getEnabledWhatsAppNotifications()).toEqual({ ready: false, ownerCash: false });
+it.each(["off", undefined])("does not send unless explicitly enabled (provider=%s)", async provider => {
+  vi.stubEnv("KOMANDA_WHATSAPP_PROVIDER", provider);
+  expect(isWhatsAppEnabled()).toBe(false);
   await expect(sendReadyWhatsApp(phone, "123")).rejects.toThrow("disabled");
 });

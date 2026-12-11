@@ -214,15 +214,9 @@ const payments = {
 } satisfies Record<string, VariableSpec>;
 
 const messaging = {
-  KOMANDA_WHATSAPP_PROVIDER: { description: "Transporte WhatsApp: aws (por defecto), cloud_run u off." },
+  KOMANDA_WHATSAPP_PROVIDER: { description: "Transporte WhatsApp: cloud_run u off (por defecto)." },
   KOMANDA_WHATSAPP_RELAY_URL: { description: "Origen HTTPS del relay Cloud Run." },
   KOMANDA_WHATSAPP_RELAY_TOKEN: { secret: true, description: "Token de servicio del relay Cloud Run." },
-  AWS_WHATSAPP_PHONE_NUMBER_ID: { description: "AWS origination phone-number-id." },
-  WHATSAPP_META_API_VERSION: { description: "Supported Graph API version." },
-  KOMANDA_WHATSAPP_READY_TEMPLATE: { description: "Template de pedido listo." },
-  KOMANDA_WHATSAPP_OWNER_CASH_TEMPLATE: {
-    description: "Template de aviso al dueno.",
-  },
 } satisfies Record<string, VariableSpec>;
 
 const jobs = {
