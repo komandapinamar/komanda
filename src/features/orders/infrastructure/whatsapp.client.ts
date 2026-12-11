@@ -3,12 +3,15 @@ import "server-only";
 type NotificationKind = "order_ready" | "owner_cash_pending";
 
 function getTransport() {
-  const provider = process.env.KOMANDA_WHATSAPP_PROVIDER || "off";
+  const selectedProvider = process.env.KOMANDA_WHATSAPP_PROVIDER;
+  const provider = selectedProvider || "cloud_run";
   if (provider === "off") return null;
   if (provider !== "cloud_run") throw new Error("Invalid WhatsApp provider.");
 
   const url = process.env.KOMANDA_WHATSAPP_RELAY_URL ?? "";
   const token = process.env.KOMANDA_WHATSAPP_RELAY_TOKEN ?? "";
+  // An unprovisioned environment must still be able to run the shared outbox.
+  if (!selectedProvider && !url && !token) return null;
   if (!/^https:\/\/[a-z0-9-]+(?:\.[a-z0-9-]+)*\.run\.app\/?$/.test(url) || !/^[a-f0-9]{64}$/.test(token)) {
     throw new Error("WhatsApp Cloud Run relay is not configured.");
   }

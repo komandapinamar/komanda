@@ -4,7 +4,8 @@ El worker `outbox:dispatch` de Komanda puede enviar avisos de **pedido listo**
 y **pedido en efectivo pendiente** mediante Cloud Run y la WhatsApp Cloud API
 de Meta. Komanda conserva el consentimiento, las reglas por negocio, la cola y
 los reintentos. El relay no usa la base de datos ni almacena mensajes.
-WhatsApp está desactivado por defecto; no se migra el backend a GCP.
+El worker usa Cloud Run por defecto cuando se configuran la URL y el bearer;
+no se migra el backend a GCP.
 
 ## Preparación
 
@@ -57,6 +58,9 @@ plantillas de producción. Probalo primero con un `POST /v1/messages` autenticad
 (ver contrato abajo), `kind=order_ready` y `values=["1"]`, y confirmá la
 recepción en el celular autorizado. Si conectás Komanda, usá solo un worker de
 test con pedidos y destinatarios de prueba; no lo apuntes desde producción.
+Si el sandbox vive en el proyecto GCP de producción (`cloudkomanda`), conservá
+el nombre `komanda-whatsapp-test` y sus credenciales separadas. Eso no activa
+avisos de clientes.
 Para usar el número propio después, desplegá el servicio live por separado y
 cambiá la URL y el bearer del worker correspondiente.
 
@@ -85,15 +89,16 @@ necesita otro mecanismo de invocación. No compartas el bearer con los clientes.
 Configurá y reiniciá el worker de Komanda:
 
 ```dotenv
-KOMANDA_WHATSAPP_PROVIDER=cloud_run
 KOMANDA_WHATSAPP_RELAY_URL=https://tu-servicio.run.app
 KOMANDA_WHATSAPP_RELAY_TOKEN=
 ```
 
 Usá el origen `run.app` devuelto por Cloud Run y cargá el valor de
 `whatsapp-relay-token` desde el gestor de secretos de Komanda. El token de Meta y
-los nombres de plantilla se configuran **solo en el relay**. `cloud_run`
-habilita ambos avisos; con configuración inválida no arranca el worker.
+los nombres de plantilla se configuran **solo en el relay**. Con URL y bearer
+válidos se habilitan ambos avisos automáticamente. Sin ninguno de los dos y
+sin un proveedor explícito, el worker sigue procesando la outbox sin enviar
+WhatsApp. Una configuración incompleta o inválida impide que arranque el worker.
 
 ## Contrato y verificación
 

@@ -214,7 +214,7 @@ const payments = {
 } satisfies Record<string, VariableSpec>;
 
 const messaging = {
-  KOMANDA_WHATSAPP_PROVIDER: { description: "Transporte WhatsApp: cloud_run u off (por defecto)." },
+  KOMANDA_WHATSAPP_PROVIDER: { description: "Transporte WhatsApp: cloud_run por defecto si el relay está configurado; off para pausar." },
   KOMANDA_WHATSAPP_RELAY_URL: { description: "Origen HTTPS del relay Cloud Run." },
   KOMANDA_WHATSAPP_RELAY_TOKEN: { secret: true, description: "Token de servicio del relay Cloud Run." },
 } satisfies Record<string, VariableSpec>;

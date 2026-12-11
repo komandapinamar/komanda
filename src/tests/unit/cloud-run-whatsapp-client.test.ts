@@ -5,12 +5,12 @@ const token = "a".repeat(64);
 const phone = "5491100000000";
 
 beforeEach(() => {
-  vi.stubEnv("KOMANDA_WHATSAPP_PROVIDER", "cloud_run");
+  vi.stubEnv("KOMANDA_WHATSAPP_PROVIDER", undefined);
   vi.stubEnv("KOMANDA_WHATSAPP_RELAY_URL", "https://komanda-test.run.app/");
   vi.stubEnv("KOMANDA_WHATSAPP_RELAY_TOKEN", token);
 });
 
-it("enables both notifications and submits only their required fields to Cloud Run", async () => {
+it("uses Cloud Run by default and submits only the required fields for both notifications", async () => {
   const send = vi.fn<typeof fetch>().mockResolvedValue(new Response(null, { status: 204 }));
   vi.stubGlobal("fetch", send);
 
@@ -44,8 +44,16 @@ it("does not send credentials to a non-Cloud Run host", async () => {
   expect(send).not.toHaveBeenCalled();
 });
 
-it.each(["off", undefined])("does not send unless explicitly enabled (provider=%s)", async provider => {
-  vi.stubEnv("KOMANDA_WHATSAPP_PROVIDER", provider);
+it("allows explicitly pausing a configured relay", async () => {
+  vi.stubEnv("KOMANDA_WHATSAPP_PROVIDER", "off");
   expect(isWhatsAppEnabled()).toBe(false);
   await expect(sendReadyWhatsApp(phone, "123")).rejects.toThrow("disabled");
+});
+
+it("leaves the shared outbox running when no relay is provisioned", async () => {
+  vi.stubEnv("KOMANDA_WHATSAPP_RELAY_URL", undefined);
+  vi.stubEnv("KOMANDA_WHATSAPP_RELAY_TOKEN", undefined);
+  expect(isWhatsAppEnabled()).toBe(false);
+  vi.stubEnv("KOMANDA_WHATSAPP_PROVIDER", "cloud_run");
+  expect(() => isWhatsAppEnabled()).toThrow("not configured");
 });

@@ -166,8 +166,8 @@ CNAME in Cloudflare as **DNS only**, then run Verify in Resend. The failure is
 logged as `[password-recovery] delivery failed:` with the provider message while
 the public endpoint keeps answering generically to avoid account enumeration.
 
-WhatsApp order notifications are off by default. To enable them in the shared
-outbox process, see the [Cloud Run and Meta setup guide](infra/gcp/whatsapp/README.md).
+WhatsApp order notifications use Cloud Run by default once the relay URL and
+token are configured. See the [Cloud Run and Meta setup guide](infra/gcp/whatsapp/README.md).
 
 # Infrasture and use cases
 
