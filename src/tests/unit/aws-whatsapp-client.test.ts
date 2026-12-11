@@ -1,14 +1,16 @@
 import { afterEach, expect, it, vi } from "vitest";
 import { SocialMessagingClient } from "@aws-sdk/client-socialmessaging";
-import { sendOwnerCashPendingWhatsApp, sendReadyWhatsApp } from "@/features/orders/infrastructure/whatsapp.client";
+import { getEnabledWhatsAppNotifications, sendOwnerCashPendingWhatsApp, sendReadyWhatsApp } from "@/features/orders/infrastructure/whatsapp.client";
 
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
 it("submits both approved templates through the AWS sender with their original parameter order", async () => {
+  vi.stubEnv("KOMANDA_WHATSAPP_PROVIDER", undefined);
   vi.stubEnv("AWS_WHATSAPP_PHONE_NUMBER_ID", "phone-number-id-test");
   vi.stubEnv("WHATSAPP_META_API_VERSION", "v23.0");
   vi.stubEnv("KOMANDA_WHATSAPP_READY_TEMPLATE", "ready");
   vi.stubEnv("KOMANDA_WHATSAPP_OWNER_CASH_TEMPLATE", "cash");
+  expect(getEnabledWhatsAppNotifications()).toEqual({ ready: true, ownerCash: true });
   const send = vi.spyOn(SocialMessagingClient.prototype, "send").mockImplementation(async () => ({ messageId: "submitted" }));
   await sendReadyWhatsApp("5491100000000", "123");
   await sendOwnerCashPendingWhatsApp({ phone: "5491100000000", business: "Local", purchaseNumber: "123", amount: "100 ARS", items: "Pizza" });

@@ -25,6 +25,9 @@ preserves queued events. At cutover stop any previously deployed standalone
 WhatsApp process before enabling the shared sender. Review stale pending events
 first. Keep the local print agent at the restaurant.
 
+For an alternative transport that does not require AWS End User Messaging
+Social, see [WhatsApp with Cloud Run](../../gcp/whatsapp/README.md).
+
 Budget at 730 hours/month: approximately USD 50.90 fixed for EC2, EBS, IPv4,
 RDS, RDS storage and one existing Route 53 zone. Allow roughly USD 55–65/month
 with light variable usage before WhatsApp, taxes, and domain renewal. Message

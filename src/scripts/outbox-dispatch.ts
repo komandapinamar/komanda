@@ -41,6 +41,10 @@ export async function runOutboxDispatchScript() {
   const { dispatchOutboxOnce } = await import(
     "@/workers/outbox/outbox-dispatch-worker"
   );
+  const { getEnabledWhatsAppNotifications } = await import(
+    "@/features/orders/infrastructure/whatsapp.client"
+  );
+  const notifications = getEnabledWhatsAppNotifications();
 
   const once = process.argv.includes("--once");
   const intervalMs = parseWorkerInterval(
@@ -56,14 +60,14 @@ export async function runOutboxDispatchScript() {
   let nextNotificationsAt = 0;
   async function runRound() {
     const result = await dispatchOutboxOnce({ batchSize });
-    if (!process.env.AWS_WHATSAPP_PHONE_NUMBER_ID || !process.env.WHATSAPP_META_API_VERSION ||
+    if ((!notifications.ready && !notifications.ownerCash) ||
         Date.now() < nextNotificationsAt) return result;
     nextNotificationsAt = Date.now() + 300_000;
-    if (process.env.KOMANDA_WHATSAPP_READY_TEMPLATE) {
+    if (notifications.ready) {
       const { dispatchReadyWhatsApp } = await import("@/features/orders/application/dispatch-ready-whatsapp.job");
       await dispatchReadyWhatsApp(batchSize);
     }
-    if (process.env.KOMANDA_WHATSAPP_OWNER_CASH_TEMPLATE) {
+    if (notifications.ownerCash) {
       const { dispatchOwnerCashWhatsApp } = await import("@/features/orders/application/dispatch-owner-cash-whatsapp.job");
       await dispatchOwnerCashWhatsApp(batchSize);
     }
