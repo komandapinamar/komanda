@@ -60,7 +60,7 @@ export function createRelay(env = process.env, send = fetch) {
         body: JSON.stringify({
           messaging_product: "whatsapp",
           recipient_type: "individual",
-          to: input.phone,
+          to: `+${input.phone}`,
           type: "template",
           template: {
             name: template,

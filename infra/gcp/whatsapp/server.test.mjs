@@ -37,7 +37,7 @@ test("submits only approved templates and accepts Meta message IDs", async t => 
     assert.equal(init.headers.Authorization, "Bearer test-only");
     assert.equal(init.redirect, "error");
     const payload = JSON.parse(init.body);
-    assert.equal(payload.to, ready.phone);
+    assert.equal(payload.to, `+${ready.phone}`);
     assert.equal(payload.type, "template");
     assert.equal(payload.template.language.code, "es_AR");
     return [payload.template.name, payload.template.components[0].parameters.map(p => p.text)];

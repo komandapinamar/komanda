@@ -8,8 +8,13 @@ sigue siendo el transporte por defecto; no se migra el backend a GCP.
 
 ## Preparación
 
-1. En Meta, prepará el número de WhatsApp Business, su **Phone Number ID**
-   (no el identificador de AWS) y un token de usuario del sistema con permiso
+1. Cloud Run aloja el relay pero no asigna un número telefónico. Para una
+   prueba inicial, [Meta genera un número de test](https://developers.facebook.com/documentation/business-messaging/whatsapp/get-started)
+   y permite enviar `hello_world` desde su panel a un destinatario autorizado.
+   Eso verifica el número y el acceso a Meta, no el flujo de pedidos de Komanda.
+   Para producción, [registrá y verificá en Meta](https://developers.facebook.com/documentation/business-messaging/whatsapp/business-phone-numbers/phone-numbers)
+   un número propio que reciba SMS o llamadas.
+   Prepará su **Phone Number ID** (no el identificador de AWS) y un token de usuario del sistema con permiso
    `whatsapp_business_messaging` y acceso al número. Elegí una versión de Graph
    API soportada. Si el número está vinculado a AWS, verificá con Meta si se
    puede reutilizar; no desvincules el número de producción para probar.
@@ -65,7 +70,8 @@ habilita ambos avisos; con configuración inválida no arranca el worker.
 
 `POST /v1/messages` requiere `Authorization: Bearer <RELAY_TOKEN>` y
 `Content-Type: application/json`. Acepta `{ kind, phone, values }`; `phone` es
-un celular argentino `549` + 10 dígitos. `kind` admite `order_ready` (una
+un celular argentino `549` + 10 dígitos. El relay antepone `+` al enviarlo a
+Meta, incluso si el remitente tiene otro código de país. `kind` admite `order_ready` (una
 variable) y `owner_cash_pending` (cuatro variables). El caller no elige la
 plantilla ni puede enviar un mensaje de texto libre. `204` indica que Meta
 devolvió un ID, **no** que el mensaje llegó. Un fallo de Meta devuelve `502`
