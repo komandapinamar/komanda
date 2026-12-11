@@ -3,14 +3,19 @@ import { createServer } from "node:http";
 import { pathToFileURL } from "node:url";
 
 const MAX_BYTES = 16 * 1024;
+const argentineMobile = /^549[1-9][0-9]{9}$/;
 
 export function createRelay(env = process.env, send = fetch) {
   const { RELAY_TOKEN, META_ACCESS_TOKEN, META_PHONE_NUMBER_ID, META_GRAPH_VERSION } = env;
   const readyTemplate = env.META_READY_TEMPLATE ?? "";
   const ownerTemplate = env.META_OWNER_CASH_TEMPLATE ?? "";
+  const mode = env.META_MODE ?? "live";
+  const testRecipient = env.META_TEST_RECIPIENT ?? "";
+  const validMode = mode === "test" ? argentineMobile.test(testRecipient) && !readyTemplate && !ownerTemplate :
+    mode === "live" && !testRecipient && [readyTemplate, ownerTemplate].every(name => /^[a-z0-9_]+$/.test(name));
   if (!/^[a-f0-9]{64}$/.test(RELAY_TOKEN ?? "") || !/^\S+$/.test(META_ACCESS_TOKEN ?? "") ||
       !/^\d+$/.test(META_PHONE_NUMBER_ID ?? "") || !/^v\d+\.\d+$/.test(META_GRAPH_VERSION ?? "") ||
-      ![readyTemplate, ownerTemplate].every(name => /^[a-z0-9_]+$/.test(name))) {
+      !validMode) {
     throw new Error("Invalid WhatsApp relay configuration.");
   }
 
@@ -43,14 +48,22 @@ export function createRelay(env = process.env, send = fetch) {
       return finish(400);
     }
 
-    const template = input?.kind === "order_ready" ? readyTemplate :
-      input?.kind === "owner_cash_pending" ? ownerTemplate : null;
-    if (!template || Object.keys(input).length !== 3 ||
-        typeof input.phone !== "string" || !/^549[1-9][0-9]{9}$/.test(input.phone) ||
-        !Array.isArray(input.values) || input.values.length !== (input.kind === "order_ready" ? 1 : 4) ||
+    const expectedValues = input?.kind === "order_ready" ? 1 : input?.kind === "owner_cash_pending" ? 4 : 0;
+    if (!expectedValues || Object.keys(input).length !== 3 ||
+        typeof input.phone !== "string" || !argentineMobile.test(input.phone) ||
+        !Array.isArray(input.values) || input.values.length !== expectedValues ||
         !input.values.every(value => typeof value === "string" && value.trim() && value.length <= 1024)) {
       return finish(400);
     }
+    if (mode === "test" && input.phone !== testRecipient) return finish(403);
+
+    const template = mode === "test" ? { name: "hello_world", language: { code: "en_US" } } : {
+      name: input.kind === "order_ready" ? readyTemplate : ownerTemplate,
+      language: { code: "es_AR" },
+      components: [{ type: "body", parameters: input.values.map(value => ({
+        type: "text", text: value.trim().replace(/\s+/gu, " "),
+      })) }],
+    };
 
     try {
       const result = await send(endpoint, {
@@ -62,13 +75,7 @@ export function createRelay(env = process.env, send = fetch) {
           recipient_type: "individual",
           to: `+${input.phone}`,
           type: "template",
-          template: {
-            name: template,
-            language: { code: "es_AR" },
-            components: [{ type: "body", parameters: input.values.map(value => ({
-              type: "text", text: value.trim().replace(/\s+/gu, " "),
-            })) }],
-          },
+          template,
         }),
         signal: AbortSignal.timeout(10_000),
       });

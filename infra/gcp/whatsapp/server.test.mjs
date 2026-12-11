@@ -13,8 +13,8 @@ const env = {
 };
 const ready = { kind: "order_ready", phone: "5491100000000", values: ["123"] };
 
-async function start(t, send) {
-  const server = createRelay(env, send).listen(0, "127.0.0.1");
+async function start(t, send, config = env) {
+  const server = createRelay(config, send).listen(0, "127.0.0.1");
   await once(server, "listening");
   t.after(() => new Promise(resolve => server.close(resolve)));
   return (input, token = env.RELAY_TOKEN) => fetch(`http://127.0.0.1:${server.address().port}/v1/messages`, {
@@ -65,4 +65,27 @@ test("maps upstream errors and missing receipt IDs to a generic failure", async 
     assert.equal(response.status, 502);
     assert.equal(await response.text(), "");
   }
+});
+
+test("test mode sends only hello_world to the configured recipient and omits order data", async t => {
+  const calls = [];
+  const config = { ...env, META_MODE: "test", META_TEST_RECIPIENT: ready.phone, META_READY_TEMPLATE: "", META_OWNER_CASH_TEMPLATE: "" };
+  const post = await start(t, async (_url, init) => {
+    calls.push(JSON.parse(init.body));
+    return Response.json({ messages: [{ id: "wamid.test" }] });
+  }, config);
+  assert.equal((await post({ ...ready, phone: "5491100000001" })).status, 403);
+  assert.equal((await post(ready)).status, 204);
+  assert.equal((await post({ ...ready, kind: "owner_cash_pending", values: ["Local", "123", "50 ARS", "Pizza"] })).status, 204);
+  assert.equal(calls.length, 2);
+  for (const payload of calls) {
+    assert.equal(payload.to, `+${ready.phone}`);
+    assert.deepEqual(payload.template, { name: "hello_world", language: { code: "en_US" } });
+  }
+});
+
+test("rejects test/live configuration mixups at startup", () => {
+  assert.throws(() => createRelay({ ...env, META_TEST_RECIPIENT: ready.phone }), /Invalid WhatsApp relay configuration/);
+  assert.throws(() => createRelay({ ...env, META_MODE: "test", META_TEST_RECIPIENT: ready.phone }), /Invalid WhatsApp relay configuration/);
+  assert.throws(() => createRelay({ ...env, META_MODE: "test", META_READY_TEMPLATE: "", META_OWNER_CASH_TEMPLATE: "" }), /Invalid WhatsApp relay configuration/);
 });

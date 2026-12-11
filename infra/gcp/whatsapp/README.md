@@ -31,7 +31,36 @@ sigue siendo el transporte por defecto; no se migra el backend a GCP.
    `roles/secretmanager.secretAccessor` a la cuenta **solo sobre esos secretos**.
    No guardes los valores en Git ni en los argumentos de despliegue.
 
-## Despliegue
+## Despliegue de prueba con número de Meta
+
+En **Meta → WhatsApp → API Setup**, elegí el número de prueba como remitente,
+copiá su **Phone Number ID**, verificá un celular argentino como destinatario
+de prueba y cargá el token de Meta en Secret Manager. Si usás el token temporal
+del panel, renovalo cuando expire. Creá otros secretos y una cuenta de runtime
+dedicada para test; otorgale acceso solo a esos secretos.
+
+```bash
+gcloud run deploy komanda-whatsapp-test \
+  --project="$PROJECT_ID" --region="$REGION" \
+  --source=infra/gcp/whatsapp \
+  --service-account="$TEST_RUNTIME_SERVICE_ACCOUNT" \
+  --allow-unauthenticated \
+  --max-instances=1 --concurrency=5 --timeout=25s \
+  --set-secrets="RELAY_TOKEN=whatsapp-relay-test-token:$RELAY_SECRET_VERSION,META_ACCESS_TOKEN=whatsapp-meta-test-token:$META_SECRET_VERSION,META_TEST_RECIPIENT=whatsapp-meta-test-recipient:$RECIPIENT_SECRET_VERSION" \
+  --set-env-vars="META_MODE=test,META_PHONE_NUMBER_ID=$META_TEST_PHONE_NUMBER_ID,META_GRAPH_VERSION=$META_GRAPH_VERSION"
+```
+
+Guardá `whatsapp-meta-test-recipient` como `549` + 10 dígitos, sin `+` ni salto
+de línea. Este modo envía solo `hello_world` en `en_US`, sin parámetros ni datos
+del pedido. Rechaza cualquier otro destinatario con `403` y no usa las
+plantillas de producción. Probalo primero con un `POST /v1/messages` autenticado
+(ver contrato abajo), `kind=order_ready` y `values=["1"]`, y confirmá la
+recepción en el celular autorizado. Si conectás Komanda, usá solo un worker de
+test con pedidos y destinatarios de prueba; no lo apuntes desde producción.
+Para usar el número propio después, desplegá el servicio live por separado y
+cambiá la URL y el bearer del worker correspondiente.
+
+## Despliegue con número propio
 
 Desde la raíz del repo, completá las variables para el entorno. Las versiones
 de secretos son números de Secret Manager:
