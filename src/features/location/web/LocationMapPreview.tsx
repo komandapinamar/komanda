@@ -1,23 +1,13 @@
-const ZOOM = 15;
-const TILE_SIZE = 256;
-const TILE_COUNT = 2 ** ZOOM;
+import { buildMapPreviewUrl } from "@/features/location/application/map-preview";
 
-function tilePosition(lat: number, lng: number) {
-  const safeLat = Math.max(-85.0511, Math.min(85.0511, lat));
-  const radians = (safeLat * Math.PI) / 180;
-  return {
-    x: ((lng + 180) / 360) * TILE_COUNT,
-    y: ((1 - Math.asinh(Math.tan(radians)) / Math.PI) / 2) * TILE_COUNT,
-  };
-}
-
+/**
+ * Decorative dark map loupe for the directory cards. The tiles are composed
+ * server-side into one cacheable same-origin WebP (`/api/map-preview`), so a
+ * first visit no longer downloads dozens of cross-origin tiles from France.
+ * The pin, vignette and attribution stay in markup; if the preview fails to
+ * load, the dark background and the "Cómo llegar" link keep the card usable.
+ */
 export function LocationMapPreview({ lat, lng, name }: { lat: number; lng: number; name: string }) {
-  const center = tilePosition(lat, lng);
-  const tileX = Math.floor(center.x);
-  const tileY = Math.floor(center.y);
-  const offsetX = Math.round((center.x - tileX) * TILE_SIZE);
-  const offsetY = Math.round((center.y - tileY) * TILE_SIZE);
-
   return (
     <div
       className="relative h-44 w-full overflow-hidden bg-[#141417]"
@@ -29,31 +19,18 @@ export function LocationMapPreview({ lat, lng, name }: { lat: number; lng: numbe
       </span>
 
       <div className="pointer-events-none absolute inset-0 [filter:invert(1)_hue-rotate(180deg)_saturate(0.35)_brightness(0.88)_contrast(0.95)]">
-        {[-1, 0, 1].flatMap((row) =>
-          [-3, -2, -1, 0, 1, 2, 3].map((column) => {
-            const x = (tileX + column + TILE_COUNT) % TILE_COUNT;
-            const y = tileY + row;
-            if (y < 0 || y >= TILE_COUNT) return null;
-            return (
-              // Tiles are decorative; coordinates and directions remain available in the card.
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                key={`${x}:${y}`}
-                src={`https://${["a", "b", "c"][(column + 3) % 3]}.tile.openstreetmap.fr/osmfr/${ZOOM}/${x}/${y}.png`}
-                alt=""
-                loading="lazy"
-                draggable={false}
-                className="pointer-events-none absolute max-w-none select-none"
-                width={TILE_SIZE}
-                height={TILE_SIZE}
-                style={{
-                  left: `calc(50% + ${column * TILE_SIZE - offsetX}px)`,
-                  top: `calc(50% + ${row * TILE_SIZE - offsetY}px)`,
-                }}
-              />
-            );
-          }),
-        )}
+        {/* Preview is decorative; coordinates and directions remain available in the card. */}
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src={buildMapPreviewUrl(lat, lng)}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          draggable={false}
+          width={640}
+          height={176}
+          className="pointer-events-none absolute inset-0 h-full w-full max-w-none select-none object-cover"
+        />
       </div>
 
       {/* Subtle dark vignette + bottom fade for CTA legibility */}

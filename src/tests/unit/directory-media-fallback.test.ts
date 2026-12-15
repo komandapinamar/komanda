@@ -5,12 +5,13 @@ import { LocationMapPreview } from "@/features/location/web/LocationMapPreview";
 import { PublicDirectoryView } from "@/features/directory/web/PublicDirectoryView";
 
 describe("public directory media fallbacks", () => {
-  it("renders map tiles, a marker and attribution without waiting for client JavaScript", () => {
+  it("renders a single same-origin map preview, a marker and attribution without waiting for client JavaScript", () => {
     const html = renderToStaticMarkup(
       createElement(LocationMapPreview, { lat: -37.1075, lng: -56.8614, name: "Pinamar" }),
     );
     expect(html).toContain("Mapa de ubicación de Pinamar");
-    expect(html).toContain("tile.openstreetmap.fr/osmfr/15/11208/20025.png");
+    expect(html).toContain("/api/map-preview?lat=-37.107500&amp;lng=-56.861400");
+    expect(html).not.toContain("tile.openstreetmap.fr");
     expect(html).toContain("Ubicación de Pinamar: -37.107500, -56.861400");
     expect(html).toContain("OpenStreetMap contributors");
     expect(html).not.toContain("Cargando mapa...");
