@@ -5,6 +5,7 @@ import type { MenuItem } from "@/types/types";
 import ReelMedia from "./ReelMedia";
 import ReelOverlay from "./ReelOverlay";
 import ReelActionRail from "./ReelActionRail";
+import { useMediaHold } from "../hooks/useMediaHold";
 import { useDoubleTap } from "../hooks/useDoubleTap";
 import { useOptionalCart } from "@/features/shop/cart/context/cart.context";
 
@@ -69,15 +70,9 @@ export default function ReelItem({
     setTimeout(() => setShowBurst(false), 650);
   }, [cartContext, item, onAddToCart, onOpenModifiers]);
 
+  const { holding, suppressTap, handlers } = useMediaHold();
   const handleTap = useDoubleTap(
-    (event) => {
-      const target = event.target as HTMLElement | null;
-      // Do not trigger if tapped on an interactive button or control
-      if (target?.closest("button, a, [role='button'], input, textarea, select")) {
-        return;
-      }
-      handleAction();
-    },
+    handleAction,
     { threshold: 280 }
   );
 
@@ -101,8 +96,7 @@ export default function ReelItem({
       data-category-id={resolvedCategoryId}
       role="region"
       aria-label={`Plato: ${item.name}, Precio: $${item.price}`}
-      onClick={handleTap}
-      onTouchEnd={handleTap}
+      data-media-held={holding || undefined}
       className="relative w-full max-w-full h-[100dvh] max-h-full overflow-hidden flex flex-col justify-end [scroll-snap-align:start] [scroll-snap-stop:always] shrink-0 select-none bg-[#141416]"
       style={{
         height: "100%",
@@ -111,14 +105,25 @@ export default function ReelItem({
         touchAction: "manipulation",
       }}
     >
-      <ReelMedia
-        image={item.image}
-        videoUrl={item.videoUrl}
-        comboMedia={item.comboMedia}
-        alt={item.name}
-        videoRef={videoRef}
-      />
+      <div
+        {...handlers}
+        className="absolute inset-0 [-webkit-touch-callout:none]"
+        onDragStart={(event) => event.preventDefault()}
+        onContextMenu={(event) => event.preventDefault()}
+        onClick={(event) => {
+          if (!suppressTap.current) handleTap(event);
+        }}
+      >
+        <ReelMedia
+          image={item.image}
+          videoUrl={item.videoUrl}
+          comboMedia={item.comboMedia}
+          alt={item.name}
+          videoRef={videoRef}
+        />
+      </div>
       <ReelOverlay
+        hiddenForMedia={holding}
         price={item.price}
         title={item.name}
         description={item.description}

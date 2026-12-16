@@ -403,3 +403,21 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
     });
   });
 });
+
+it("hides the whole lower overlay and disables its controls during a media hold", () => {
+  const render = (hiddenForMedia: boolean) => renderToStaticMarkup(
+    React.createElement(ReelOverlay, {
+      price: 100,
+      title: "Papas",
+      hiddenForMedia,
+      actionRailSlot: React.createElement("button", null, "Agregar"),
+    }),
+  );
+  const held = render(true);
+  expect(held).toContain("opacity-0");
+  expect(held).toContain('inert=""');
+  expect(held).toContain("Agregar");
+  const restored = render(false);
+  expect(restored).toContain("opacity-100");
+  expect(restored).not.toContain('inert=""');
+});
