@@ -35,7 +35,20 @@ export function proxy(request: NextRequest) {
   headers.delete(TENANT_HINT_HEADER);
   const slug = slugFromRequest(request);
   if (slug) headers.set(TENANT_HINT_HEADER, slug);
-  return NextResponse.next({ request: { headers } });
+  const response = NextResponse.next({ request: { headers } });
+  // The root-domain directory is public and identical for every visitor, so
+  // let the CDN edge-cache it briefly. Next.js keeps a Cache-Control already
+  // set on the response; tenant storefronts and dev hosts stay uncached.
+  const host = requestHost(headers)?.split(":")[0].toLowerCase();
+  if (
+    !slug &&
+    (request.method === "GET" || request.method === "HEAD") &&
+    request.nextUrl.pathname === "/" &&
+    host === publicRootDomain()
+  ) {
+    response.headers.set("Cache-Control", "public, s-maxage=300, stale-while-revalidate=600");
+  }
+  return response;
 }
 
 export const config = {
