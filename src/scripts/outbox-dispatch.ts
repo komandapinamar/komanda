@@ -32,7 +32,7 @@ try {
  */
 export async function runOutboxDispatchScript() {
   const { loadRuntimeConfig } = await import("@/lib/config");
-  const { initializeTelemetry } = await import("@/lib/observability/telemetry");
+  const { initializeTelemetry, shutdownTelemetry } = await import("@/lib/observability/telemetry");
   loadRuntimeConfig({ role: "worker" });
   await initializeTelemetry("komanda-outbox");
   const { parseWorkerInterval, runWorkerLoop } = await import(
@@ -63,19 +63,27 @@ export async function runOutboxDispatchScript() {
       const { dispatchReadyWhatsApp } = await import("@/features/orders/application/dispatch-ready-whatsapp.job");
       await dispatchReadyWhatsApp(batchSize);
     }
-    if (process.env.KOMANDA_WHATSAPP_OWNER_CASH_TEMPLATE) {
-      const { dispatchOwnerCashWhatsApp } = await import("@/features/orders/application/dispatch-owner-cash-whatsapp.job");
-      await dispatchOwnerCashWhatsApp(batchSize);
-    }
     return result;
   }
 
-  return runWorkerLoop({
-    name: "outbox-dispatch",
-    intervalMs,
-    once,
-    run: runRound,
-  });
+  const { telegramSenderEnabled } = await import("@/features/orders/infrastructure/telegram.client");
+  const { dispatchTelegramCashAlerts } = await import("@/workers/outbox/telegram-cash.consumer");
+  const { runtimePool } = await import("@/db");
+  const shared = { intervalMs, once, closePool: false, shutdownTelemetryOnExit: false };
+  try {
+    const [result] = await Promise.all([
+      runWorkerLoop({ ...shared, name: "outbox-dispatch", run: runRound }),
+      telegramSenderEnabled() && runWorkerLoop({
+        ...shared,
+        name: "telegram-cash",
+        run: () => dispatchTelegramCashAlerts(batchSize),
+      }),
+    ]);
+    return result;
+  } finally {
+    await runtimePool.end();
+    await shutdownTelemetry();
+  }
 }
 
 if (process.argv[1] && process.argv[1].includes("outbox-dispatch")) {

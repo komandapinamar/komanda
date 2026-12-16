@@ -26,7 +26,7 @@ export const OUTBOX_EVENT_TYPES = {
   ORDER_REFUNDED: "order.refunded",
   ORDER_TRANSITIONED: "order.transitioned",
   ORDER_WHATSAPP_READY: "order.whatsapp_ready",
-  ORDER_WHATSAPP_OWNER_CASH_PENDING: "order.whatsapp_owner_cash_pending",
+  ORDER_TELEGRAM_OWNER_CASH_PENDING: "order.telegram_owner_cash_pending",
   PRINT_INTENT_CREATED: "print.intent.created",
   TENANT_PROVISIONED: "tenant.provisioned",
   MERCADOPAGO_PAYMENT_UPDATED: "mercadopago.payment.updated",
@@ -43,7 +43,7 @@ export const CONSUMED_OUTBOX_EVENT_TYPES: readonly string[] = [
 /** Tipos atendidos por jobs dedicados. El dispatcher general no los reclama. */
 export const DEDICATED_JOB_OUTBOX_EVENT_TYPES: readonly string[] = [
   OUTBOX_EVENT_TYPES.ORDER_WHATSAPP_READY,
-  OUTBOX_EVENT_TYPES.ORDER_WHATSAPP_OWNER_CASH_PENDING,
+  OUTBOX_EVENT_TYPES.ORDER_TELEGRAM_OWNER_CASH_PENDING,
 ];
 
 /**

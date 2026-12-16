@@ -217,9 +217,9 @@ const messaging = {
   AWS_WHATSAPP_PHONE_NUMBER_ID: { description: "AWS origination phone-number-id." },
   WHATSAPP_META_API_VERSION: { description: "Supported Graph API version." },
   KOMANDA_WHATSAPP_READY_TEMPLATE: { description: "Template de pedido listo." },
-  KOMANDA_WHATSAPP_OWNER_CASH_TEMPLATE: {
-    description: "Template de aviso al dueno.",
-  },
+  KOMANDA_TELEGRAM_BOT_TOKEN: { secret: true, description: "Token del bot de avisos de caja." },
+  KOMANDA_TELEGRAM_BOT_USERNAME: { description: "Usuario público del bot de avisos de caja." },
+  KOMANDA_TELEGRAM_WEBHOOK_SECRET: { secret: true, description: "Secreto del webhook de Telegram." },
 } satisfies Record<string, VariableSpec>;
 
 const jobs = {

@@ -43,6 +43,10 @@ npm run outbox:dispatch -- --once
 Continuous mode is the default (`OUTBOX_DISPATCH_INTERVAL_MS`). On
 `SIGTERM`/`SIGINT` the dispatcher finishes the active round and closes its pool.
 
+For Express / Kiosk, the same process runs a separate loop for
+[pending cash alerts via Telegram](TELEGRAM.md). This does not require AWS
+or WhatsApp credentials. Only an operator can confirm collection in Komanda.
+
 Mercado Pago payments are processed synchronously by the signed webhook. The
 endpoint reads the authoritative payment, commits the update, then returns HTTP
 200. Failed deliveries are retried by Mercado Pago, not by a periodic payment

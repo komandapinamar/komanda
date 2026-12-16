@@ -228,6 +228,10 @@ export const tenantSettings = pgTable(
     menuTheme: text("menu_theme").$type<"classic" | "reels">().default("classic").notNull(),
     slackCashAlertWebhookUrl: text("slack_cash_alert_webhook_url"),
     ownerCashAlertWhatsAppPhone: text("owner_cash_alert_whatsapp_phone"),
+    ownerCashAlertTelegramChatId: text("owner_cash_alert_telegram_chat_id"),
+    ownerCashAlertTelegramLinkedAt: timestamp("owner_cash_alert_telegram_linked_at", { withTimezone: true }),
+    telegramLinkDigest: text("telegram_link_digest"),
+    telegramLinkExpiresAt: timestamp("telegram_link_expires_at", { withTimezone: true }),
     branding: jsonb("branding").$type<Record<string, unknown>>().default({}).notNull(),
     version: integer("version").default(1).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
@@ -252,6 +256,16 @@ export const tenantSettings = pgTable(
     check(
       "tenant_settings_owner_cash_whatsapp_phone_check",
       sql`${table.ownerCashAlertWhatsAppPhone} is null or ${table.ownerCashAlertWhatsAppPhone} ~ '^549[1-9][0-9]{9}$'`,
+    ),
+    check(
+      "tenant_settings_telegram_chat_check",
+      sql`(${table.ownerCashAlertTelegramChatId} is null) = (${table.ownerCashAlertTelegramLinkedAt} is null)
+        and (${table.ownerCashAlertTelegramChatId} is null or ${table.ownerCashAlertTelegramChatId} ~ '^[1-9][0-9]{0,15}$')`,
+    ),
+    check(
+      "tenant_settings_telegram_link_check",
+      sql`(${table.telegramLinkDigest} is null) = (${table.telegramLinkExpiresAt} is null)
+        and (${table.telegramLinkDigest} is null or (${table.ownerCashAlertTelegramChatId} is null and ${table.telegramLinkDigest} ~ '^[a-f0-9]{64}$'))`,
     ),
   ],
 );
