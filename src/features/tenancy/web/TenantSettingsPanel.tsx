@@ -236,7 +236,7 @@ export function TenantSettingsPanel({
       ) : null}
 
       {isExpressRetail ? (
-        <TelegramCashAlerts settings={settings} setSettings={setSettings} />
+        <TelegramCashAlerts settings={settings} setSettings={setSettings} fieldClassName={inputClass} />
       ) : null}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-separator-border pt-5 text-body-regular text-text-primary">
         <label className="flex items-center gap-2.5 cursor-pointer">

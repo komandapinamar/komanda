@@ -4,11 +4,12 @@ import { useEffect, useRef, useState, type Dispatch, type SetStateAction } from 
 import type { TenantSettingsView } from "./TenantSettingsPanel";
 
 const conflict = "La configuración cambió. Recargá la página para ver el estado actual.";
-const secondaryButton = "inline-flex h-9 w-fit cursor-pointer items-center rounded-2lg border border-border-button-default px-4 text-body-2-medium text-text-primary hover:bg-background-primary-hover disabled:opacity-50";
+const fieldAction = "-my-2 cursor-pointer py-2 text-body-2-medium text-text-primary underline underline-offset-4 hover:no-underline disabled:opacity-50";
 
-export function TelegramCashAlerts({ settings, setSettings }: {
+export function TelegramCashAlerts({ settings, setSettings, fieldClassName }: {
   settings: TenantSettingsView;
   setSettings: Dispatch<SetStateAction<TenantSettingsView>>;
+  fieldClassName: string;
 }) {
   const [link, setLink] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -16,6 +17,8 @@ export function TelegramCashAlerts({ settings, setSettings }: {
   const canvas = useRef<HTMLCanvasElement>(null);
   const { tenantId, version, ownerCashAlertTelegram: telegram } = settings;
   const pendingUntil = telegram?.pendingUntil;
+  const status = telegram?.connected ? "Telegram vinculado" :
+    pendingUntil ? "Pendiente" : telegram?.available ? "Sin vincular" : "No disponible";
   const url = `/api/v1/tenants/${tenantId}/settings`;
 
   useEffect(() => {
@@ -103,23 +106,44 @@ export function TelegramCashAlerts({ settings, setSettings }: {
   }
 
   return (
-    <section id="avisos-efectivo" className="grid scroll-mt-24 gap-3 border-t border-separator-border pt-5">
-      <div>
-        <h2 className="text-body-semibold text-text-primary">Avisos de efectivo por Telegram</h2>
-        <p className="mt-1 text-body-2-regular text-text-primary/80">
-          Recibí el número de pedido, el importe y los artículos cuando un cliente elija efectivo en el kiosco.
-          Confirmá el cobro en caja cuando recibas el dinero.
+    <section id="avisos-efectivo" aria-labelledby="titulo-avisos-efectivo" className="grid scroll-mt-24 gap-2 border-t border-separator-border pt-5">
+      <div className="grid gap-1.5">
+        <h2 id="titulo-avisos-efectivo" className="text-body-semibold text-text-primary">
+          Telegram para avisos de pedidos en efectivo
+        </h2>
+        <p id="ayuda-avisos-efectivo" className="text-caption-1-regular text-text-secondary">
+          {!telegram?.available ? "Contactá a soporte de Komanda para habilitar los avisos por Telegram." :
+            pendingUntil && !link ? "Hay una vinculación pendiente. Cancelala para generar un enlace nuevo." :
+            "Recibí un aviso en tu chat privado cuando haya un pedido pendiente de pago en efectivo."}
         </p>
-      </div>
-      <div role="status" className="text-body-2-medium text-text-primary">
-        {!telegram?.available ? "Telegram todavía no está disponible. Contactá a soporte de Komanda." :
-          telegram.connected ? "Telegram vinculado." :
-          link ? "Esperando que inicies el bot en Telegram…" :
-          pendingUntil ? "Hay una vinculación pendiente. Podés cancelar el enlace anterior para generar uno nuevo." : "Sin vincular"}
+        <div className={`${fieldClassName} flex flex-wrap items-center justify-between gap-x-2 gap-y-4`}>
+          <span role="status" className={telegram?.connected ? undefined : "text-text-primary/70"}>{status}</span>
+          {telegram?.connected || pendingUntil ? (
+            <button
+              type="button"
+              disabled={busy}
+              aria-label={pendingUntil ? "Cancelar vinculación" : "Desvincular Telegram"}
+              onClick={() => change("DELETE")}
+              className={fieldAction}
+            >
+              {pendingUntil ? "Cancelar" : "Desvincular"}
+            </button>
+          ) : telegram?.available ? (
+            <button
+              type="button"
+              disabled={busy}
+              aria-describedby="ayuda-avisos-efectivo"
+              onClick={() => change("POST")}
+              className={fieldAction}
+            >
+              {busy ? "Generando enlace…" : "Vincular Telegram"}
+            </button>
+          ) : null}
+        </div>
       </div>
       {link && pendingUntil && (
         <div className="flex flex-wrap items-center gap-4 rounded-2lg border border-border-button-default bg-background-primary-default p-4">
-          <canvas ref={canvas} width="176" height="176" className="max-w-full rounded-lg" aria-label="QR para vincular Telegram" />
+          <canvas ref={canvas} width="176" height="176" className="mx-auto h-auto max-w-full rounded-lg" aria-label="QR para vincular Telegram" />
           <div className="grid min-w-0 flex-1 basis-52 gap-3">
             <p className="text-body-2-regular text-text-primary">
               Escaneá el QR o abrí el enlace y tocá <strong>Iniciar</strong> en el chat privado del bot.
@@ -131,15 +155,6 @@ export function TelegramCashAlerts({ settings, setSettings }: {
           </div>
         </div>
       )}
-      {telegram?.connected || pendingUntil ? (
-        <button type="button" disabled={busy} onClick={() => change("DELETE")} className={secondaryButton}>
-          {pendingUntil ? "Cancelar vinculación" : "Desvincular Telegram"}
-        </button>
-      ) : telegram?.available ? (
-        <button type="button" disabled={busy} onClick={() => change("POST")} className={secondaryButton}>
-          {busy ? "Generando enlace…" : "Vincular Telegram"}
-        </button>
-      ) : null}
       {error && <p role="alert" className="text-body-2-regular text-text-primary">{error}</p>}
     </section>
   );

@@ -10,7 +10,7 @@ El pedido sigue pendiente hasta que un operador recibe el dinero y confirma el c
 2. Cargá las variables en el [almacén de secretos del ambiente](secrets/README.md). Las plantillas están en `secrets/komanda/*.env.example`. Mantené los secretos fuera de Git, del navegador y de los registros.
 3. Aplicá las migraciones hasta `0036_telegram_cash_alerts.sql`. Desplegá la misma versión de `web` y `worker-outbox` y retirá cualquier proceso anterior que envíe avisos de efectivo por WhatsApp.
 4. Verificá que `POST /api/v1/integrations/telegram/webhook` esté accesible por HTTPS y que el proxy conserve `X-Telegram-Bot-Api-Secret-Token`. Sin ese encabezado debe devolver `401`.
-5. Con las variables del ambiente disponibles, ejecutá `npm run telegram:setup` desde `src/`. En Compose podés usar `docker compose -f docker-compose.prod.yml exec worker-outbox npm run telegram:setup` desde la raíz del repo. El comando verifica el usuario del bot mediante `getMe` y registra el webhook para mensajes. Repetilo si cambia el dominio, el bot o el secreto.
+5. Con las variables del ambiente disponibles, ejecutá `npm run telegram:setup` desde `src/`. En Compose podés usar `docker compose -f docker-compose.prod.yml exec worker-outbox npm run telegram:setup` desde la raíz del repo. El comando verifica el usuario del bot mediante `getMe` y registra el webhook para mensajes. Si cambia el dominio, el bot o el secreto, reiniciá `web` y `worker-outbox` con los valores actualizados antes de repetir el registro.
 
 | Variable | Uso |
 | --- | --- |
@@ -21,16 +21,18 @@ El pedido sigue pendiente hasta que un operador recibe el dinero y confirma el c
 
 ## Vincular un comercio
 
-1. Como titular de un negocio Express, entrá a **Configuración → Telegram → Vincular Telegram**.
+1. Como titular de un negocio Express, entrá a **Configuración → Datos y Horarios**. Debajo de los horarios de apertura, en **Telegram para avisos de pedidos en efectivo**, tocá **Vincular Telegram**.
 2. Escaneá el QR o tocá **Abrir Telegram** y luego **Iniciar** en el chat privado. El enlace dura 10 minutos y funciona una vez. Quien lo usa recibe los avisos de ese negocio. No lo compartas.
-3. Esperá la confirmación en el panel. Si recargaste la página y perdiste el enlace, usá **Cancelar vinculación** antes de generar otro.
+3. El campo pasa a **Telegram vinculado** cuando el bot recibe la confirmación. Si recargaste la página y perdiste el enlace, tocá **Cancelar** antes de generar otro.
 4. En el ambiente de prueba, hacé un pedido nuevo en Kiosk y elegí efectivo. Verificá el aviso y el importe. Cuando recibas el dinero, entrá en **Ventas / Kiosk → Marcar como pagado · Efectivo**. Verificá que caja registre un único ingreso.
 
-Para cambiar de destinatario, elegí **Desvincular Telegram** y repetí la vinculación. Cada comercio admite un chat privado. El panel permite desvincular incluso si falta la configuración del bot.
+Para cambiar de destinatario, elegí **Desvincular** y repetí la vinculación. Cada comercio admite un chat privado. El panel permite desvincular incluso si falta la configuración del bot.
+
+Si reemplazás el bot, cada comercio debe desvincular el anterior y tocar **Iniciar** en el nuevo mediante otro enlace. Registrar el webhook conserva los vínculos anteriores. Verificá la recepción de un aviso en cada comercio tras el cambio.
 
 ## Operación
 
 - El proceso `npm run outbox:dispatch` atiende los avisos sin esperar a WhatsApp. Sin token, la cola de Telegram queda en pausa. El panel refleja la vinculación del chat y la configuración web. Verificá la entrega con un pedido de prueba para comprobar el worker.
 - Solo se encolan pedidos nuevos `admin_direct`, `cash` y `pending` con un chat vinculado. La cola guarda el ID de pedido. Antes del envío el worker verifica el negocio, el vínculo actual y que el pedido siga pendiente, vigente y sin cancelar. Los eventos históricos de WhatsApp no se convierten ni se reenvían.
 - Hay hasta cinco intentos. Revisá `order.telegram_owner_cash_pending` y `dead_letter_at` en la outbox del comercio cuando falte un aviso. Una respuesta perdida después de que Telegram recibió el mensaje puede provocar un aviso repetido. Usá siempre el número y el estado del pedido en Komanda antes de cobrar.
-- Para verificar sin contactar a Telegram, ejecutá `npm run test:unit -- telegram` y, con una base de prueba migrada y roles configurados, `KOMANDA_ENV=test DATABASE_TEST_INTEGRATION=1 npm run test:integration -- telegram-cash` desde `src/`. Las pruebas simulan la API del bot.
+- Para verificar sin contactar a Telegram, ejecutá `npm run test:unit -- telegram` desde `src/`. Para las pruebas de integración, exportá `DATABASE_DIRECT_URL` con el rol de migración y `DATABASE_URL` con el rol de aplicación para la misma base de prueba migrada. Ejecutá `KOMANDA_ENV=test DATABASE_TEST_INTEGRATION=1 npm run test:integration -- telegram-cash`. Las pruebas simulan la API del bot.
