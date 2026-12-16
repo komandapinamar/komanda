@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 
 export interface ReelOverlayProps {
+  hiddenForMedia?: boolean;
   price: number;
   title: string;
   description?: string | null;
@@ -25,6 +26,7 @@ export function formatReelPrice(
 }
 
 export default function ReelOverlay({
+  hiddenForMedia = false,
   price,
   title,
   description,
@@ -39,7 +41,8 @@ export default function ReelOverlay({
   return (
     <div
       data-testid="reel-overlay"
-      className="pointer-events-none absolute inset-0 z-10 flex w-full max-w-full flex-col justify-end overflow-hidden pb-[env(safe-area-inset-bottom,0px)]"
+      inert={hiddenForMedia}
+      className={`transition-opacity duration-200 motion-reduce:transition-none ${hiddenForMedia ? "opacity-0" : "opacity-100"} pointer-events-none absolute inset-0 z-10 flex w-full max-w-full flex-col justify-end overflow-hidden pb-[env(safe-area-inset-bottom,0px)]`}
     >
       {/* Scrim bottom gradient of at least 340px height */}
       <div

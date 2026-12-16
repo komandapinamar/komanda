@@ -168,7 +168,7 @@ export default function ReelsMenuView({
   return (
     <div
       data-testid="reels-menu-view"
-      className="fixed inset-0 w-full max-w-[100vw] overflow-hidden bg-[#141416] text-[#f4f3f1]"
+      className="group/reels fixed inset-0 w-full max-w-[100vw] overflow-hidden bg-[#141416] text-[#f4f3f1]"
     >
       {tenantSlug ? <MenuAnalyticsTracker tenantSlug={tenantSlug} /> : null}
 
