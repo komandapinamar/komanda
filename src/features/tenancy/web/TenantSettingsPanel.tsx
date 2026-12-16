@@ -9,6 +9,7 @@ import {
   type OpeningHours,
 } from "@/features/tenancy/domain/opening-hours";
 import { OpeningHoursEditor } from "@/features/tenancy/web/OpeningHoursEditor";
+import { TelegramCashAlerts } from "@/features/tenancy/web/TelegramCashAlerts";
 
 export type TenantSettingsView = {
   tenantId: string;
@@ -19,7 +20,7 @@ export type TenantSettingsView = {
   printingEnabled: boolean;
   menuTheme?: "classic" | "reels";
   preset?: "gastronomy" | "express_retail";
-  ownerCashAlertWhatsAppPhone?: string | null;
+  ownerCashAlertTelegram?: { available: boolean; connected: boolean; pendingUntil: string | null };
   currency: string;
   timezone: string;
   version: number;
@@ -38,7 +39,7 @@ const presetLabels: Record<
 async function jsonOrThrow(response: Response) {
   if (response.ok) return response.json();
   if (response.status === 422) {
-    throw new Error("Ingresá un celular argentino válido. Los avisos por WhatsApp solo se habilitan para negocios Express.");
+    throw new Error("Revisá los datos ingresados antes de guardar la configuración.");
   }
   if (response.status === 409) {
     throw new Error("La configuración cambió. Recargá antes de guardar.");
@@ -68,7 +69,6 @@ export function TenantSettingsPanel({
     setMessage(null);
     const form = new FormData(event.currentTarget);
     const menuTheme = form.get("menuTheme");
-    const ownerPhone = form.get("ownerCashAlertWhatsAppPhone");
     try {
       const updated = (await jsonOrThrow(
         await fetch(`/api/v1/tenants/${settings.tenantId}/settings`, {
@@ -83,14 +83,6 @@ export function TenantSettingsPanel({
             contactPhone: form.get("contactPhone"),
             timezone: form.get("timezone"),
             printingEnabled: form.get("printingEnabled") === "on",
-            ...(isExpressRetail
-              ? {
-                  ownerCashAlertWhatsAppPhone:
-                    typeof ownerPhone === "string" && ownerPhone.trim().length > 0
-                      ? ownerPhone.trim()
-                      : null,
-                }
-              : {}),
             ...(menuTheme === "classic" || menuTheme === "reels"
               ? { menuTheme }
               : {}),
@@ -244,23 +236,7 @@ export function TenantSettingsPanel({
       ) : null}
 
       {isExpressRetail ? (
-        <div className="grid gap-2 border-t border-separator-border pt-5">
-          <label className="grid gap-1.5">
-            <span className="text-body-semibold text-text-primary">
-              WhatsApp para avisos de pedidos en efectivo
-            </span>
-            <span className="text-caption-1-regular text-text-secondary">
-              Ingresá tu celular argentino (por ejemplo, +54 9 11 2345-6789). Al guardar, aceptás recibir avisos de pedidos pendientes de pago por WhatsApp. Dejá el campo vacío y guardá para desactivar los avisos.
-            </span>
-            <input
-              name="ownerCashAlertWhatsAppPhone"
-              type="tel"
-              defaultValue={settings.ownerCashAlertWhatsAppPhone ?? ""}
-              placeholder="+54 9 11 2345-6789"
-              className={inputClass}
-            />
-          </label>
-        </div>
+        <TelegramCashAlerts settings={settings} setSettings={setSettings} />
       ) : null}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-separator-border pt-5 text-body-regular text-text-primary">
         <label className="flex items-center gap-2.5 cursor-pointer">

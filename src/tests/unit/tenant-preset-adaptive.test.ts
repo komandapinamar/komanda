@@ -38,6 +38,7 @@ describe("Tenant Preset & Backoffice Adaptive Architecture", () => {
           salesEnabled: true,
           printingEnabled: false,
           preset: "express_retail",
+          ownerCashAlertTelegram: { available: true, connected: false, pendingUntil: null },
           currency: "ARS",
           timezone: "America/Argentina/Buenos_Aires",
           version: 1,
@@ -53,9 +54,10 @@ describe("Tenant Preset & Backoffice Adaptive Architecture", () => {
     expect(markup).not.toContain('name="preset"');
     expect(markup).not.toContain("Tema del menú digital (QR)");
     expect(markup).not.toContain('name="menuTheme"');
-    expect(markup).toContain("WhatsApp para avisos de pedidos en efectivo");
-    expect(markup).toContain('name="ownerCashAlertWhatsAppPhone"');
-    expect(markup).toContain("celular argentino");
+    expect(markup).toContain("Avisos de efectivo por Telegram");
+    expect(markup).toContain("Vincular Telegram");
+    expect(markup).not.toContain('name="ownerCashAlertWhatsAppPhone"');
+    expect(markup).not.toContain("chat_id");
 
     const gastronomyMarkup = renderToStaticMarkup(
       React.createElement(TenantSettingsPanel, {
@@ -79,7 +81,7 @@ describe("Tenant Preset & Backoffice Adaptive Architecture", () => {
     expect(gastronomyMarkup).toContain("Tema del menú digital (QR)");
     expect(gastronomyMarkup).toContain('name="menuTheme"');
     expect(gastronomyMarkup).toContain('checked="" value="reels"');
-    expect(gastronomyMarkup).not.toContain("WhatsApp para avisos de pedidos en efectivo");
+    expect(gastronomyMarkup).not.toContain("Avisos de efectivo por Telegram");
     expect(gastronomyMarkup).not.toContain('name="ownerCashAlertWhatsAppPhone"');
   });
 });

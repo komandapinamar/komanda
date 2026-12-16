@@ -13,7 +13,7 @@ import { PrintJobService } from "@/features/printing/application/print-job.servi
 import { BillingRepository } from "@/features/billing/infrastructure/billing.repository";
 import { DiscountRepository } from "@/features/discounts/infrastructure/discount.repository";
 import { calculateDiscountAmounts } from "@/features/discounts/domain/discount.rules";
-import { canNotifyOwnerOfCashOrder } from "@/features/orders/domain/owner-cash-whatsapp";
+import { OUTBOX_EVENT_TYPES } from "@/lib/outbox/outbox-event-types";
 import { committedEvent, observeOperation, operationIdentifiers } from "@/lib/observability/telemetry";
 
 const customerSchema = z
@@ -203,7 +203,7 @@ export class CreateOrderService {
     const request = createDirectOrderSchemaFromItems.parse(value);
     return observeOperation("order.create_items", context, () => withTenantTransaction(context, async (transaction) => {
       const [tenantRow] = await transaction
-        .select({ currency: tenants.defaultCurrency })
+        .select({ currency: tenants.defaultCurrency, preset: tenants.preset })
         .from(tenants)
         .where(eq(tenants.id, context.tenantId))
         .limit(1);
@@ -416,22 +416,18 @@ export class CreateOrderService {
           });
         }
 
-        const [tenant] = await transaction.select({ preset: tenants.preset }).from(tenants)
-          .where(eq(tenants.id, context.tenantId)).limit(1);
-        const [settings] = await transaction.select({ phone: tenantSettings.ownerCashAlertWhatsAppPhone })
-          .from(tenantSettings).where(eq(tenantSettings.tenantId, context.tenantId)).limit(1);
-        if (canNotifyOwnerOfCashOrder({
-          preset: tenant?.preset,
-          tender: order.tender,
-          paymentStatus: order.paymentStatus,
-          phone: settings?.phone,
-        })) {
-          await appendOutboxEvent(transaction, context, {
-            aggregateType: "order",
-            aggregateId: order.id,
-            eventType: "order.whatsapp_owner_cash_pending",
-            payload: { orderId: order.id },
-          });
+        if (tenantRow.preset === "express_retail" && order.source === "admin_direct" &&
+            order.tender === "cash" && order.paymentStatus === "pending") {
+          const [settings] = await transaction.select({ linkedAt: tenantSettings.ownerCashAlertTelegramLinkedAt })
+            .from(tenantSettings).where(eq(tenantSettings.tenantId, context.tenantId)).limit(1);
+          if (settings?.linkedAt) {
+            await appendOutboxEvent(transaction, context, {
+              aggregateType: "order",
+              aggregateId: order.id,
+              eventType: OUTBOX_EVENT_TYPES.ORDER_TELEGRAM_OWNER_CASH_PENDING,
+              payload: { orderId: order.id },
+            });
+          }
         }
       }
 

@@ -16,14 +16,15 @@ After linking the WhatsApp number through AWS and Meta, configure its event
 destination to the provisioned SNS topic and supply its ARN to the workload role.
 
 Run Next.js, Fastify, the outbox dispatcher and payment reconciliation on the
-same host. The outbox process also submits order-ready and owner cash alerts
-through AWS End User Messaging Social. Configure AWS_WHATSAPP_PHONE_NUMBER_ID,
-WHATSAPP_META_API_VERSION and the corresponding KOMANDA_WHATSAPP_READY_TEMPLATE
-or KOMANDA_WHATSAPP_OWNER_CASH_TEMPLATE on that process after Meta approves the
-Spanish (Argentina) templates. Removing the AWS sender pauses dispatch and
-preserves queued events. At cutover stop any previously deployed standalone
-WhatsApp process before enabling the shared sender. Review stale pending events
-first. Keep the local print agent at the restaurant.
+same host. The outbox process sends [pending cash alerts for Express
+via Telegram](../../../TELEGRAM.md). Telegram runs independently of Meta.
+For opt-in order-ready messages to customers, configure AWS_WHATSAPP_PHONE_NUMBER_ID,
+WHATSAPP_META_API_VERSION and KOMANDA_WHATSAPP_READY_TEMPLATE on the outbox
+process after Meta approves the Spanish (Argentina) template. Removing the AWS
+sender pauses those messages and preserves queued events. At cutover stop any
+previously deployed standalone WhatsApp process before enabling the shared
+sender. Review stale pending events first. Keep the local print agent at the
+restaurant.
 
 Budget at 730 hours/month: approximately USD 50.90 fixed for EC2, EBS, IPv4,
 RDS, RDS storage and one existing Route 53 zone. Allow roughly USD 55–65/month

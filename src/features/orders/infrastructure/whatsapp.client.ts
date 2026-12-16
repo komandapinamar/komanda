@@ -27,10 +27,3 @@ async function sendTemplate(phone: string, name: string | undefined, values: str
 export function sendReadyWhatsApp(phone: string, purchaseNumber: string) {
   return sendTemplate(phone, process.env.KOMANDA_WHATSAPP_READY_TEMPLATE, [purchaseNumber]);
 }
-
-export function sendOwnerCashPendingWhatsApp(input: {
-  phone: string; business: string; purchaseNumber: string; amount: string; items: string;
-}) {
-  return sendTemplate(input.phone, process.env.KOMANDA_WHATSAPP_OWNER_CASH_TEMPLATE,
-    [input.business, input.purchaseNumber, input.amount, input.items]);
-}

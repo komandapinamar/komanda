@@ -152,6 +152,14 @@ export default async function TenantSettingsPage({
           >
             Ubicación
           </a>
+          {settings.preset === "express_retail" && (
+            <a
+              href="#avisos-efectivo"
+              className="rounded-lg px-3 py-1.5 text-body-2-medium text-text-secondary transition hover:bg-background-primary-hover hover:text-text-primary"
+            >
+              Telegram
+            </a>
+          )}
           <a
             href="#impresion"
             className="rounded-lg px-3 py-1.5 text-body-2-medium text-text-secondary transition hover:bg-background-primary-hover hover:text-text-primary"

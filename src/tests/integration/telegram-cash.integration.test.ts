@@ -1,0 +1,232 @@
+import { randomUUID } from "node:crypto";
+import { Pool } from "pg";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { withTenantTransaction } from "@/db/tenant-transaction";
+import { AnalyticsRepository } from "@/features/analytics/infrastructure/analytics.repository";
+import { CollectCashService } from "@/features/orders/application/collect-cash.service";
+import { CreateOrderService } from "@/features/orders/application/create-order.service";
+import {
+  changeTelegramLink,
+  consumeTelegramLink,
+  TelegramUnavailableError,
+} from "@/features/tenancy/application/telegram-cash-alerts.service";
+import {
+  TenantSettingsService, TenantSettingsConflictError, TenantSettingsNotFoundError,
+} from "@/features/tenancy/application/tenant-settings.service";
+import { isTestEnvironment } from "@/lib/config/environment";
+import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
+import { dispatchTelegramCashAlerts } from "@/workers/outbox/telegram-cash.consumer";
+
+const enabled = isTestEnvironment() && process.env.DATABASE_TEST_INTEGRATION === "1" && !!process.env.DATABASE_DIRECT_URL;
+
+describe.skipIf(!enabled)("Express Telegram alerts with PostgreSQL RLS", () => {
+  const owner = new Pool({ connectionString: process.env.DATABASE_DIRECT_URL, max: 1 });
+  const userId = randomUUID();
+  const tenantId = randomUUID();
+  const otherId = randomUUID();
+  const item = randomUUID();
+  const category = randomUUID();
+  const context = createVerifiedTenantContext({
+    tenantId, correlationId: randomUUID(), source: "administrative",
+    actor: { kind: "user", userId, membershipId: randomUUID(), role: "admin" },
+  });
+  const settings = new TenantSettingsService();
+  const orders = new CreateOrderService();
+  const fetchTelegram = vi.fn();
+  const chatId = 4294967297;
+  const create = (key = randomUUID()) => orders.createDirectFromItems(context, {
+    items: [{ catalogItemId: item, quantity: 2 }], tender: "cash", paymentStatus: "pending",
+    customer: { name: "Private customer" }, notes: "Private notes",
+  }, key);
+  const collect = (orderId: string) => new CollectCashService().collect({
+    context, orderId, idempotencyKey: randomUUID(), body: { authMethod: "account_auth" },
+  });
+  const summary = () => withTenantTransaction(context, tx =>
+    new AnalyticsRepository(tx, tenantId).getFinancialSummary({
+      from: new Date(Date.now() - 60_000), to: new Date(Date.now() + 60_000),
+    }),
+  );
+  const start = (code: string, id = chatId) => consumeTelegramLink({
+    message: { chat: { type: "private", id }, from: { id, is_bot: false }, text: `/start ${code}` },
+  });
+  const link = async () => {
+    const result = await changeTelegramLink(context, (await settings.get(context)).version, "link");
+    if (!result.url) throw new Error("Missing Telegram URL");
+    const code = new URL(result.url).searchParams.get("start")!;
+    expect(code).toMatch(/^[a-zA-Z0-9_-]{1,64}$/);
+    return code;
+  };
+  const unlink = async () => changeTelegramLink(context, (await settings.get(context)).version, "unlink");
+  const eventFor = async (id: string) => (await owner.query(
+    `select payload, attempts, published_at, leased_until, last_error, dead_letter_at, available_at > now() as delayed
+     from outbox_events where tenant_id = $1 and aggregate_id = $2 and event_type = 'order.telegram_owner_cash_pending'`,
+    [tenantId, id],
+  )).rows;
+
+  beforeEach(async () => {
+    await owner.query("insert into users (id, email, normalized_email, status) values ($1, $2, $2, 'active')",
+      [userId, `${userId}@example.test`]);
+    for (const id of [tenantId, otherId]) {
+      await owner.query(
+        "insert into tenants (id, slug, normalized_slug, name, status, preset) values ($1, $2, $2, 'Almacén', 'active', 'express_retail')",
+        [id, `test-${id}`]);
+      await owner.query("insert into tenant_settings (tenant_id) values ($1)", [id]);
+    }
+    await owner.query("insert into tenant_locations (tenant_id, name, timezone, is_primary) values ($1, 'Caja', 'UTC', true)", [tenantId]);
+    await owner.query("insert into catalog_categories (id, tenant_id, name, normalized_name, status) values ($1, $2, 'Té', 'te', 'active')", [category, tenantId]);
+    await owner.query(`insert into catalog_items (id, tenant_id, category_id, name, normalized_name, status, price, currency)
+      values ($1, $2, $3, 'Yerba', 'yerba', 'active', 625, 'ARS')`, [item, tenantId, category]);
+    vi.stubEnv("KOMANDA_TELEGRAM_BOT_TOKEN", "stub-token");
+    vi.stubEnv("KOMANDA_TELEGRAM_BOT_USERNAME", "tienda_bot");
+    vi.stubEnv("KOMANDA_TELEGRAM_WEBHOOK_SECRET", "z".repeat(40));
+    vi.stubGlobal("fetch", fetchTelegram);
+    fetchTelegram.mockReset().mockImplementation(async () => Response.json({ ok: true, result: { message_id: 5 } }));
+  });
+
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+    const client = await owner.connect();
+    try {
+      await client.query("begin");
+      await client.query("select set_config('app.allow_audit_purge', 'on', true)");
+      for (const table of [
+        "audit_events", "outbox_events", "idempotency_records", "cash_register_movements", "order_events",
+        "order_lines", "orders", "cart_lines", "carts", "catalog_items", "catalog_categories",
+        "tenant_counters", "tenant_locations", "tenant_settings",
+      ]) {
+        await client.query(`delete from ${table} where tenant_id in ($1, $2)`, [tenantId, otherId]);
+      }
+      await client.query("delete from tenants where id in ($1, $2)", [tenantId, otherId]);
+      await client.query("delete from users where id = $1", [userId]);
+      await client.query("commit");
+    } catch (error) {
+      await client.query("rollback");
+      throw error;
+    } finally {
+      client.release();
+    }
+  });
+
+  afterAll(() => owner.end());
+
+  it("rejects cross-tenant, superseded, revoked, expired and reused links", async () => {
+    const initial = await settings.get(context);
+    expect(initial.ownerCashAlertTelegram).toEqual({ available: true, connected: false, pendingUntil: null });
+    expect(() => settings.update(context, initial.version, { ownerCashAlertTelegramChatId: "42" })).toThrow();
+    const first = await link();
+    expect((await settings.get(context)).ownerCashAlertTelegram.pendingUntil).toBeTruthy();
+    await expect(changeTelegramLink(context, initial.version, "link")).rejects.toThrow(TenantSettingsConflictError);
+    const current = await link();
+    expect(await start(first)).toBeNull();
+    expect(await start(otherId.replaceAll("-", "") + current.slice(32))).toBeNull();
+    await unlink();
+    expect(await start(current)).toBeNull();
+    const expired = await link();
+    await owner.query("update tenant_settings set telegram_link_expires_at = now() where tenant_id = $1", [tenantId]);
+    expect(await start(expired)).toBeNull();
+    const valid = await link();
+    expect(await Promise.all([start(valid), start(valid)])).toEqual(expect.arrayContaining([chatId, null]));
+    expect(await start(valid, chatId + 1)).toBeNull();
+    const updated = await settings.get(context);
+    expect(updated.ownerCashAlertTelegram.connected).toBe(true);
+    expect(updated.ownerCashAlertTelegram.pendingUntil).toBeNull();
+    await expect(link()).rejects.toThrow(TenantSettingsConflictError);
+    expect(JSON.stringify(updated)).not.toContain("telegramLinkDigest");
+    expect(JSON.stringify(updated)).not.toContain(String(chatId));
+    expect(JSON.stringify(updated)).not.toContain(valid);
+    await unlink();
+    vi.stubEnv("KOMANDA_TELEGRAM_WEBHOOK_SECRET", "");
+    await expect(link()).rejects.toThrow(TelegramUnavailableError);
+    await owner.query("update tenants set preset = 'gastronomy' where id = $1", [otherId]);
+    await expect(changeTelegramLink(createVerifiedTenantContext({ ...context, tenantId: otherId }), 1, "link"))
+      .rejects.toThrow(TenantSettingsNotFoundError);
+  });
+
+  it("queues once, delivers without WhatsApp and records revenue only after cash collection", async () => {
+    expect(await start(await link())).toBe(chatId);
+    const key = randomUUID();
+    const order = await create(key);
+    expect((await create(key)).id).toBe(order.id);
+    expect(await eventFor(order.id)).toEqual([expect.objectContaining({ payload: { orderId: order.id }, attempts: 0 })]);
+    expect(fetchTelegram).not.toHaveBeenCalled();
+    vi.stubEnv("KOMANDA_TELEGRAM_BOT_TOKEN", "");
+    await dispatchTelegramCashAlerts(10);
+    expect((await eventFor(order.id))[0].attempts).toBe(0);
+    vi.stubEnv("KOMANDA_TELEGRAM_BOT_TOKEN", "stub-token");
+    await Promise.all([dispatchTelegramCashAlerts(10), dispatchTelegramCashAlerts(10)]);
+    expect(fetchTelegram).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(fetchTelegram.mock.calls[0][1].body);
+    expect(body.chat_id).toBe(String(chatId));
+    expect(body.text).toContain("2 × Yerba");
+    expect(body.text).toContain("1250.00 ARS");
+    expect(body.text).not.toContain("Private");
+    expect(await summary()).toMatchObject({ paidOrdersCount: 0, cashLedger: { movementsCount: 0 } });
+    await collect(order.id);
+    expect(await summary()).toMatchObject({
+      paidOrdersCount: 1, totalRevenue: "1250.00", cashLedger: { depositsAmount: "1250.00", movementsCount: 1 },
+    });
+    await unlink();
+  });
+
+  it("skips collected, cancelled, expired, unlinked and previous-chat orders", async () => {
+    expect(await start(await link())).toBe(chatId);
+    const paid = await create();
+    await collect(paid.id);
+    const cancelled = await create();
+    const expired = await create();
+    await owner.query("update orders set fulfillment_status = 'cancelled' where tenant_id = $1 and id = $2", [tenantId, cancelled.id]);
+    await owner.query("update orders set payment_expires_at = now() where tenant_id = $1 and id = $2", [tenantId, expired.id]);
+    await dispatchTelegramCashAlerts(10);
+    for (const order of [paid, cancelled, expired]) expect((await eventFor(order.id))[0].published_at).toBeTruthy();
+    const previous = await create();
+    await unlink();
+    expect(await eventFor((await create()).id)).toHaveLength(0);
+    expect(await start(await link(), chatId + 1)).toBe(chatId + 1);
+    await dispatchTelegramCashAlerts(10);
+    expect((await eventFor(previous.id))[0].published_at).toBeTruthy();
+    expect(fetchTelegram).not.toHaveBeenCalled();
+    await unlink();
+  });
+
+  it("respects a Telegram rate limit and skips delivery if the order is paid during the delay", async () => {
+    expect(await start(await link())).toBe(chatId);
+    const order = await create();
+    fetchTelegram.mockResolvedValueOnce(Response.json({
+      ok: false, parameters: { retry_after: 60 },
+    }, { status: 429 }));
+    await dispatchTelegramCashAlerts(1);
+    const delayed = await owner.query(
+      `select available_at > now() + interval '55 seconds' as delayed
+       from outbox_events where tenant_id = $1 and aggregate_id = $2 and event_type = 'order.telegram_owner_cash_pending'`,
+      [tenantId, order.id],
+    );
+    expect(delayed.rows[0].delayed).toBe(true);
+    await collect(order.id);
+    await owner.query("update outbox_events set available_at = now() where tenant_id = $1 and aggregate_id = $2", [tenantId, order.id]);
+    await dispatchTelegramCashAlerts(1);
+    expect((await eventFor(order.id))[0].published_at).toBeTruthy();
+    expect(fetchTelegram).toHaveBeenCalledTimes(1);
+  });
+
+  it("releases failed leases, backs off and dead-letters on the fifth failed delivery", async () => {
+    expect(await start(await link())).toBe(chatId);
+    const order = await create();
+    fetchTelegram.mockRejectedValue(new Error("private provider response"));
+    for (let attempt = 1; attempt <= 5; attempt++) {
+      await dispatchTelegramCashAlerts(1);
+      const [event] = await eventFor(order.id);
+      expect(event).toMatchObject({ attempts: attempt, last_error: "Telegram request failed.", leased_until: null, published_at: null });
+      if (attempt < 5) {
+        expect(event.delayed).toBe(true);
+        expect(event.dead_letter_at).toBeNull();
+        await owner.query("update outbox_events set available_at = now() where tenant_id = $1 and aggregate_id = $2", [tenantId, order.id]);
+      } else {
+        expect(event.dead_letter_at).toBeTruthy();
+      }
+    }
+    await dispatchTelegramCashAlerts(1);
+    expect(fetchTelegram).toHaveBeenCalledTimes(5);
+    await unlink();
+  });
+});

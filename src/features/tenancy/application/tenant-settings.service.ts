@@ -22,7 +22,7 @@ import {
   openingHoursSchema,
 } from "@/features/tenancy/domain/opening-hours";
 import { searchProjectionSyncService } from "@/features/search/application/search-sync.service";
-import { normalizeOwnerCashAlertPhone } from "@/features/orders/domain/owner-cash-whatsapp";
+import { telegramBotConfig } from "@/features/orders/infrastructure/telegram.client";
 
 export class TenantSettingsNotFoundError extends Error {}
 export class TenantSettingsConflictError extends Error {}
@@ -51,7 +51,7 @@ const settingsPatchSchema = z
     salesEnabled: z.boolean().optional(),
     printingEnabled: z.boolean().optional(),
     menuTheme: z.enum(["classic", "reels"]).optional(),
-    ownerCashAlertWhatsAppPhone: nullableTrimmedString,
+    ownerCashAlertWhatsAppPhone: z.null().optional(),
     timezone: z.string().trim().min(1).optional(),
     location: locationSchema.optional(),
     openingHours: openingHoursSchema.optional(),
@@ -74,6 +74,14 @@ function serializeSettings(input: {
     printingEnabled: input.settings.printingEnabled,
     menuTheme: input.settings.menuTheme,
     ownerCashAlertWhatsAppPhone: input.settings.ownerCashAlertWhatsAppPhone,
+    ownerCashAlertTelegram: {
+      available: input.tenant.preset === "express_retail" && Boolean(telegramBotConfig()),
+      connected: input.tenant.preset === "express_retail" && Boolean(input.settings.ownerCashAlertTelegramChatId),
+      pendingUntil: input.tenant.preset === "express_retail" &&
+        input.settings.telegramLinkExpiresAt && input.settings.telegramLinkExpiresAt.getTime() > Date.now()
+        ? input.settings.telegramLinkExpiresAt.toISOString()
+        : null,
+    },
     preset: input.tenant.preset,
     currency: input.tenant.defaultCurrency,
     timezone: input.tenant.defaultTimezone,
@@ -112,16 +120,6 @@ export class TenantSettingsService {
   update(context: TenantContext, version: number, value: unknown) {
     const patch = settingsPatchSchema.parse(value);
     return withTenantTransaction(context, async (transaction) => {
-      if (patch.ownerCashAlertWhatsAppPhone !== undefined) {
-        const [tenant] = await transaction.select({ preset: tenants.preset }).from(tenants)
-          .where(eq(tenants.id, context.tenantId)).limit(1);
-        const phone = patch.ownerCashAlertWhatsAppPhone;
-        try {
-          patch.ownerCashAlertWhatsAppPhone = normalizeOwnerCashAlertPhone(tenant?.preset ?? "", phone);
-        } catch {
-          throw new z.ZodError([{ code: "custom", path: ["ownerCashAlertWhatsAppPhone"], message: "Ingresá un celular argentino válido para un negocio Express." }]);
-        }
-      }
       if (patch.printingEnabled === true) {
         const canPrint = await this.hasEntitlement(transaction, context.tenantId, "printing");
         if (!canPrint) {
