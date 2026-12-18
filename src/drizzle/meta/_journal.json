@@ -246,6 +246,13 @@
       "when": 1796342400000,
       "tag": "0035_discount_epc",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1797552000000,
+      "tag": "0036_mp_alias",
+      "breakpoints": true
     }
   ]
 }

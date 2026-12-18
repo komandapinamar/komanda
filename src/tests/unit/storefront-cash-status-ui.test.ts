@@ -58,6 +58,7 @@ describe("Story 1.2: Storefront Cash Status UI & Enriched Endpoint", () => {
 
       const body = await response.json();
       expect(body).toEqual({
+        scheduledFor: null,
         purchaseNumber: "1084",
         fulfillmentStatus: "approved",
         paymentStatus: "pending",
@@ -94,6 +95,7 @@ describe("Story 1.2: Storefront Cash Status UI & Enriched Endpoint", () => {
 
       const body = await response.json();
       expect(body).toEqual({
+        scheduledFor: null,
         purchaseNumber: "1084",
         fulfillmentStatus: "preparing",
         paymentStatus: "paid",
@@ -126,6 +128,7 @@ describe("Story 1.2: Storefront Cash Status UI & Enriched Endpoint", () => {
       const response = await GET(request, route(tenantId, orderId));
       const body = await response.json();
       expect(body).toEqual({
+        scheduledFor: null,
         purchaseNumber: "42",
         fulfillmentStatus: "approved",
         paymentStatus: null,

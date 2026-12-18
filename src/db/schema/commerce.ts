@@ -189,6 +189,8 @@ export const paymentAttempts = pgTable(
     tenantId: uuid("tenant_id").notNull(),
     cartId: uuid("cart_id").notNull(),
     integrationAccountId: uuid("integration_account_id").notNull(),
+    aliasQuote: jsonb("alias_quote").$type<import("@/features/payments/domain/alias-transfer").AliasQuote>(),
+    aliasExpiresAt: timestamp("alias_expires_at", { withTimezone: true, mode: "date" }),
     providerPreferenceId: text("provider_preference_id"),
     providerPaymentId: text("provider_payment_id"),
     status: text("status")
@@ -234,6 +236,11 @@ export const paymentAttempts = pgTable(
       table.tenantId,
       table.providerPaymentId,
     ),
+    uniqueIndex("payment_attempts_alias_amount_uidx").on(table.integrationAccountId, table.amount)
+      .where(sql`${table.aliasQuote} is not null and ${table.status} in ('pending','verification_required')`),
+    index("payment_attempts_alias_scan_idx").on(table.tenantId, table.createdAt).where(sql`${table.aliasQuote} is not null`),
+    check("payment_attempts_alias_check", sql`(${table.aliasQuote} is null and ${table.aliasExpiresAt} is null) or
+      (${table.aliasQuote} is not null and ${table.aliasExpiresAt} is not null and ${table.currency} = 'ARS' and ${table.providerPreferenceId} is null)`),
     check("payment_attempts_amount_check", sql`${table.amount} > 0`),
   ],
 );
@@ -258,7 +265,7 @@ export const tenantOrders = pgTable(
       .$type<"pending" | "paid" | "failed" | "refunded" | "verification_required">()
       .notNull(),
     tender: text("tender")
-      .$type<"cash" | "posnet">()
+      .$type<"cash" | "posnet" | "mp_alias">()
       .default("cash")
       .notNull(),
     customerSnapshot: jsonb("customer_snapshot").$type<Record<string, unknown>>().notNull(),
@@ -336,7 +343,7 @@ export const tenantOrders = pgTable(
       "orders_payment_status_check",
       sql`${table.paymentStatus} in ('pending', 'paid', 'failed', 'refunded', 'verification_required')`,
     ),
-    check("orders_tender_check", sql`${table.tender} in ('cash', 'posnet')`),
+    check("orders_tender_check", sql`${table.tender} in ('cash', 'posnet', 'mp_alias')`),
     check("orders_currency_check", sql`char_length(${table.currency}) = 3`),
     check(
       "orders_amounts_check",

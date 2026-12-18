@@ -94,7 +94,7 @@ export function ExpressOrdersLive({
                       </td>
                       <td className="px-5 py-3.5">
                         <span className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${badge.bg}`}>
-                          {badge.label}
+                          {order.tender === "mp_alias" ? "Transferencia MP" : badge.label}
                         </span>
                       </td>
                       <td className="px-5 py-3.5">

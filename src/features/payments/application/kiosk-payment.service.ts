@@ -1,3 +1,5 @@
+import { AliasReconciler } from "./alias-reconciliation.service";
+import { AliasConflict, enabledAccount, reserveAliasTransfer } from "../infrastructure/alias.repository";
 import { withTenantTransaction } from "@/db/tenant-transaction";
 import { tenants, tenantLocations, paymentAttempts, tenantOrders, carts } from "@/db/schema";
 import { eq, and } from "drizzle-orm";
@@ -25,6 +27,16 @@ export class KioskPaymentService {
   constructor(
     private readonly mercadoPagoClient: MercadoPagoCheckoutClient = new MercadoPagoCheckoutClient(),
   ) {}
+
+  async aliasEnabled(context: TenantContext) {
+    return withTenantTransaction(context, async tx => {
+      const repo = new IntegrationRepository(tx, context.tenantId);
+      const [tenant] = await tx.select({ currency: tenants.defaultCurrency }).from(tenants)
+        .where(eq(tenants.id, context.tenantId)).limit(1);
+      return tenant?.currency === "ARS" && !!enabledAccount(await repo.currentMercadoPago(), new Date())
+        && await repo.hasOnlinePaymentsEntitlement();
+    });
+  }
 
   async createSession(input: {
     context: TenantContext;
@@ -54,7 +66,7 @@ export class KioskPaymentService {
         scope: "kiosk-payment-session",
         key: idempotencyKey,
         request,
-        retentionSeconds: 120,
+        retentionSeconds: request.paymentMethod === "mp_alias" ? 3600 : 120,
       });
 
       if (claim.replayed) {
@@ -214,7 +226,8 @@ export class KioskPaymentService {
         };
       }
 
-      const expiresAt = new Date(Date.now() + 120 * 1000);
+      const byAlias = request.paymentMethod === "mp_alias";
+      const expiresAt = new Date(Date.now() + (byAlias ? 300 : 120) * 1000);
       const cart = await cartRepo.create({
         locationId: location.id,
         currency: tenantRow.currency,
@@ -229,6 +242,21 @@ export class KioskPaymentService {
 
       if (!cart) {
         throw new KioskPaymentCartUnavailableError("Failed to create cart.");
+      }
+
+      if (byAlias) {
+        const config = enabledAccount(account, new Date());
+        if (!config || !await integrations.hasOnlinePaymentsEntitlement()) throw new AliasConflict();
+        const quote = await reserveAliasTransfer(transaction, {
+          tenantId: context.tenantId, accountId: account.id, cart, customer: request.customer,
+          notes: request.notes, scheduledFor: null, idempotencyKey, now: new Date(),
+          expectedVerifiedAt: config.verifiedAt,
+        });
+        const result = { paymentAttemptId: quote.paymentAttemptId, cartId: cart.id, total: quote.amount,
+          currency: quote.currency, qrData: "", alias: config.alias, holder: config.holder,
+          expiresAt: quote.expiresAt, timeoutSeconds: 300 };
+        await idempotency.complete(claim.recordId, 201, result);
+        return result;
       }
 
       const attempt = await integrations.createPaymentAttempt({
@@ -449,6 +477,7 @@ export class KioskPaymentService {
             and(
               eq(paymentAttempts.tenantId, context.tenantId),
               eq(paymentAttempts.id, attemptId),
+              eq(paymentAttempts.status, attempt.status),
             ),
           );
       }
@@ -459,7 +488,15 @@ export class KioskPaymentService {
     });
   }
 
-  async getAttemptStatus(input: {
+  async getAttemptStatus(input: { context: TenantContext; attemptId: string }) {
+    const status = await this.readAttempt(input);
+    if (status.status !== "alias_pending") return status;
+    await new AliasReconciler().scan(input.context);
+    const latest = await this.readAttempt(input);
+    return latest.status === "alias_pending" ? { ...latest, status: "pending" } : latest;
+  }
+
+  private async readAttempt(input: {
     context: TenantContext;
     attemptId: string;
   }): Promise<{
@@ -517,6 +554,12 @@ export class KioskPaymentService {
           status: "failed",
           reason: attempt.failureCode ?? "payment_failed",
         };
+      }
+
+      if (attempt.aliasQuote && attempt.aliasExpiresAt) {
+        if (attempt.status === "verification_required") return { status: "verification_required" };
+        return { status: "alias_pending", secondsRemaining:
+          Math.max(0, Math.ceil((attempt.aliasExpiresAt.getTime() - Date.now()) / 1000)) };
       }
 
       const [cart] = await transaction

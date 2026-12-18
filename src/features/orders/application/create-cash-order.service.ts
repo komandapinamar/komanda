@@ -14,11 +14,9 @@ import {
 } from "@/features/orders/application/order-errors";
 import {
   createCashOrderSchema,
-  type CreateCashOrderRequest,
   type CreateCashOrderResponse,
 } from "@/features/orders/domain/cash-order.schemas";
 import {
-  OrderSchedulingError,
   validateScheduledPickupTime,
 } from "@/features/orders/domain/order-scheduling";
 import { OrderRepository } from "@/features/orders/infrastructure/order.repository";
@@ -115,13 +113,13 @@ export class CreateCashOrderService {
       }
 
       const cartRepo = new CartRepository(transaction, tenant.id);
-      const cart = await cartRepo.find(input.cartId);
+      const cart = await cartRepo.find(input.cartId, true);
 
       if (!cart || cart.expiresAt <= this.now() || cart.status === "expired") {
         throw new CashOrderCartUnavailableError("Cart is unavailable or expired.");
       }
 
-      if (cart.status === "converted") {
+      if (cart.status === "converted" || cart.status === "checkout_started") {
         throw new OrderConflictError("Cart is already converted to an order.");
       }
 
