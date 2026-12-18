@@ -1,12 +1,14 @@
 import "server-only";
 
 import { and, eq } from "drizzle-orm";
+import { isProductionEnvironment } from "@/lib/config/environment";
 import { withPlatformServiceTransaction, withTenantTransaction } from "@/db/tenant-transaction";
 import { mpFinancialRecords, tenantOrders } from "@/db/schema";
 import { moneyToCents } from "@/features/cart/domain/cart.rules";
 import { OrderRepository } from "@/features/orders/infrastructure/order.repository";
 import {
   IntegrationRepository,
+  type MercadoPagoIntegrationAccount,
   WebhookRoutingRepository,
 } from "@/features/payments/infrastructure/integration.repository";
 import { PrintJobService } from "@/features/printing/application/print-job.service";
@@ -40,6 +42,9 @@ export type MercadoPagoPaymentTax = {
 export type MercadoPagoPayment = {
   id: string | number;
   status?: string;
+  collector_id?: string | number;
+  live_mode?: boolean;
+  transaction_amount_refunded?: number | string;
   external_reference?: string | null;
   currency_id?: string;
   preference_id?: string | null;
@@ -69,6 +74,31 @@ export type MercadoPagoPaymentLookup = {
 
 export class MercadoPagoTenantPaymentClient implements MercadoPagoPaymentLookup {
   constructor(private readonly timeoutMs = 5_000) {}
+
+  async findApproval(accessToken: string, cartId: string) {
+    const url = new URL("https://api.mercadopago.com/v1/payments/search");
+    url.searchParams.set("external_reference", cartId);
+    url.searchParams.set("status", "approved");
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!response.ok) throw new MercadoPagoWebhookProviderError("Payment search failed.");
+    const { results, paging } = await response.json();
+    if (paging?.total === 0 && Array.isArray(results) && !results.length) return null;
+    if (paging?.total !== 1 || !Array.isArray(results) || results.length !== 1 ||
+        !/^\d+$/.test(String(results[0]?.id))) {
+      throw new MercadoPagoWebhookProviderError("Ambiguous payment search.");
+    }
+    const paymentId = String(results[0].id);
+    const payment = await this.getPayment(accessToken, paymentId);
+    if (String(payment.id) !== paymentId || payment.external_reference !== cartId ||
+        payment.status !== "approved") {
+      throw new MercadoPagoWebhookPaymentMismatchError("Unverified payment approval.");
+    }
+    return payment;
+  }
 
   async getPayment(accessToken: string, paymentId: string) {
     try {
@@ -174,13 +204,54 @@ async function receiveWebhook(input: {
   if (providerPaymentId !== input.event.resourceId) {
     throw new MercadoPagoWebhookProviderError("Payment response does not match the notification.");
   }
+  return applyProviderPayment({
+    account, payment, correlationId: input.correlationId,
+    notification: { event: input.event, payload: input.payload },
+  });
+}
+
+export async function reconcileKioskPayment(input: {
+  account: MercadoPagoIntegrationAccount;
+  accessToken: string;
+  cartId: string;
+  attemptId: string;
+  correlationId: string;
+}) {
+  const { account, attemptId, correlationId } = input;
+  return observeOperation("payment.reconcile", {
+    tenantId: account.tenantId, paymentAttemptId: attemptId, correlationId,
+  }, async () => {
+    const payment = await new MercadoPagoTenantPaymentClient(3_000)
+      .findApproval(input.accessToken, input.cartId);
+    if (!payment) return false;
+    await applyProviderPayment({ account, payment, correlationId, expectedAttemptId: attemptId });
+    return true;
+  });
+}
+
+type ProviderPaymentInput = {
+  account: MercadoPagoIntegrationAccount;
+  payment: MercadoPagoPayment;
+  correlationId: string;
+} & (
+  | { notification: { event: ReceivedMercadoPagoWebhook; payload: Record<string, unknown> }; expectedAttemptId?: never }
+  | { notification?: never; expectedAttemptId: string }
+);
+
+// Only server-side lookups using the seller's credentials reach this boundary.
+// A status check is not a signed notification and must not create a webhook receipt.
+async function applyProviderPayment(input: ProviderPaymentInput) {
+  const { account, payment, notification } = input;
+  const providerPaymentId = String(payment.id);
+  const providerEventId = notification?.event.providerEventId ?? `reconcile:${providerPaymentId}`;
   const status = paymentStatus(payment.status);
-  const preferenceId = payment.preference_id ?? metadataString(payment.metadata, "preferenceId");
+  const preferenceId = payment.preference_id ?? metadataString(payment.metadata, "preferenceId")
+    ?? metadataString(payment.metadata, "preference_id");
   const context = createVerifiedTenantContext({
     tenantId: account.tenantId,
     correlationId: input.correlationId,
-    source: "webhook",
-    actor: { kind: "service", serviceId: "mercadopago:webhook" },
+    source: notification ? "webhook" : "background",
+    actor: { kind: "service", serviceId: notification ? "mercadopago:webhook" : "payment:reconciler" },
   });
 
   return withTenantTransaction(context, async (transaction) => {
@@ -199,7 +270,17 @@ async function receiveWebhook(input: {
           externalId: preferenceId,
         })
       : null;
-    const attemptId = paymentRoute?.localResourceId ?? preferenceRoute?.localResourceId ?? metadataString(payment.metadata, "paymentAttemptId");
+    const metadataId = metadataString(payment.metadata, "paymentAttemptId")
+      ?? metadataString(payment.metadata, "payment_attempt_id");
+    const routedId = paymentRoute?.localResourceId ?? preferenceRoute?.localResourceId ?? metadataId;
+    const cartId = payment.external_reference;
+    // Mercado Pago can omit both the preference and our metadata. Never
+    // guess between retries, or resolve a cart against another seller.
+    const attemptId = routedId ?? (cartId && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(cartId)
+      ? await routing.uniqueAttemptIdForCart({
+          tenantId: account.tenantId, integrationAccountId: account.id, cartId,
+        })
+      : null);
     const attempt = attemptId
       ? await routing.findPaymentAttempt({
           tenantId: account.tenantId,
@@ -212,28 +293,37 @@ async function receiveWebhook(input: {
       // acknowledge or deduplicate an event that has not been applied.
       throw new MercadoPagoWebhookRoutingError("Payment attempt not found.");
     }
-    if (payment.external_reference && payment.external_reference !== attempt.cartId) {
+    if (
+      (input.expectedAttemptId && input.expectedAttemptId !== attempt.id) ||
+      ((!notification || !routedId || payment.collector_id != null) &&
+        String(payment.collector_id) !== account.providerAccountId) ||
+      (preferenceId && preferenceId !== attempt.providerPreferenceId) ||
+      (metadataId && metadataId !== attempt.id) ||
+      (payment.external_reference && payment.external_reference !== attempt.cartId)
+    ) {
       throw new MercadoPagoWebhookPaymentMismatchError("Payment reference does not match the checkout.");
     }
     if (status === "approved") {
       const amount = String(payment.transaction_amount ?? "");
-      if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(amount) ||
+      if (Number(payment.transaction_amount_refunded ?? 0) !== 0 ||
+          (isProductionEnvironment() && payment.live_mode !== true) ||
+          !/^\d{1,10}(?:\.\d{1,2})?$/.test(amount) ||
           moneyToCents(amount) !== moneyToCents(attempt.amount) ||
           payment.currency_id !== attempt.currency) {
         throw new MercadoPagoWebhookPaymentMismatchError("Payment amount or currency does not match the checkout.");
       }
     }
-    const event = await routing.persistEvent({
+    operationIdentifiers({ paymentAttemptId: attempt.id });
+    const event = notification ? await routing.persistEvent({
       tenantId: account.tenantId,
-      providerEventId: input.event.providerEventId,
-      topic: input.event.topic,
+      providerEventId,
+      topic: notification.event.topic,
       correlationId: input.correlationId,
       status: "processed",
-      payload: { ...input.payload, resourceId: providerPaymentId, routed: true },
-    });
-    operationIdentifiers({ paymentAttemptId: attempt.id });
-    if (!event) {
-      committedEvent("webhook.ignored", { result: "ignored" });
+      payload: { ...notification.payload, resourceId: providerPaymentId, routed: true },
+    }) : null;
+    if (notification ? !event : attempt.status === "approved") {
+      if (notification) committedEvent("webhook.ignored", { result: "ignored" });
       return { tenantId: account.tenantId, duplicate: true, routed: true, paymentAttemptId: attempt.id, webhookEventId: null };
     }
 
@@ -254,7 +344,7 @@ async function receiveWebhook(input: {
         aggregateType: "payment_attempt",
         aggregateId: attempt.id,
         eventType: "mercadopago.payment.updated",
-        payload: { providerEventId: input.event.providerEventId, status },
+        payload: { providerEventId, status },
       });
       if (status === "approved" && updated) {
         const orders = new OrderRepository(transaction, context);
@@ -282,7 +372,7 @@ async function receiveWebhook(input: {
               resourceType: "order",
               resourceId: result.order.id,
               outcome: "allowed",
-              metadata: { paymentAttemptId: updated.id, providerEventId: input.event.providerEventId },
+              metadata: { paymentAttemptId: updated.id, providerEventId },
             });
             await appendOutboxEvent(transaction, context, {
               aggregateType: "order",
@@ -428,7 +518,7 @@ async function receiveWebhook(input: {
         }
       }
     }
-    committedEvent("webhook.processed", { result: "ok" });
-    return { tenantId: account.tenantId, duplicate: false, routed: true, outOfOrder, paymentAttemptId: attempt.id, webhookEventId: event.id };
+    committedEvent(notification ? "webhook.processed" : "payment.reconciled", { result: "ok" });
+    return { tenantId: account.tenantId, duplicate: false, routed: true, outOfOrder, paymentAttemptId: attempt.id, webhookEventId: event?.id ?? null };
   });
 }

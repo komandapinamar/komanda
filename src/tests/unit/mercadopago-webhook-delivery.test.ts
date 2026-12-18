@@ -1,9 +1,12 @@
 import { createHmac } from "node:crypto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { POST } from "@/app/api/v1/integrations/mercadopago/webhooks/[routingKey]/route";
+import { reconcileKioskPayment } from "@/features/payments/application/mercadopago-webhook.service";
+import type { MercadoPagoIntegrationAccount } from "@/features/payments/infrastructure/integration.repository";
 
 const fakes = vi.hoisted(() => ({
   attempt: vi.fn(),
+  uniqueAttempt: vi.fn(),
   persistEvent: vi.fn(),
   updateAttempt: vi.fn(),
   attachPayment: vi.fn(),
@@ -26,6 +29,7 @@ vi.mock("@/features/payments/infrastructure/integration.repository", () => ({
     resolveAccount = fakes.resolveAccount;
     findRoute = () => null;
     findPaymentAttempt = fakes.attempt;
+    uniqueAttemptIdForCart = fakes.uniqueAttempt;
     persistEvent = fakes.persistEvent;
     updatePaymentAttemptFromWebhook = fakes.updateAttempt;
     attachPaymentResource = fakes.attachPayment;
@@ -46,7 +50,12 @@ vi.mock("@/lib/outbox/outbox.service", () => ({ appendOutboxEvent: vi.fn() }));
 const secret = "test-webhook-secret";
 const tenantId = "00000000-0000-4000-8000-000000000001";
 const routingKey = "00000000-0000-4000-8000-000000000002";
-const attempt = { id: "attempt-1", amount: "120.50", currency: "ARS", cartId: "cart-1", status: "pending", providerPaymentId: null };
+const attempt = { id: "attempt-1", amount: "120.50", currency: "ARS", cartId: "00000000-0000-4000-8000-000000000003", status: "pending", providerPaymentId: null };
+const seller = { tenantId, id: "account-1", providerAccountId: "852" } as MercadoPagoIntegrationAccount;
+const reconcile = () => reconcileKioskPayment({
+  account: seller, accessToken: "seller-token", cartId: attempt.cartId,
+  attemptId: attempt.id, correlationId: "test-reconciliation",
+});
 const savedOrder = { order: { id: "order-1", locationId: "location-1" }, created: false };
 const payment = {
   id: 101,
@@ -73,7 +82,8 @@ describe("Mercado Pago payment webhook delivery", () => {
     vi.resetAllMocks();
     vi.stubEnv("MERCADOPAGO_WEBHOOK_SECRET", secret);
     vi.stubGlobal("fetch", fakes.fetch);
-    fakes.resolveAccount.mockResolvedValue({ tenantId, id: "account-1" });
+    fakes.resolveAccount.mockResolvedValue(seller);
+    fakes.uniqueAttempt.mockResolvedValue(attempt.id);
     fakes.attempt.mockResolvedValue(attempt);
     fakes.persistEvent.mockResolvedValue({ id: "stored-notification" });
     fakes.fetch.mockImplementation(async () => Response.json(payment));
@@ -161,9 +171,81 @@ describe("Mercado Pago payment webhook delivery", () => {
     expect(fakes.createOrder).not.toHaveBeenCalled();
   });
 
+  it("does not query the seller or record an event for an invalid signature", async () => {
+    vi.stubEnv("MERCADOPAGO_WEBHOOK_SECRET", "different-test-secret");
+    expect((await deliver()).status).toBe(401);
+    expect(fakes.fetch).not.toHaveBeenCalled();
+    expect(fakes.persistEvent).not.toHaveBeenCalled();
+  });
+
   it("rejects mismatched signed and body resource IDs and non-payment topics without a provider call", async () => {
     expect((await deliver({ resource: "102" })).status).toBe(401);
     expect((await deliver({ topic: "merchant_order" })).status).toBe(422);
     expect(fakes.fetch).not.toHaveBeenCalled();
+  });
+
+  it("routes a signed payment with no preference or attempt metadata by its unique seller cart", async () => {
+    fakes.fetch.mockResolvedValueOnce(Response.json({ ...payment, metadata: {}, collector_id: 852 }));
+    expect((await deliver()).status).toBe(200);
+    expect(fakes.uniqueAttempt).toHaveBeenCalledWith({
+      tenantId, integrationAccountId: seller.id, cartId: attempt.cartId,
+    });
+    expect(fakes.createOrder).toHaveBeenCalledOnce();
+  });
+
+  it("does not guess when the reference cannot identify exactly one attempt", async () => {
+    fakes.fetch.mockResolvedValueOnce(Response.json({ ...payment, metadata: null, collector_id: 852 }));
+    fakes.uniqueAttempt.mockResolvedValueOnce(null);
+    expect((await deliver()).status).toBe(404);
+    expect(fakes.persistEvent).not.toHaveBeenCalled();
+    expect(fakes.createOrder).not.toHaveBeenCalled();
+  });
+
+  it("recovers a missed notification via seller search and a fresh payment lookup, without a webhook receipt", async () => {
+    fakes.fetch.mockResolvedValueOnce(Response.json({ paging: { total: 1 }, results: [{ id: 101 }] }))
+      .mockResolvedValueOnce(Response.json({ ...payment, metadata: {}, live_mode: true, collector_id: 852 }));
+    expect(await reconcile()).toBe(true);
+    const search = fakes.fetch.mock.calls[0][0] as URL;
+    expect(search.origin + search.pathname).toBe("https://api.mercadopago.com/v1/payments/search");
+    expect(search.searchParams.get("external_reference")).toBe(attempt.cartId);
+    expect(search.searchParams.get("status")).toBe("approved");
+    expect(fakes.fetch.mock.calls[1][0]).toBe("https://api.mercadopago.com/v1/payments/101");
+    expect(fakes.persistEvent).not.toHaveBeenCalled();
+    expect(fakes.createOrder).toHaveBeenCalledWith(expect.objectContaining({
+      idempotencyKey: "payment-attempt:attempt-1", paymentStatus: "paid",
+    }));
+    expect(fakes.upsertFinancialRecord).toHaveBeenCalledOnce();
+  });
+
+  it("does not create a second order if the signed webhook won the lock", async () => {
+    fakes.fetch.mockResolvedValueOnce(Response.json({ paging: { total: 1 }, results: [{ id: 101 }] }))
+      .mockResolvedValueOnce(Response.json({ ...payment, collector_id: 852 }));
+    fakes.attempt.mockResolvedValueOnce({ ...attempt, status: "approved", providerPaymentId: "101" });
+    expect(await reconcile()).toBe(true);
+    expect(fakes.updateAttempt).not.toHaveBeenCalled();
+    expect(fakes.createOrder).not.toHaveBeenCalled();
+    expect(fakes.upsertFinancialRecord).not.toHaveBeenCalled();
+  });
+
+  it("distinguishes an empty search from multiple approvals and a provider outage", async () => {
+    fakes.fetch.mockResolvedValueOnce(Response.json({ paging: { total: 0 }, results: [] }))
+      .mockResolvedValueOnce(Response.json({ paging: { total: 2 }, results: [{ id: 101 }, { id: 102 }] }))
+      .mockResolvedValueOnce(new Response("", { status: 503 }));
+    expect(await reconcile()).toBe(false);
+    await expect(reconcile()).rejects.toThrow();
+    await expect(reconcile()).rejects.toThrow();
+    expect(fakes.createOrder).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { id: 102 }, { status: "pending" }, { external_reference: "other" }, { collector_id: 100 },
+    { transaction_amount: 120 }, { currency_id: "USD" }, { transaction_amount_refunded: 5 },
+    { metadata: { payment_attempt_id: "other" } }, { preference_id: "other" },
+  ])("refuses unverified search results (%o)", async (change) => {
+    fakes.fetch.mockResolvedValueOnce(Response.json({ paging: { total: 1 }, results: [{ id: 101 }] }))
+      .mockResolvedValueOnce(Response.json({ ...payment, collector_id: 852, ...change }));
+    await expect(reconcile()).rejects.toThrow();
+    expect(fakes.updateAttempt).not.toHaveBeenCalled();
+    expect(fakes.createOrder).not.toHaveBeenCalled();
   });
 });

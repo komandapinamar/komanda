@@ -7,11 +7,15 @@ import {
 import {
   kioskPaymentErrorResponse,
   PaymentGatewayNotConfiguredError,
-  KioskPaymentCartUnavailableError,
   KioskPaymentItemUnavailableError,
 } from "@/features/payments/web/kiosk-payment-http";
 import { KioskPaymentService } from "@/features/payments/application/kiosk-payment.service";
 import { createVerifiedTenantContext, type TenantContext } from "@/lib/tenant-context/types";
+
+const reconcile = vi.hoisted(() => vi.fn());
+vi.mock("@/features/payments/application/mercadopago-webhook.service", () => ({
+  reconcileKioskPayment: reconcile,
+}));
 
 // Mock db and transaction
 vi.mock("@/db", () => ({
@@ -429,6 +433,69 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
       expect(result.secondsRemaining).toBeLessThanOrEqual(96);
     });
 
+    function stubPoll(overrides: Record<string, unknown> = {}, expiresIn = 50_000, claim = true) {
+      const attempt = {
+        id: "qr-attempt", cartId: "qr-cart", tenantId: mockContext.tenantId,
+        status: "processing", integrationAccountId: "seller", providerPreferenceId: "pref",
+        createdAt: new Date(Date.now() - 70_000), updatedAt: new Date(Date.now() - 10_000),
+        amount: "1800.00", ...overrides,
+      };
+      const limit = vi.fn().mockResolvedValueOnce([attempt]).mockResolvedValueOnce([
+        attempt.status === "approved"
+          ? { id: "order-19", purchaseNumber: 19, paymentStatus: "paid" }
+          : { expiresAt: new Date(Date.now() + expiresIn) },
+      ]);
+      const returning = vi.fn().mockResolvedValue(claim ? [{ id: attempt.id }] : []);
+      vi.mocked(withTenantTransaction).mockImplementationOnce(async (_ctx, callback) => callback({
+        select: () => ({ from: () => ({ where: () => ({ limit }) }) }),
+        update: () => ({ set: () => ({ where: () => ({ returning }) }) }),
+      } as unknown as Parameters<typeof callback>[0]));
+      return returning;
+    }
+
+    const poll = () => new KioskPaymentService().getAttemptStatus({ context: mockContext, attemptId: "qr-attempt" });
+
+    it("recovers a payment on poll and only exposes the committed order", async () => {
+      stubPoll();
+      stubPoll({ status: "approved", providerPaymentId: "101" });
+      mockCurrentMercadoPago.mockResolvedValueOnce({ id: "seller", status: "active" });
+      mockDecryptTokens.mockReturnValueOnce({ accessToken: "private" });
+      reconcile.mockResolvedValueOnce(true);
+      expect(await poll()).toEqual({
+        status: "approved", orderId: "order-19", purchaseNumber: "19", total: "1800.00", paymentId: "101",
+      });
+      expect(reconcile).toHaveBeenCalledWith(expect.objectContaining({ cartId: "qr-cart", attemptId: "qr-attempt" }));
+    });
+
+    it("skips rapid retries, a lost claim and a different linked seller", async () => {
+      const rapid = stubPoll({ updatedAt: new Date() });
+      stubPoll({}, 50_000, false);
+      stubPoll();
+      mockCurrentMercadoPago.mockResolvedValueOnce({ id: "another-seller", status: "active" });
+      for (let i = 0; i < 3; i++) expect((await poll()).status).toBe("pending");
+      expect(rapid).not.toHaveBeenCalled();
+      expect(reconcile).not.toHaveBeenCalled();
+    });
+
+    it("checks at expiry and keeps polling if the provider is unavailable", async () => {
+      stubPoll({ updatedAt: new Date(Date.now() - 2000) }, -500);
+      mockCurrentMercadoPago.mockResolvedValueOnce({ id: "seller", status: "active" });
+      mockDecryptTokens.mockReturnValueOnce({ accessToken: "private" });
+      reconcile.mockRejectedValueOnce(new Error("timeout"));
+      expect(await poll()).toEqual({ status: "pending", secondsRemaining: 0 });
+      expect(reconcile).toHaveBeenCalledOnce();
+    });
+
+    it("expires only after the final search and a local reread find no approval", async () => {
+      stubPoll({}, -500);
+      stubPoll({}, -500);
+      mockCurrentMercadoPago.mockResolvedValueOnce({ id: "seller", status: "active" });
+      mockDecryptTokens.mockReturnValueOnce({ accessToken: "private" });
+      reconcile.mockResolvedValueOnce(false);
+      expect(await poll()).toEqual({ status: "expired", reason: "timeout_reached" });
+      expect(reconcile).toHaveBeenCalledOnce();
+    });
+
     it("returns approved status with order details when webhook completed", async () => {
       vi.mocked(withTenantTransaction).mockImplementationOnce(async (_ctx, callback) => {
         const tx = {
@@ -449,6 +516,7 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
                   .mockResolvedValueOnce([
                     {
                       id: "ord-approved-1",
+                      paymentStatus: "paid",
                       purchaseNumber: 1042,
                     },
                   ]),
