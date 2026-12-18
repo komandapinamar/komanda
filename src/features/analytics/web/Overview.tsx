@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { fetchDashboardAnalytics } from "./analytics-http";
 import styles from "./Overview.module.css";
-import { BackofficeChatPreview } from "./BackofficeChatPreview";
 import { RevenueCard } from "./overview/RevenueCard";
 import { OperationCard } from "./overview/OperationCard";
 import { DemandCard } from "./overview/DemandCard";
@@ -11,9 +10,11 @@ import { LocationCard } from "./overview/LocationCard";
 import { PeakCard } from "./overview/PeakCard";
 import { type OverviewData, days } from "./overview/shared";
 export default function Overview({
+  agent,
   data: initialData,
   tenantId,
 }: {
+  agent: React.ReactNode;
   data: OverviewData;
   tenantId: string;
 }) {
@@ -94,7 +95,7 @@ export default function Overview({
           loading={loading}
         />
       </div>
-      <BackofficeChatPreview tabIndex={0} />
+      {agent}
     </section>
   );
 }
