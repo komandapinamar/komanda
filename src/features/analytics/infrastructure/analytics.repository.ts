@@ -1,3 +1,4 @@
+import { includedOrder, includedMpSettlement } from "./analytics-collection";
 import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import {
   cashRegisterMovements,
@@ -227,6 +228,7 @@ export class AnalyticsRepository {
   async getMpFinancialSummary(from: Date, to: Date, locationId?: string) {
     const conditions = [
       eq(mpFinancialRecords.tenantId, this.tenantId),
+      includedMpSettlement(this.tenantId),
       gte(mpFinancialRecords.settlementDate, from),
       lte(mpFinancialRecords.settlementDate, to),
     ];
@@ -249,6 +251,7 @@ export class AnalyticsRepository {
 
     const releaseConditions = [
       eq(mpFinancialRecords.tenantId, this.tenantId),
+      includedMpSettlement(this.tenantId),
       eq(mpFinancialRecords.moneyReleaseStatus, "pending"),
     ];
     if (locationId) {
@@ -297,6 +300,7 @@ export class AnalyticsRepository {
   }) {
     const orderConditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       gte(tenantOrders.createdAt, input.from),
       lte(tenantOrders.createdAt, input.to),
       eq(tenantOrders.paymentStatus, "paid"),
@@ -402,6 +406,7 @@ export class AnalyticsRepository {
   ): Promise<KitchenDelaysSummary> {
     const conditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       gte(tenantOrders.createdAt, from),
       lte(tenantOrders.createdAt, to),
     ];
@@ -498,6 +503,7 @@ export class AnalyticsRepository {
     // Pending orders in approved or preparing status not yet ready
     const pendingConditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       sql`${tenantOrders.fulfillmentStatus} in ('approved', 'preparing')`,
       sql`${tenantOrders.fulfillmentStatus} != 'cancelled'`,
     ];
@@ -578,6 +584,7 @@ export class AnalyticsRepository {
 
     const orderConditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       gte(tenantOrders.createdAt, from),
       lte(tenantOrders.createdAt, to),
       eq(tenantOrders.paymentStatus, "paid"),
@@ -712,6 +719,7 @@ export class AnalyticsRepository {
 
     const purchaseConditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       eq(tenantOrders.paymentStatus, "paid"),
       sql`${tenantOrders.fulfillmentStatus} != 'cancelled'`,
       gte(tenantOrders.createdAt, from),
@@ -786,6 +794,7 @@ export class AnalyticsRepository {
   ): Promise<CustomerRecurrenceSummary> {
     const periodConditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       gte(tenantOrders.createdAt, from),
       lte(tenantOrders.createdAt, to),
       eq(tenantOrders.paymentStatus, "paid"),
@@ -831,6 +840,7 @@ export class AnalyticsRepository {
     if (periodCustomerIds.size > 0) {
       const priorConditions = [
         eq(tenantOrders.tenantId, this.tenantId),
+        includedOrder(this.tenantId),
         lt(tenantOrders.createdAt, from),
         eq(tenantOrders.paymentStatus, "paid"),
         sql`${tenantOrders.fulfillmentStatus} != 'cancelled'`,
@@ -998,6 +1008,7 @@ export class AnalyticsRepository {
   ): Promise<PromotionsSummary> {
     const conditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       gte(tenantOrders.createdAt, from),
       lte(tenantOrders.createdAt, to),
       eq(tenantOrders.paymentStatus, "paid"),

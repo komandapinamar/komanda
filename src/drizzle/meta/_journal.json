@@ -251,7 +251,14 @@
       "idx": 36,
       "version": "7",
       "when": 1797552000000,
-      "tag": "0036_mp_alias",
+      "tag": "0036_analytics_exclusions",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797552060000,
+      "tag": "0037_mp_alias",
       "breakpoints": true
     }
   ]

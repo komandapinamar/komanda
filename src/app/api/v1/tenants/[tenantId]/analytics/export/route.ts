@@ -1,3 +1,4 @@
+import { includedOrder } from "@/features/analytics/infrastructure/analytics-collection";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { withTenantTransaction } from "@/db/tenant-transaction";
 import { orderLines, tenantOrders } from "@/db/schema";
@@ -39,7 +40,8 @@ export async function GET(request: Request, route: RouteContext) {
         .from(tenantOrders)
         .where(
           and(
-            eq(tenantOrders.tenantId, tenantId),
+            eq(tenantOrders.tenantId, context.tenantId),
+            includedOrder(context.tenantId),
             sql`${tenantOrders.createdAt} >= ${from}`,
             sql`${tenantOrders.createdAt} <= ${to}`,
           ),

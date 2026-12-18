@@ -1,3 +1,4 @@
+import { includedOrder } from "@/features/analytics/infrastructure/analytics-collection";
 import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import {
   billingDocuments,
@@ -106,6 +107,7 @@ export class BillingRepository {
   async getFinancialSummary(from: Date, to: Date, sourceFilter?: string) {
     const conditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       gte(tenantOrders.createdAt, from),
       lte(tenantOrders.createdAt, to),
       inArray(tenantOrders.paymentStatus, ["paid"]),
@@ -163,6 +165,7 @@ export class BillingRepository {
 
     const conditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       gte(tenantOrders.createdAt, from),
       lte(tenantOrders.createdAt, to),
       eq(tenantOrders.paymentStatus, "paid"),
@@ -197,6 +200,7 @@ export class BillingRepository {
   }) {
     const conditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       gte(tenantOrders.createdAt, input.from),
       lte(tenantOrders.createdAt, input.to),
       eq(tenantOrders.paymentStatus, "paid"),
