@@ -11,10 +11,16 @@ import type { TenantContext } from "@/lib/tenant-context/types";
 import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
 import {
   analyticsDateFilterSchema,
+  analyticsPauseSchema,
   ingestTelemetryBatchSchema,
   recordStorefrontSessionSchema,
   type AnalyticsDateFilterInput,
 } from "../domain/analytics.schemas";
+import {
+  mpAnalyticsState,
+  includedOrder,
+  setMpAnalyticsPaused,
+} from "../infrastructure/analytics-collection";
 import { AnalyticsRepository } from "../infrastructure/analytics.repository";
 import { BillingRepository } from "@/features/billing/infrastructure/billing.repository";
 
@@ -49,6 +55,14 @@ function publicContext(tenant: PublicTenant) {
 
 export class AnalyticsService {
   constructor(private readonly tenants = new PublicTenantService()) {}
+
+  async setPaused(context: TenantContext, payload: unknown) {
+    requireTenantRole(context, "owner");
+    const { paused } = analyticsPauseSchema.parse(payload);
+    return withTenantTransaction(context, (tx) =>
+      setMpAnalyticsPaused(tx, context.tenantId, paused),
+    );
+  }
 
   async recordStorefrontSession(slug: string, payload: unknown) {
     const data = recordStorefrontSessionSchema.parse(payload);
@@ -101,6 +115,7 @@ export class AnalyticsService {
         location = parseConfirmedLocation(loc?.address);
       }
 
+      const { mpAnalyticsPaused } = await mpAnalyticsState(transaction, input.context.tenantId);
       const analyticsRepo = new AnalyticsRepository(transaction, input.context.tenantId);
       const billingRepo = new BillingRepository(transaction, input.context.tenantId);
 
@@ -180,6 +195,7 @@ export class AnalyticsService {
           .where(
             and(
               eq(tenantOrders.tenantId, input.context.tenantId),
+              includedOrder(input.context.tenantId),
               eq(tenantOrders.paymentStatus, "paid"),
               sql`${tenantOrders.createdAt} >= ${from}`,
               sql`${tenantOrders.createdAt} <= ${to}`,
@@ -214,6 +230,7 @@ export class AnalyticsService {
             .where(
               and(
                 eq(tenantOrders.tenantId, input.context.tenantId),
+                includedOrder(input.context.tenantId),
                 eq(tenantOrders.tender, "cash"),
                 eq(tenantOrders.paymentStatus, "paid"),
                 sql`${tenantOrders.createdAt} >= ${openShift.openedAt}`,
@@ -237,6 +254,7 @@ export class AnalyticsService {
 
       return {
         location,
+        mpAnalyticsPaused,
         dateRange: {
           from: from.toISOString(),
           to: to.toISOString(),
