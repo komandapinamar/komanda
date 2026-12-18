@@ -44,6 +44,9 @@ export const tenants = pgTable(
     name: text("name").notNull(),
     slug: text("slug").notNull(),
     normalizedSlug: text("normalized_slug").notNull(),
+    analyticsExclusions: timestampRanges("analytics_exclusions")
+      .default(sql`'{}'::tstzmultirange`)
+      .notNull(),
     mpAnalyticsExclusions: timestampRanges("mp_analytics_exclusions")
       .default(sql`'{}'::tstzmultirange`)
       .notNull(),

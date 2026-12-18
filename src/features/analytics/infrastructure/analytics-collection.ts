@@ -1,43 +1,77 @@
-import { eq, sql } from "drizzle-orm";
-import { mpFinancialRecords, tenantOrders, tenants } from "@/db/schema";
+import { eq, sql, type AnyColumn } from "drizzle-orm";
+import { cashRegisterMovements, mpFinancialRecords, tenantOrders, tenants } from "@/db/schema";
 import type { TenantTransaction } from "@/db/tenant-transaction";
 
-// Use the source, not the tender. Some MP orders have the default cash tender.
-export function includedOrder(tenantId: string) {
-  return sql`(${tenantOrders.source} <> 'mercadopago_webhook' or not (
-    ${tenantOrders.createdAt} <@ (
-      select ${tenants.mpAnalyticsExclusions} from ${tenants} where ${tenants.id} = ${tenantId}
-    )::tstzmultirange
-  ))`;
+export function includedAt(tenantId: string, timestamp: AnyColumn) {
+  return sql`not (${timestamp} <@ (
+    select ${tenants.analyticsExclusions} from ${tenants} where ${tenants.id} = ${tenantId}
+  )::tstzmultirange)`;
 }
 
-// A settlement can arrive after a pause ends. Use the same order date as the dashboard.
-export function includedMpSettlement(tenantId: string) {
+// Keep historical MP-only intervals scoped to their original orders.
+export function includedOrder(tenantId: string) {
+  return sql`${includedAt(tenantId, tenantOrders.createdAt)} and
+    (${tenantOrders.source} <> 'mercadopago_webhook' or not (
+      ${tenantOrders.createdAt} <@ (
+        select ${tenants.mpAnalyticsExclusions} from ${tenants} where ${tenants.id} = ${tenantId}
+      )::tstzmultirange
+    ))`;
+}
+
+// Delayed payments and refunds must not reintroduce an excluded order.
+function includedLinkedOrder(tenantId: string, orderId: AnyColumn) {
   return sql`exists (
     select 1 from ${tenantOrders}
     where ${tenantOrders.tenantId} = ${tenantId}
-      and ${tenantOrders.id} = ${mpFinancialRecords.orderId}
+      and ${tenantOrders.id} = ${orderId}
       and ${includedOrder(tenantId)}
   )`;
 }
 
-const mpAnalyticsPaused = sql<boolean>`upper_inf(${tenants.mpAnalyticsExclusions})`;
+export function includedMpSettlement(tenantId: string) {
+  return sql`${includedAt(tenantId, mpFinancialRecords.settlementDate)}
+    and ${includedLinkedOrder(tenantId, mpFinancialRecords.orderId)}`;
+}
 
-export async function mpAnalyticsState(tx: TenantTransaction, tenantId: string) {
-  const [state] = await tx.select({ mpAnalyticsPaused })
+export function includedCashMovement(tenantId: string) {
+  return sql`${includedAt(tenantId, cashRegisterMovements.occurredAt)}
+    and (${cashRegisterMovements.orderId} is null
+      or ${includedLinkedOrder(tenantId, cashRegisterMovements.orderId)})`;
+}
+
+const analyticsPaused = sql<boolean>`upper_inf(${tenants.analyticsExclusions})`;
+const pauseState = {
+  analyticsPaused,
+  mpAnalyticsPaused: sql<boolean>`${analyticsPaused} or upper_inf(${tenants.mpAnalyticsExclusions})`,
+};
+
+export async function analyticsState(tx: TenantTransaction, tenantId: string) {
+  const [state] = await tx.select(pauseState)
     .from(tenants).where(eq(tenants.id, tenantId));
   if (!state) throw new Error("Missing analytics tenant");
   return state;
 }
 
-export async function setMpAnalyticsPaused(tx: TenantTransaction, tenantId: string, pause: boolean) {
+export async function setAnalyticsPaused(tx: TenantTransaction, tenantId: string, pause: boolean) {
   // Atomic range union/subtraction preserves earlier pauses and makes retries idempotent.
   const future = sql`tstzmultirange(tstzrange(statement_timestamp(), null, '[)'))`;
   const [state] = await tx.update(tenants).set({
-    mpAnalyticsExclusions: pause
-      ? sql`${tenants.mpAnalyticsExclusions} + ${future}`
-      : sql`${tenants.mpAnalyticsExclusions} - ${future}`,
-  }).where(eq(tenants.id, tenantId)).returning({ mpAnalyticsPaused });
+    analyticsExclusions: pause
+      ? sql`${tenants.analyticsExclusions} + ${future}`
+      : sql`${tenants.analyticsExclusions} - ${future}`,
+    mpAnalyticsExclusions: pause ? undefined : sql`${tenants.mpAnalyticsExclusions} - ${future}`,
+  }).where(eq(tenants.id, tenantId)).returning(pauseState);
+  if (!state) throw new Error("Missing analytics tenant");
+  return state;
+}
+
+// Serialize menu writes with pause changes so an in-flight summary cannot
+// overwrite a pre-pause session once collection has stopped.
+export async function menuCollectionWindow(tx: TenantTransaction, tenantId: string) {
+  const [state] = await tx.select({
+    analyticsPaused,
+    resumedAt: sql<number | null>`ceil(extract(epoch from upper(${tenants.analyticsExclusions})) * 1000)::float8`,
+  }).from(tenants).where(eq(tenants.id, tenantId)).for("share");
   if (!state) throw new Error("Missing analytics tenant");
   return state;
 }

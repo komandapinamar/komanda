@@ -17,9 +17,11 @@ import {
   type AnalyticsDateFilterInput,
 } from "../domain/analytics.schemas";
 import {
-  mpAnalyticsState,
+  analyticsState,
+  includedAt,
   includedOrder,
-  setMpAnalyticsPaused,
+  menuCollectionWindow,
+  setAnalyticsPaused,
 } from "../infrastructure/analytics-collection";
 import { AnalyticsRepository } from "../infrastructure/analytics.repository";
 import { BillingRepository } from "@/features/billing/infrastructure/billing.repository";
@@ -60,7 +62,7 @@ export class AnalyticsService {
     requireTenantRole(context, "owner");
     const { paused } = analyticsPauseSchema.parse(payload);
     return withTenantTransaction(context, (tx) =>
-      setMpAnalyticsPaused(tx, context.tenantId, paused),
+      setAnalyticsPaused(tx, context.tenantId, paused),
     );
   }
 
@@ -69,8 +71,14 @@ export class AnalyticsService {
     const tenant = await this.tenants.resolve(slug);
 
     return withTenantTransaction(publicContext(tenant), async (transaction) => {
+      const { analyticsPaused, resumedAt } = await menuCollectionWindow(transaction, tenant.id);
+      // A browser tab can span a whole pause without syncing its cumulative counters.
+      const startedAt = /^s_(\d{13})_/.exec(data.sessionKey)?.[1];
+      if (analyticsPaused || (resumedAt && startedAt && Number(startedAt) < resumedAt)) {
+        return { id: null };
+      }
       const repository = new AnalyticsRepository(transaction, tenant.id);
-      return repository.upsertSession(data);
+      return repository.upsertSession(data, resumedAt);
     });
   }
 
@@ -79,6 +87,14 @@ export class AnalyticsService {
     const tenant = await this.tenants.resolve(slug);
 
     return withTenantTransaction(publicContext(tenant), async (transaction) => {
+      const { analyticsPaused, resumedAt } = await menuCollectionWindow(transaction, tenant.id);
+      if (analyticsPaused) return { count: 0 };
+      // A paused batch can arrive late from a background tab.
+      if (resumedAt) {
+        data.events = data.events.filter((event) =>
+          !event.occurredAt || Date.parse(event.occurredAt) >= resumedAt,
+        );
+      }
       const repository = new AnalyticsRepository(transaction, tenant.id);
       return repository.insertItemEvents(tenant.locationId, data);
     });
@@ -115,7 +131,7 @@ export class AnalyticsService {
         location = parseConfirmedLocation(loc?.address);
       }
 
-      const { mpAnalyticsPaused } = await mpAnalyticsState(transaction, input.context.tenantId);
+      const { analyticsPaused, mpAnalyticsPaused } = await analyticsState(transaction, input.context.tenantId);
       const analyticsRepo = new AnalyticsRepository(transaction, input.context.tenantId);
       const billingRepo = new BillingRepository(transaction, input.context.tenantId);
 
@@ -211,7 +227,13 @@ export class AnalyticsService {
 
         // Current Cash Shift (if open)
         const [openShift] = await transaction
-          .select()
+          .select({
+            id: cashShifts.id,
+            status: cashShifts.status,
+            openedAt: cashShifts.openedAt,
+            openingBalance: sql<string>`case when ${includedAt(input.context.tenantId, cashShifts.openedAt)}
+              then ${cashShifts.openingBalance} else 0 end::text`,
+          })
           .from(cashShifts)
           .where(
             and(
@@ -254,6 +276,7 @@ export class AnalyticsService {
 
       return {
         location,
+        analyticsPaused,
         mpAnalyticsPaused,
         dateRange: {
           from: from.toISOString(),

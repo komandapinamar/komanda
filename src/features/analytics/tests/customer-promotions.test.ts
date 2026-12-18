@@ -2,7 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 
 vi.mock("../infrastructure/analytics-collection", async (importOriginal) => ({
   ...await importOriginal<typeof import("../infrastructure/analytics-collection")>(),
-  mpAnalyticsState: async () => ({ mpAnalyticsPaused: false }),
+  analyticsState: async () => ({ analyticsPaused: false }),
 }));
 
 vi.mock("@/db/tenant-transaction", () => ({

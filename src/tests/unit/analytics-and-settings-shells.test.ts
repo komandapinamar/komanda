@@ -14,7 +14,7 @@ import type { DashboardAnalyticsData } from "@/features/analytics/web/analytics-
 import type { TenantSettingsView } from "@/features/tenancy/web/TenantSettingsPanel";
 
 const dummyAnalyticsData = {
-  mpAnalyticsPaused: false,
+  analyticsPaused: false,
   dateRange: { from: "2026-10-01", to: "2026-10-04", granularity: "day" },
   dwell: {
     totalSessions: 100,
@@ -74,21 +74,21 @@ describe("AnalyticsShell & SettingsShell OCP", () => {
         }),
       ),
     );
-    expect(html).toContain("Pausar analíticas de MP");
+    expect(html).toContain("Pausar analíticas");
   });
 
-  it("shows how to resume Mercado Pago analytics while paused", () => {
+  it("shows how to resume business analytics while paused", () => {
     const html = renderToString(
       React.createElement(
         TenantPresetProvider,
         { preset: "gastronomy" },
         React.createElement(AnalyticsShell, {
           tenantId: "t-1",
-          initialData: { ...dummyAnalyticsData, mpAnalyticsPaused: true },
+          initialData: { ...dummyAnalyticsData, analyticsPaused: true },
         }),
       ),
     );
-    expect(html).toContain("Reanudar analíticas de MP");
+    expect(html).toContain("Reanudar analíticas");
   });
 
   it("AnalyticsShell throws on unhandled preset", () => {

@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition } from "react";
 import type { DashboardAnalyticsData, DatePreset } from "./analytics-types";
-import { fetchDashboardAnalytics, updateMpAnalyticsPause } from "./analytics-http";
+import { fetchDashboardAnalytics, updateAnalyticsPause } from "./analytics-http";
 import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
 import KpiCards from "./KpiCards";
 import RevenueTimelineChart from "./RevenueTimelineChart";
@@ -78,13 +78,15 @@ export default function AnalyticsDashboardLive({
   const [savingPause, setSavingPause] = useState(false);
   const [pauseError, setPauseError] = useState(false);
 
-  async function toggleMpAnalytics() {
+  const legacyPause = !!data.mpAnalyticsPaused && !data.analyticsPaused;
+
+  async function toggleAnalytics() {
     setSavingPause(true);
     setPauseError(false);
     try {
-      const mpAnalyticsPaused = await updateMpAnalyticsPause(tenantId, !data.mpAnalyticsPaused);
+      const analyticsPaused = await updateAnalyticsPause(tenantId, !data.analyticsPaused && !legacyPause);
       pauseRevision.current++;
-      setData((previous) => ({ ...previous, mpAnalyticsPaused }));
+      setData((previous) => ({ ...previous, analyticsPaused, mpAnalyticsPaused: analyticsPaused }));
     } catch {
       setPauseError(true);
     } finally {
@@ -150,7 +152,7 @@ export default function AnalyticsDashboardLive({
         // A filter request started before a successful toggle may carry stale state.
         const superseded = revision !== pauseRevision.current;
         setData((previous) => superseded
-          ? { ...result, mpAnalyticsPaused: previous.mpAnalyticsPaused }
+          ? { ...result, analyticsPaused: previous.analyticsPaused, mpAnalyticsPaused: previous.mpAnalyticsPaused }
           : result,
         );
       } catch (err) {
@@ -162,16 +164,17 @@ export default function AnalyticsDashboardLive({
   return (
     <div className="font-[family-name:var(--font-instrument-sans)] space-y-6">
       <section
-        aria-label="Analíticas de Mercado Pago"
+        aria-label="Analíticas del negocio"
         className="flex flex-col gap-3 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-4 shadow-card sm:flex-row sm:items-center sm:justify-between"
       >
         <div className="space-y-1">
           <h2 className="text-body-2-medium text-text-primary" role="status">
-            Analíticas de Mercado Pago · {data.mpAnalyticsPaused ? "Pausadas" : "Activas"}
+            {legacyPause ? "Pausa anterior de Mercado Pago" : data.analyticsPaused ? "Analíticas pausadas" : "Analíticas activas"}
           </h2>
           <p className="text-body-2-regular text-text-secondary">
-            Los pedidos de Mercado Pago que entren durante la pausa quedan fuera de los informes,
-            incluso al reanudar. Podés seguir cobrando con normalidad.
+            {legacyPause
+              ? "Reanudá la medición de Mercado Pago para volver a registrar todos los canales."
+              : "La pausa deja fuera de los informes toda la actividad del negocio durante ese período, incluso al reanudar. Los pedidos, los cobros y la caja siguen funcionando."}
           </p>
           {pauseError && (
             <p role="alert" className="text-body-2-medium text-red-500">
@@ -181,11 +184,11 @@ export default function AnalyticsDashboardLive({
         </div>
         <button
           type="button"
-          onClick={toggleMpAnalytics}
+          onClick={toggleAnalytics}
           disabled={savingPause || isPending}
           className="inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border-button-default bg-background-primary-default px-4 text-body-2-medium text-text-primary shadow-xs transition hover:bg-background-primary-hover disabled:opacity-50"
         >
-          {savingPause ? "Guardando…" : data.mpAnalyticsPaused ? "Reanudar analíticas de MP" : "Pausar analíticas de MP"}
+          {savingPause ? "Guardando…" : data.analyticsPaused || legacyPause ? "Reanudar analíticas" : "Pausar analíticas"}
         </button>
       </section>
 
