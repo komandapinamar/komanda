@@ -1,6 +1,6 @@
 import "server-only";
 import type { TransferPayment, TransferWindow } from "../domain/alias-transfer";
-import { incomingTransfer } from "../domain/alias-transfer";
+import { incomingTransfer, matchingCredit, transferMatches } from "../domain/alias-transfer";
 import {
   MercadoPagoTenantPaymentClient,
   type MercadoPagoPayment,
@@ -52,10 +52,22 @@ export class AliasPaymentClient {
     throw new AliasProviderError();
   }
 
+  async resolve(token: string, rows: TransferPayment[], window: TransferWindow) {
+    const ids = transferMatches(rows, window);
+    if (!ids.length) return "none" as const;
+    if (ids.length > 1) return "ambiguous" as const;
+    const detail = await this.confirm(token, ids[0], window);
+    if (rows.some((row) => String(row.id) === ids[0] && !incomingTransfer(row, window))) {
+      return "unverified_origin" as const;
+    }
+    return detail;
+  }
+
   async confirm(token: string, id: string, window: TransferWindow) {
     const detail: MercadoPagoPayment & TransferPayment =
       await new MercadoPagoTenantPaymentClient().getPayment(token, id);
-    if (String(detail.id) !== id || !incomingTransfer(detail, window)) throw new AliasProviderError();
+    if (String(detail.id) !== id || !matchingCredit(detail, window)) throw new AliasProviderError();
+    if (!incomingTransfer(detail, window)) return "unverified_origin" as const;
     return detail;
   }
 }

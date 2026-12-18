@@ -66,3 +66,48 @@ it("checks payment details independently of the search result", async () => {
     }),
   ).rejects.toThrow(AliasProviderError);
 });
+
+const window = { sellerId: "55", amount: "20.11", startsAt: 0, expiresAt: 5000 };
+const bank = {
+  id: 987,
+  collector_id: 55,
+  transaction_amount: 20.11,
+  currency_id: "ARS",
+  operation_type: "account_fund",
+  payment_method_id: "cvu",
+  payment_type_id: "bank_transfer",
+  status: "approved",
+  status_detail: "accredited",
+  live_mode: true,
+  date_created: new Date(1).toISOString(),
+  date_approved: new Date(2).toISOString(),
+};
+const clear = { ...bank, payer: { id: 42 } };
+const unclear = { ...bank, payer: { id: 55 } };
+
+it.each([
+  [unclear, unclear],
+  [unclear, clear],
+  [clear, unclear],
+])("holds a CVU match if the search or details lack a distinct payer", async (candidate, detail) => {
+  const request = vi.fn().mockResolvedValue(Response.json(detail));
+  vi.stubGlobal("fetch", request);
+  await expect(new AliasPaymentClient().resolve("token", [candidate], window)).resolves.toBe(
+    "unverified_origin",
+  );
+  expect(request).toHaveBeenCalledOnce();
+});
+
+it("never discards a competing CVU credit to approve a different match", async () => {
+  const request = vi.fn();
+  vi.stubGlobal("fetch", request);
+  await expect(
+    new AliasPaymentClient().resolve("token", [unclear, { ...clear, id: 123 }], window),
+  ).resolves.toBe("ambiguous");
+  expect(request).not.toHaveBeenCalled();
+});
+
+it("can confirm a bank transfer when search and detail show the distinct payer", async () => {
+  vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json(clear)));
+  await expect(new AliasPaymentClient().resolve("token", [clear], window)).resolves.toEqual(clear);
+});

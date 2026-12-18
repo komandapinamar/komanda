@@ -38,9 +38,29 @@ describe("transferencia al alias MP", () => {
     expect(transferMatches([payment, payment], window)).toEqual(["9281"]);
     expect(transferMatches([payment, { ...payment, id: 2 }], window)).toHaveLength(2);
     expect(
-      incomingTransfer({ ...payment, operation_type: "account_fund", payment_method_id: "cvu" }, window),
+      incomingTransfer(
+        { ...payment, operation_type: "account_fund", payment_method_id: "cvu", payer: { id: 123 } },
+        window,
+      ),
     ).toBe(true);
   });
+  it.each([null, { id: 353 }, { id: "353" }, { id: 0 }, { id: "" }])(
+    "counts CVU credit from an unclear payer as a competing match, without authorizing it (%o)",
+    (payer) => {
+      const bank = { ...payment, id: 2, operation_type: "account_fund", payment_method_id: "cvu", payer };
+      expect(transferMatches([bank, payment], window)).toEqual(["2", "9281"]);
+      expect(incomingTransfer(bank, window)).toBe(false);
+      expect(
+        transferMatches(
+          [
+            { ...bank, collector_id: 1 },
+            { ...bank, transaction_amount: 1 },
+          ],
+          window,
+        ),
+      ).toEqual([]);
+    },
+  );
   it.each([
     { status: "pending" },
     { transaction_amount: 199.611 },

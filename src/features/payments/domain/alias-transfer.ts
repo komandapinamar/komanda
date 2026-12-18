@@ -61,7 +61,7 @@ export function reserveAmount(total: number, used: Set<number>, offset: number) 
   return null;
 }
 
-export function incomingTransfer(p: TransferPayment, window: TransferWindow) {
+export function matchingCredit(p: TransferPayment, window: TransferWindow) {
   const amount = String(p.transaction_amount);
   const created = Date.parse(p.date_created ?? "");
   const approved = Date.parse(p.date_approved ?? "");
@@ -72,8 +72,7 @@ export function incomingTransfer(p: TransferPayment, window: TransferWindow) {
     p.status === "approved" &&
     p.status_detail === "accredited" &&
     String(p.collector_id) === window.sellerId &&
-    String(p.payer?.id) !== window.sellerId &&
-    (p.operation_type === "money_transfer" ||
+    ((p.operation_type === "money_transfer" && String(p.payer?.id) !== window.sellerId) ||
       (p.operation_type === "account_fund" && p.payment_method_id?.toLowerCase() === "cvu")) &&
     !p.preference_id &&
     !p.metadata?.paymentAttemptId &&
@@ -88,8 +87,21 @@ export function incomingTransfer(p: TransferPayment, window: TransferWindow) {
   );
 }
 
+// A CVU credit can carry the collector's own ID as payer. It is still a
+// competing credit for this amount, even though it cannot authorize a sale.
 export function transferMatches(payments: TransferPayment[], window: TransferWindow) {
-  return [...new Set(payments.filter((p) => incomingTransfer(p, window)).map((p) => String(p.id)))];
+  return [...new Set(payments.filter((p) => matchingCredit(p, window)).map((p) => String(p.id)))];
+}
+
+export function incomingTransfer(p: TransferPayment, window: TransferWindow) {
+  if (!matchingCredit(p, window)) return false;
+  if (p.operation_type !== "account_fund") return true;
+  const payer = p.payer?.id;
+  return (
+    /^[1-9]\d*$/.test(String(payer)) &&
+    (typeof payer !== "number" || Number.isSafeInteger(payer)) &&
+    String(payer) !== window.sellerId
+  );
 }
 
 export type AliasSession = {

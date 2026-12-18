@@ -12,7 +12,11 @@ import {
   aliasAvailable,
   scanAliasTransfers,
 } from "@/features/payments/application/alias-reconciliation.service";
-import { aliasSettings, changeAliasSettings } from "@/features/payments/application/alias-settings.service";
+import {
+  AliasOriginUnclear,
+  aliasSettings,
+  changeAliasSettings,
+} from "@/features/payments/application/alias-settings.service";
 import type { TransferPayment } from "@/features/payments/domain/alias-transfer";
 
 // Run only on a freshly migrated, disposable local database with the runtime role.
@@ -51,6 +55,14 @@ it.runIf(process.env.ALIAS_TEST_OWNER_URL)(
       };
       movements.push(payment);
       return payment;
+    }
+    function unidentifiedBankCredit(amount: string) {
+      return Object.assign(credit(amount), {
+        operation_type: "account_fund",
+        payment_method_id: "cvu",
+        payment_type_id: "bank_transfer",
+        payer: { id: seller },
+      });
     }
     vi.stubGlobal(
       "fetch",
@@ -106,6 +118,12 @@ it.runIf(process.env.ALIAS_TEST_OWNER_URL)(
       });
       if (!initial.config || !("challenge" in initial.config)) throw new Error("Missing challenge");
       expect(await aliasAvailable(slug, randomUUID())).toBe(false);
+      unidentifiedBankCredit(initial.config.challenge.amount);
+      await expect(changeAliasSettings(context, { action: "verify" })).rejects.toBeInstanceOf(
+        AliasOriginUnclear,
+      );
+      expect(await aliasAvailable(slug, randomUUID())).toBe(false);
+      movements.length = 0;
       credit(initial.config.challenge.amount);
       await changeAliasSettings(context, { action: "verify" });
       expect(await aliasAvailable(slug, randomUUID())).toBe(true);
@@ -146,6 +164,8 @@ it.runIf(process.env.ALIAS_TEST_OWNER_URL)(
       expect(new Set([a.amount, b.amount, c.amount, d.amount]).size).toBe(4);
       expect(await service.create(carts[0])).toEqual(a);
       await expect(service.create({ ...carts[0], idempotencyKey: randomUUID() })).rejects.toThrow();
+      const bank = await service.create(await newCart());
+      unidentifiedBankCredit(bank.amount);
       const payment = credit(a.amount);
       credit(b.amount);
       credit(b.amount);
@@ -161,7 +181,10 @@ it.runIf(process.env.ALIAS_TEST_OWNER_URL)(
       expect(await reconciler.status(slug, b.paymentAttemptId, randomUUID())).toEqual({
         status: "verification_required",
       });
-      expect((await aliasSettings(context)).reviews).toHaveLength(1);
+      expect(await reconciler.status(slug, bank.paymentAttemptId, randomUUID())).toEqual({
+        status: "verification_required",
+      });
+      expect((await aliasSettings(context)).reviews).toHaveLength(2);
       expect(await reconciler.status(slug, c.paymentAttemptId, randomUUID())).toMatchObject({
         status: "pending",
       });

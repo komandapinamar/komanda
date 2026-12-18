@@ -1,6 +1,10 @@
 import { ZodError } from "zod";
 import { administrativeTenantContext } from "@/features/identity/web/tenant-authority";
-import { aliasSettings, changeAliasSettings } from "@/features/payments/application/alias-settings.service";
+import {
+  AliasOriginUnclear,
+  aliasSettings,
+  changeAliasSettings,
+} from "@/features/payments/application/alias-settings.service";
 import { AliasConflict } from "@/features/payments/infrastructure/alias.repository";
 import { AliasProviderError } from "@/features/payments/infrastructure/alias.client";
 import { integrationErrorResponse } from "@/features/payments/web/integration-http";
@@ -28,6 +32,8 @@ async function handle(request: Request, route: Route) {
     }
     if (error instanceof AliasProviderError)
       return Response.json({ code: "MP_UNAVAILABLE" }, { status: 503, headers });
+    if (error instanceof AliasOriginUnclear)
+      return Response.json({ code: "ALIAS_ORIGIN_UNCLEAR" }, { status: 409, headers });
     if (error instanceof AliasConflict)
       return Response.json({ code: "ALIAS_CONFLICT" }, { status: 409, headers });
     return integrationErrorResponse(error, correlationId);

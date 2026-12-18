@@ -30,6 +30,15 @@ export function AliasSettings({ tenantId }: { tenantId: string }) {
           ...(body ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : {}),
         });
         if (!response.ok) {
+          if (
+            response.status === 409 &&
+            (await response.json().catch(() => null))?.code === "ALIAS_ORIGIN_UNCLEAR"
+          ) {
+            setError(
+              "Encontramos un ingreso por CVU, pero no pudimos verificar quién lo envió. La opción sigue desactivada. Revisá el movimiento en Mercado Pago y no repitas el pago.",
+            );
+            return;
+          }
           setError(
             response.status === 409
               ? "La prueba venció o cambió la conexión. Revisá los datos e iniciá otra prueba."

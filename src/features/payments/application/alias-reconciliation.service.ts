@@ -16,7 +16,7 @@ import {
 import { createVerifiedTenantContext, type TenantContext } from "@/lib/tenant-context/types";
 import { appendOutboxEvent } from "@/lib/outbox/outbox.service";
 import { PublicTenantService } from "@/features/tenancy/application/public-tenant.service";
-import { transferMatches, type AliasStatus } from "../domain/alias-transfer";
+import type { AliasStatus } from "../domain/alias-transfer";
 import { AliasPaymentClient, AliasProviderError } from "../infrastructure/alias.client";
 import { enabledAccount } from "../infrastructure/alias.repository";
 import { IntegrationRepository, WebhookRoutingRepository } from "../infrastructure/integration.repository";
@@ -73,7 +73,7 @@ async function review(tx: TenantTransaction, attempt: Attempt, reason: string) {
 async function settle(
   context: TenantContext,
   candidate: Attempt,
-  result: "ambiguous" | "expired" | "disconnected" | "overdue" | MercadoPagoPayment,
+  result: "ambiguous" | "unverified_origin" | "expired" | "disconnected" | "overdue" | MercadoPagoPayment,
 ) {
   const { tenantId } = context;
   return withTenantTransaction(context, async (tx) => {
@@ -104,6 +104,7 @@ async function settle(
       return review(tx, attempt, "alias_disconnected");
     }
     if (result === "overdue") return review(tx, attempt, "alias_overdue");
+    if (result === "unverified_origin") return review(tx, attempt, "alias_unverified_origin");
     if (result === "ambiguous") return review(tx, attempt, "alias_ambiguous");
     if (result === "expired") {
       await tx
@@ -217,16 +218,13 @@ export class AliasReconciler {
         startsAt: attempt.createdAt.getTime(),
         expiresAt: attempt.aliasExpiresAt!.getTime(),
       };
-      const ids = transferMatches(payments, window);
-      if (ids.length > 1) await settle(context, attempt, "ambiguous");
-      else if (ids.length === 1) {
-        const detail = await this.client.confirm(token, ids[0], window).catch(() => null);
-        if (!detail) {
-          failed = true;
-          continue;
-        }
-        await settle(context, attempt, detail);
-      } else if (now.getTime() >= window.expiresAt + GRACE_MS) {
+      const match = await this.client.resolve(token, payments, window).catch(() => null);
+      if (!match) {
+        failed = true;
+        continue;
+      }
+      if (match !== "none") await settle(context, attempt, match);
+      else if (now.getTime() >= window.expiresAt + GRACE_MS) {
         await settle(context, attempt, "expired");
       }
     }

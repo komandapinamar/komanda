@@ -8,10 +8,12 @@ import { centsToMoney } from "@/features/cart/domain/cart.rules";
 import { requireOwner } from "@/lib/authorization/role-guard";
 import type { TenantContext } from "@/lib/tenant-context/types";
 import { appendAuditEvent } from "@/lib/audit/audit.service";
-import { transferMatches, type AliasConfig } from "../domain/alias-transfer";
+import type { AliasConfig } from "../domain/alias-transfer";
 import { AliasPaymentClient, AliasProviderError } from "../infrastructure/alias.client";
 import { AliasConflict } from "../infrastructure/alias.repository";
 import { IntegrationRepository } from "../infrastructure/integration.repository";
+
+export class AliasOriginUnclear extends AliasConflict {}
 
 const actionSchema = z.discriminatedUnion("action", [
   z
@@ -107,10 +109,10 @@ export async function changeAliasSettings(
     };
     try {
       const rows = await client.search(token, window.sellerId, new Date(window.startsAt), now);
-      const ids = transferMatches(rows, window);
-      if (!ids.length) return aliasSettings(context);
-      if (ids.length !== 1) throw new AliasConflict();
-      await client.confirm(token, ids[0], window);
+      const match = await client.resolve(token, rows, window);
+      if (match === "none") return aliasSettings(context);
+      if (match === "unverified_origin") throw new AliasOriginUnclear();
+      if (match === "ambiguous") throw new AliasConflict();
     } catch (error) {
       if (error instanceof AliasConflict) throw error;
       throw new AliasProviderError();
