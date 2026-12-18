@@ -34,8 +34,8 @@ export function RevenueCard({
           <RangePicker value={range} disabled={loading} onChange={changeRange} />
         </div>
       </header>
-      {data.mpAnalyticsPaused && (
-        <p role="status" className="mb-2 text-sm">Analíticas de Mercado Pago pausadas.</p>
+      {data.analyticsPaused && (
+        <p role="status" className="mb-2 text-sm">Analíticas pausadas.</p>
       )}
       {error && (
         <p role="alert" className="mb-2 text-sm">

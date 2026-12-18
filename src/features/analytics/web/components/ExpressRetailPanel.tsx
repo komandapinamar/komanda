@@ -26,7 +26,7 @@ export default function ExpressRetailPanel({ data }: { data: DashboardAnalyticsD
             </span>
           </h2>
           <p className="mt-0.5 text-xs text-[#c2c2cc]">
-            Control de caja física y recaudación por medio de pago en el local.
+            Los importes excluyen las pausas de analíticas. Consultá el saldo real en la caja del local.
           </p>
         </div>
       </div>

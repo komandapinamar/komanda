@@ -6,7 +6,7 @@ import type { DashboardAnalyticsData } from "@/features/analytics/web/analytics-
 
 describe("Epic 6: Express Analytics & CSV Export", () => {
   const mockData: DashboardAnalyticsData = {
-    mpAnalyticsPaused: false,
+    analyticsPaused: false,
     dateRange: {
       from: "2026-09-01T00:00:00.000Z",
       to: "2026-09-15T23:59:59.000Z",

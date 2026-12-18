@@ -253,6 +253,13 @@
       "when": 1797552000000,
       "tag": "0036_analytics_exclusions",
       "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797555600000,
+      "tag": "0037_pause_all_analytics",
+      "breakpoints": true
     }
   ]
 }
