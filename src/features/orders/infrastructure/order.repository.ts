@@ -35,7 +35,7 @@ export type OrderView = {
   purchaseNumber: string;
   fulfillmentStatus: FulfillmentStatus;
   paymentStatus: PaymentStatus;
-  tender: "cash" | "posnet";
+  tender: "cash" | "posnet" | "mp_alias";
   source: OrderSource;
   customer: Record<string, unknown>;
   notes: string | null;
@@ -116,7 +116,7 @@ function serializeOrder(
     purchaseNumber: order.purchaseNumber.toString(),
     fulfillmentStatus: order.fulfillmentStatus,
     paymentStatus: order.paymentStatus,
-    tender: (order.tender as "cash" | "posnet") ?? "cash",
+    tender: (order.tender as "cash" | "posnet" | "mp_alias") ?? "cash",
     source: order.source,
     customer: order.customerSnapshot,
     notes: order.notes,
@@ -311,7 +311,8 @@ export class OrderRepository {
     cart: StoredCart;
     source: OrderSource;
     paymentStatus: PaymentStatus;
-    tender?: "cash" | "posnet";
+    tender?: "cash" | "posnet" | "mp_alias";
+    couponAmount?: string;
     customer: Record<string, unknown>;
     notes?: string;
     idempotencyKey: string;
@@ -334,8 +335,9 @@ export class OrderRepository {
       .where(
         and(eq(carts.tenantId, this.tenantId), eq(carts.id, input.cart.id)),
       )
-      .limit(1);
-    if (!cartCheck || cartCheck.status === "converted") {
+      .limit(1).for("update");
+    if (!cartCheck || cartCheck.status === "converted" ||
+        (cartCheck.status === "checkout_started" && input.tender !== "mp_alias")) {
       throw new OrderConflictError("Cart is already converted to an order.");
     }
 
@@ -395,7 +397,7 @@ export class OrderRepository {
                 name: input.cart.discountMetadata.name,
                 discountType: input.cart.discountMetadata.discountType,
                 discountValue: input.cart.discountMetadata.discountValue,
-                amountDeducted: input.cart.discountTotal,
+                amountDeducted: input.couponAmount ?? input.cart.discountTotal,
               }
             : null,
         pickupPin,
@@ -494,7 +496,7 @@ export class OrderRepository {
         orderId: order.id,
         cartId: input.cart.id,
         discountId: input.cart.appliedDiscountCodeId,
-        amountDeducted: input.cart.discountTotal,
+        amountDeducted: input.couponAmount ?? input.cart.discountTotal,
         codeSnapshot: input.cart.discountMetadata?.code ?? "DISCOUNT",
       });
     }

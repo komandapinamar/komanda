@@ -1,5 +1,6 @@
 "use client";
 
+import { AliasSettings } from "./AliasSettings";
 import Image from "next/image";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -124,6 +125,7 @@ export function MercadoPagoIntegrationPanel({
         <span className="min-w-0">{connected ? "Desconectar Mercado Pago" : "Conectar Mercado Pago"}</span>
         {busy && <span aria-hidden className="ml-auto size-4 shrink-0 rounded-full border-2 border-current border-r-transparent motion-safe:animate-spin" />}
       </button>
+      {connected && <AliasSettings key={tenantId} tenantId={tenantId} />}
       {message ? (
         <p
           role="status"

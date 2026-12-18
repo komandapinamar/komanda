@@ -114,6 +114,8 @@ export class IntegrationRepository {
         const [updated] = await this.transaction
           .update(integrationAccounts)
           .set({
+            aliasConfig: null,
+            aliasScannedAt: null,
             providerAccountId: tokens.userId,
             status: "active",
             encryptedPayload: envelope.ciphertext,
@@ -195,6 +197,7 @@ export class IntegrationRepository {
       .update(integrationAccounts)
       .set({
         status: "revoked",
+        aliasConfig: null,
         version: sql`${integrationAccounts.version} + 1`,
         updatedAt: new Date(),
       })

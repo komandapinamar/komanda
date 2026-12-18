@@ -372,7 +372,7 @@ describe("Weighted scale items — EAN-13 parser, PLU normalization, HTTP, Looku
         .mockReturnValueOnce({
           from: () => ({
             where: () => ({
-              limit: async () => [{ status: "validated" }],
+              limit: () => ({ for: async () => [{ status: "validated" }] }),
             }),
           }),
         })

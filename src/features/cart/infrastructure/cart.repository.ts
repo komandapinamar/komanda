@@ -279,12 +279,13 @@ export class CartRepository {
     return this.find(cart!.id);
   }
 
-  async find(cartId: string) {
-    const [cart] = await this.transaction
+  async find(cartId: string, forCheckout = false) {
+    const query = this.transaction
       .select()
       .from(carts)
       .where(and(eq(carts.tenantId, this.tenantId), eq(carts.id, cartId)))
       .limit(1);
+    const [cart] = await (forCheckout ? query.for("update") : query);
     if (!cart) return null;
     const lines = await this.transaction
       .select()
@@ -340,7 +341,7 @@ export class CartRepository {
         updatedAt: new Date(),
         version: sql`${carts.version} + 1`,
       })
-      .where(and(eq(carts.tenantId, this.tenantId), eq(carts.id, cartId)))
+      .where(and(eq(carts.tenantId, this.tenantId), eq(carts.id, cartId), eq(carts.status, "validated")))
       .returning();
 
     if (!updated) return null;
@@ -358,7 +359,7 @@ export class CartRepository {
         updatedAt: new Date(),
         version: sql`${carts.version} + 1`,
       })
-      .where(and(eq(carts.tenantId, this.tenantId), eq(carts.id, cartId)))
+      .where(and(eq(carts.tenantId, this.tenantId), eq(carts.id, cartId), eq(carts.status, "validated")))
       .returning();
 
     if (!updated) return null;

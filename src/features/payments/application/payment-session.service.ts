@@ -1,5 +1,7 @@
 import "server-only";
 
+import { reserveAliasTransfer } from "../infrastructure/alias.repository";
+import type { AliasSession } from "../domain/alias-transfer";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { withTenantTransaction } from "@/db/tenant-transaction";
@@ -27,7 +29,6 @@ import { IdempotencyService } from "@/lib/idempotency/idempotency.service";
 import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
 import { normalizeWhatsAppRecipient } from "@/features/orders/domain/whatsapp-consent";
 import {
-  OrderSchedulingError,
   validateScheduledPickupTime,
 } from "@/features/orders/domain/order-scheduling";
 import type { MercadoPagoTokens } from "@/features/payments/infrastructure/mercadopago-oauth.client";
@@ -71,6 +72,7 @@ const createPaymentSessionSchema = z
       }),
     notes: optionalTrimmedString,
     scheduledFor: z.string().datetime({ offset: true }).nullable().optional(),
+    paymentMethod: z.literal("mp_alias").optional(),
     cartVersion: z.number().int().positive().optional(),
   })
   .strict();
@@ -79,9 +81,9 @@ type CreatePaymentSessionRequest = z.infer<typeof createPaymentSessionSchema>;
 type StoredCart = NonNullable<Awaited<ReturnType<CartRepository["find"]>>>;
 
 type PreparedPaymentSession =
-  | { replayed: true; status: number; body: PaymentSessionResponse }
+  | { completed: true; status: number; body: PaymentSessionResponse | AliasSession }
   | {
-      replayed: false;
+      completed: false;
       tenant: PublicTenant;
       cart: StoredCart;
       request: CreatePaymentSessionRequest;
@@ -375,8 +377,13 @@ export class PaymentSessionService {
     body: unknown;
     baseUrl: string;
     correlationId?: string;
-  }): Promise<PaymentSessionResponse> {
+  }): Promise<PaymentSessionResponse | AliasSession> {
     const request = createPaymentSessionSchema.parse(input.body);
+    if (request.paymentMethod === "mp_alias") {
+      z.uuid().parse(input.idempotencyKey);
+      z.uuid().parse(input.cartId);
+      z.number().int().positive().parse(request.cartVersion);
+    }
     const tenant = await this.tenants.resolve(input.tenantSlug);
 
     if (tenant.preset === "express_retail") {
@@ -394,7 +401,7 @@ export class PaymentSessionService {
       correlationId,
     });
 
-    if (prepared.replayed) return prepared.body;
+    if (prepared.completed) return prepared.body;
 
     try {
       const preference = await this.mercadoPago.createPreference({
@@ -497,7 +504,7 @@ export class PaymentSessionService {
         });
         if (claim.replayed) {
           return {
-            replayed: true,
+            completed: true,
             status: claim.status,
             body: claim.body as PaymentSessionResponse,
           };
@@ -506,7 +513,7 @@ export class PaymentSessionService {
         const cart = await new CartRepository(
           transaction,
           input.tenant.id,
-        ).find(input.cartId);
+        ).find(input.cartId, true);
 
         if (
           !cart ||
@@ -524,6 +531,7 @@ export class PaymentSessionService {
           throw new PaymentSessionConflictError("Cart version is stale.");
         }
 
+        if (cart.status === "checkout_started") throw new PaymentSessionConflictError("Transfer pending.");
         if (cart.lines.length === 0 || !positiveMoney(cart.total)) {
           throw new PaymentSessionConflictError("Cart is not payable.");
         }
@@ -612,6 +620,16 @@ export class PaymentSessionService {
           },
         );
 
+        if (input.request.paymentMethod === "mp_alias") {
+          const body = await reserveAliasTransfer(transaction, {
+            tenantId: input.tenant.id, accountId: account.id, cart, now: this.now(),
+            customer: input.request.customer, notes: input.request.notes, scheduledFor: scheduledDate,
+            idempotencyKey: input.idempotencyKey,
+          });
+          await idempotency.complete(claim.recordId, 201, body);
+          return { completed: true, status: 201, body };
+        }
+
         let attempt;
         try {
           attempt = await integrations.createPaymentAttempt({
@@ -632,7 +650,7 @@ export class PaymentSessionService {
         }
 
         return {
-          replayed: false,
+          completed: false,
           tenant: input.tenant,
           cart,
           request: input.request,

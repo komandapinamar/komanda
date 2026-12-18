@@ -44,6 +44,8 @@ export const integrationAccounts = pgTable(
       withTimezone: true,
       mode: "date",
     }),
+    aliasConfig: jsonb("alias_config").$type<import("@/features/payments/domain/alias-transfer").AliasConfig>(),
+    aliasScannedAt: timestamp("alias_scanned_at", { withTimezone: true, mode: "date" }),
     webhookRoutingKey: uuid("webhook_routing_key").defaultRandom().notNull(),
     version: integer("version").default(1).notNull(),
     createdAt: timestamp("created_at", { withTimezone: true, mode: "date" })

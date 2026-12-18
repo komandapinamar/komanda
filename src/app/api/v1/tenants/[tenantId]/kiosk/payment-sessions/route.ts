@@ -7,6 +7,18 @@ import { correlationIdFromRequest } from "@/lib/observability/request-context";
 
 type RouteContext = { params: Promise<{ tenantId: string }> };
 
+export async function GET(request: Request, route: RouteContext) {
+  const correlationId = correlationIdFromRequest(request);
+  try {
+    const { tenantId } = await route.params;
+    const context = await administrativeTenantContext(request, tenantId, correlationId);
+    return Response.json({ aliasEnabled: await new KioskPaymentService().aliasEnabled(context) },
+      { headers: { "Cache-Control": "no-store" } });
+  } catch (error) {
+    return kioskPaymentErrorResponse(error, correlationId);
+  }
+}
+
 export async function POST(request: Request, route: RouteContext) {
   const correlationId = correlationIdFromRequest(request);
   const idempotencyKey = request.headers.get("idempotency-key")?.trim();
@@ -36,7 +48,7 @@ export async function POST(request: Request, route: RouteContext) {
     });
     return Response.json(session, {
       status: 201,
-      headers: { "X-Correlation-Id": correlationId },
+      headers: { "X-Correlation-Id": correlationId, "Cache-Control": "no-store" },
     });
   } catch (error) {
     return kioskPaymentErrorResponse(error, correlationId);

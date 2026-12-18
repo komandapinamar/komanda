@@ -138,7 +138,7 @@ type TenantOrderResponse = {
   discountTotal: string;
   total: string;
   currency: string;
-  tender?: "cash" | "posnet" | null;
+  tender?: "cash" | "posnet" | "mp_alias" | null;
   pickupPin?: string | null;
   scheduledFor?: string | null;
   paymentExpiresAt?: string | null;
@@ -825,7 +825,7 @@ export default function AdminOrdersLive({
                       </span>
                     ) : null}
                     <span className="rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-xs font-medium text-[#c2c2cc]">
-                      {sourceLabel(order.source)}
+                      {order.tender === "mp_alias" ? "Transferencia · Mercado Pago" : sourceLabel(order.source)}
                     </span>
                     {order.scheduledFor ? (
                       <span
