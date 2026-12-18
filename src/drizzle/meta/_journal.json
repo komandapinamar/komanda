@@ -260,6 +260,13 @@
       "when": 1797555600000,
       "tag": "0037_pause_all_analytics",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797638400000,
+      "tag": "0038_mcp_grants",
+      "breakpoints": true
     }
   ]
 }

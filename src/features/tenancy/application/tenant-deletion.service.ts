@@ -40,6 +40,7 @@ import {
   providerResourceRoutes,
   integrationAccounts,
   webhookEvents,
+  mcpGrants,
   onboardingHandoffs,
   tenantSettings,
   tenantCounters,
@@ -142,6 +143,8 @@ export class TenantDeletionService {
       await tx.delete(outboxEvents).where(eq(outboxEvents.tenantId, tenantId));
 
       // 15. Memberships
+      // Other users’ grants cascade when their membership is deleted.
+      await tx.delete(mcpGrants).where(eq(mcpGrants.tenantId, tenantId));
       await tx.delete(tenantMemberships).where(eq(tenantMemberships.tenantId, tenantId));
 
       // 16. The tenant itself

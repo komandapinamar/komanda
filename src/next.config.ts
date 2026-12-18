@@ -10,10 +10,17 @@ const nextConfig: NextConfig = {
     remotePatterns: [],
   },
   async headers() {
-    if (process.env.NODE_ENV === "production") {
-      return [];
-    }
+    const consent = {
+      source: "/oauth/authorize",
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'none'" },
+        { key: "Referrer-Policy", value: "same-origin" },
+        { key: "Cache-Control", value: "private, no-store" },
+      ],
+    };
+    if (process.env.NODE_ENV === "production") return [consent];
     return [
+      consent,
       {
         source: "/_next/static/:path*",
         headers: [

@@ -64,6 +64,7 @@ const T2_TABLES = [
   "carts",
   "catalog_search_entries",
   "identity_verification_challenges",
+  "mcp_grants",
   "onboarding_handoffs",
   "print_agent_pairings",
   "print_agents",

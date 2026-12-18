@@ -5,7 +5,7 @@ import Link from "next/link";
 import { RiArrowRightLine, RiLockPasswordLine, RiMailLine } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 
-export default function AdminLoginCredentialsForm({ linkGoogle = false }: { linkGoogle?: boolean }) {
+export default function AdminLoginCredentialsForm({ linkGoogle = false, reloadOnSuccess = false }: { linkGoogle?: boolean; reloadOnSuccess?: boolean }) {
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -36,7 +36,8 @@ export default function AdminLoginCredentialsForm({ linkGoogle = false }: { link
             "No se pudo iniciar sesión. Verificá tus credenciales.",
         );
       }
-      window.location.href = "/admin";
+      if (reloadOnSuccess) window.location.reload();
+      else window.location.href = "/admin";
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "No se pudo iniciar sesión.",

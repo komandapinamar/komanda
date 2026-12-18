@@ -68,6 +68,7 @@ const core = {
   KOMANDA_PUBLIC_BASE_URL: {
     description: "Unico origen publico (storefront, emails, Mercado Pago).",
   },
+  KOMANDA_CHATGPT_PLUGIN_URL: { description: "Enlace opcional al plugin publicado en ChatGPT." },
   KOMANDA_CORE_URL: { description: "URL interna del Core API." },
   KOMANDA_BUSINESS_SERVICE_TOKEN: {
     secret: true,

@@ -1,5 +1,7 @@
 # KOMANDA CORE
 
+[Connecting Komanda to ChatGPT via MCP](MCP.md)
+
 # Komanda isn't POS software. It's KaaS
 
 Komanda as a service

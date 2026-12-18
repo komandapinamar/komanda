@@ -205,9 +205,9 @@ export class CatalogService {
     });
   }
 
-  importMenu(context: TenantContext, value: unknown) {
+  importMenu(context: TenantContext, value: unknown, existingTransaction?: TenantTransaction) {
     const { rows } = catalogImportSchema.parse(value);
-    return withTenantTransaction(context, async (transaction) => {
+    const apply = async (transaction: TenantTransaction) => {
       const repository = new CatalogRepository(transaction, context.tenantId);
       await requireCatalogManagement(repository);
       const existingCategories = await repository.listCategories();
@@ -272,7 +272,8 @@ export class CatalogService {
       }
 
       return { categories, items, skipped: rows.length - items.length };
-    });
+    };
+    return existingTransaction ? apply(existingTransaction) : withTenantTransaction(context, apply);
   }
 
   listAddonGroups(context: TenantContext) {
