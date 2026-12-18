@@ -52,7 +52,7 @@ const mockItemWithoutVideo: MenuItem = {
 
 describe("Reels Immersive Feed Components (Epic 2)", () => {
   describe("ReelFeedContainer (Story 2.1)", () => {
-    it("renders with 100dvh height and scroll-snap-type: y mandatory for mobile", () => {
+    it("fills the visible frame and snaps one reel at a time", () => {
       const html = renderToStaticMarkup(
         React.createElement(
           ReelFeedContainer,
@@ -62,22 +62,22 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
       );
 
       expect(html).toContain('data-testid="reel-feed-container"');
-      expect(html).toContain("h-[100dvh]");
+      expect(html).toContain("h-full");
       expect(html).toContain("overflow-y-scroll");
       expect(html).toContain("scroll-snap-type:y mandatory");
     });
 
-    it("applies max-w-md responsive framing on desktop screens", () => {
+    it("sizes the menu once, including the feed and floating controls", () => {
       const html = renderToStaticMarkup(
-        React.createElement(
-          ReelFeedContainer,
-          null,
-          React.createElement("div", null, "Child 1")
-        )
+        React.createElement(ReelsMenuView, {
+          categories: [mockCategory1],
+          items: [mockItemWithVideo],
+        })
       );
 
-      expect(html).toContain("md:max-w-md");
-      expect(html).toContain("md:h-[92vh]");
+      expect(html).toContain("height:min(100dvh, calc(100% - 0px))");
+      expect(html.match(/100dvh/g)).toHaveLength(1);
+      expect(html).toContain('data-testid="floating-cart-bar"');
     });
   });
 
@@ -157,7 +157,7 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
       expect(html).toContain("14.500");
     });
 
-    it("renders scrim-bottom gradient with height of at least 340px", () => {
+    it("limits the bottom gradient on short screens", () => {
       const html = renderToStaticMarkup(
         React.createElement(ReelOverlay, {
           price: 5000,
@@ -167,7 +167,7 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
       );
 
       expect(html).toContain('data-testid="reel-scrim-bottom"');
-      expect(html).toContain("min-h-[340px]");
+      expect(html).toContain("h-[min(380px,66%)]");
     });
   });
 
@@ -231,7 +231,7 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
   });
 
   describe("ReelItem Component Composition", () => {
-    it("renders 100dvh container with scroll-snap-align: start and ARIA semantics", () => {
+    it("fills the feed with scroll-snap-align: start and ARIA semantics", () => {
       const html = renderToStaticMarkup(
         React.createElement(ReelItem, {
           item: mockItemWithVideo,
@@ -244,7 +244,7 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
       expect(html).toContain(
         `aria-label="Plato: ${mockItemWithVideo.name}, Precio: $${mockItemWithVideo.price}"`
       );
-      expect(html).toContain("h-[100dvh]");
+      expect(html).toContain("h-full");
       expect(html).toContain("scroll-snap-align:start");
       expect(html).toContain(`data-id="${mockItemWithVideo.documentId}"`);
       expect(html).toContain(`data-category-id="${mockCategory1.documentId}"`);
