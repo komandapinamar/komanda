@@ -144,6 +144,17 @@ databaseTest(
       expect(
         (await (await call(access, "get_top_products")).json()).result.structuredContent.products,
       ).toHaveLength(1);
+      await db.query(
+        `update tenants set analytics_exclusions =
+          tstzmultirange(tstzrange(now()-interval '1 hour', null, '[)')) where id=$1`,
+        [a],
+      );
+      expect(
+        (await (await call(access, "get_sales_metrics")).json()).result.structuredContent,
+      ).toMatchObject({ analyticsPaused: true, paidOrdersCount: 0 });
+      expect(
+        (await (await call(access, "get_top_products")).json()).result.structuredContent,
+      ).toMatchObject({ analyticsPaused: true, products: [] });
       const product = { name: "Limonada", category: "Bebidas", price: "4500.00" };
       expect(
         (await (await call(access, "prepare_product_draft", { ...product, status: "active" })).json())

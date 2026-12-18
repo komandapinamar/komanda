@@ -4,7 +4,7 @@ import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { mcpGrants, orderLines, tenantOrders } from "@/db/schema";
 import { BillingRepository } from "@/features/billing/infrastructure/billing.repository";
-import { mpAnalyticsState } from "@/features/analytics/infrastructure/analytics-collection";
+import { analyticsState } from "@/features/analytics/infrastructure/analytics-collection";
 import { catalogImportRowSchema } from "@/features/catalog/domain/catalog-import";
 import { CatalogRepository } from "@/features/catalog/infrastructure/catalog.repository";
 import { backofficePath } from "@/features/tenancy/web/backoffice-path";
@@ -146,7 +146,7 @@ export const tools = [
       return {
         ...range,
         currency: business.currency,
-        ...(await mpAnalyticsState(tx, context.tenantId)),
+        ...(await analyticsState(tx, context.tenantId)),
         ...summary,
       };
     },
@@ -169,7 +169,7 @@ export const tools = [
         ...range,
         sortBy,
         currency: business.currency,
-        ...(await mpAnalyticsState(tx, context.tenantId)),
+        ...(await analyticsState(tx, context.tenantId)),
         products: rows.map(({ productName, categoryName, totalRevenue, totalQuantity }) => ({
           productName,
           categoryName,

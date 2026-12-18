@@ -30,7 +30,7 @@ export async function fetchDashboardAnalytics(input: {
   return response.json();
 }
 
-export async function updateMpAnalyticsPause(tenantId: string, paused: boolean): Promise<boolean> {
+export async function updateAnalyticsPause(tenantId: string, paused: boolean): Promise<boolean> {
   const response = await fetch(`/api/v1/tenants/${encodeURIComponent(tenantId)}/analytics`, {
     method: "PATCH",
     headers: { "Content-Type": "application/json" },
@@ -38,6 +38,6 @@ export async function updateMpAnalyticsPause(tenantId: string, paused: boolean):
   });
   if (!response.ok) throw new Error("No se pudo actualizar la medición.");
   const result = await response.json();
-  if (typeof result.mpAnalyticsPaused !== "boolean") throw new Error("Respuesta inválida.");
-  return result.mpAnalyticsPaused;
+  if (typeof result.analyticsPaused !== "boolean") throw new Error("Respuesta inválida.");
+  return result.analyticsPaused;
 }
