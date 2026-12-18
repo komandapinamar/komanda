@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   foreignKey,
   index,
   integer,
@@ -32,6 +33,10 @@ export type TenantPreset = "gastronomy" | "express_retail";
 export type UserStatus = "pending_verification" | "active" | "disabled";
 export type MembershipStatus = "active" | "revoked";
 
+const timestampRanges = customType<{ data: string }>({
+  dataType: () => "tstzmultirange",
+});
+
 export const tenants = pgTable(
   "tenants",
   {
@@ -39,6 +44,9 @@ export const tenants = pgTable(
     name: text("name").notNull(),
     slug: text("slug").notNull(),
     normalizedSlug: text("normalized_slug").notNull(),
+    mpAnalyticsExclusions: timestampRanges("mp_analytics_exclusions")
+      .default(sql`'{}'::tstzmultirange`)
+      .notNull(),
     status: text("status").$type<TenantStatus>().default("onboarding").notNull(),
     preset: text("preset").$type<TenantPreset>().default("gastronomy").notNull(),
     defaultCurrency: text("default_currency").default("ARS").notNull(),

@@ -1,5 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
+vi.mock("../infrastructure/analytics-collection", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../infrastructure/analytics-collection")>(),
+  mpAnalyticsState: async () => ({ mpAnalyticsPaused: false }),
+}));
+
 vi.mock("@/db/tenant-transaction", () => ({
   withTenantTransaction: vi.fn(
     async (_context: unknown, callback: (tx: unknown) => Promise<unknown>) => {

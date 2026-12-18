@@ -46,3 +46,16 @@ export async function GET(request: Request, route: RouteContext) {
     return orderErrorResponse(error, correlationId);
   }
 }
+
+export async function PATCH(request: Request, route: RouteContext) {
+  const correlationId = correlationIdFromRequest(request);
+  try {
+    const { tenantId } = await route.params;
+    const context = await administrativeTenantContext(request, tenantId, correlationId);
+    const payload = await request.json().catch(() => null);
+    const result = await new AnalyticsService().setPaused(context, payload);
+    return Response.json(result, { headers: { "X-Correlation-Id": correlationId } });
+  } catch (error) {
+    return orderErrorResponse(error, correlationId);
+  }
+}
