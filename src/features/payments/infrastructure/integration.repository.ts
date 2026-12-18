@@ -359,6 +359,23 @@ export class WebhookRoutingRepository {
     return route ?? null;
   }
 
+  async uniqueAttemptIdForCart(input: {
+    tenantId: string;
+    integrationAccountId: string;
+    cartId: string;
+  }) {
+    const matches = await this.transaction
+      .select({ id: paymentAttempts.id })
+      .from(paymentAttempts)
+      .where(and(
+        eq(paymentAttempts.tenantId, input.tenantId),
+        eq(paymentAttempts.integrationAccountId, input.integrationAccountId),
+        eq(paymentAttempts.cartId, input.cartId),
+      ))
+      .limit(2);
+    return matches.length === 1 ? matches[0].id : null;
+  }
+
   async findPaymentAttempt(input: {
     tenantId: string;
     integrationAccountId: string;

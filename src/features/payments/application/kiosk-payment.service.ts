@@ -1,6 +1,8 @@
 import { withTenantTransaction } from "@/db/tenant-transaction";
 import { tenants, tenantLocations, paymentAttempts, tenantOrders, carts } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray, lte } from "drizzle-orm";
+import { reconcileKioskPayment } from "@/features/payments/application/mercadopago-webhook.service";
+import { emitMetric } from "@/lib/observability/metrics";
 import type { TenantContext } from "@/lib/tenant-context/types";
 import { CartRepository } from "@/features/cart/infrastructure/cart.repository";
 import { centsToMoney, moneyToCents, revalidateCartSelection } from "@/features/cart/domain/cart.rules";
@@ -20,6 +22,9 @@ import {
   KioskPaymentCartUnavailableError,
   KioskPaymentItemUnavailableError,
 } from "@/features/payments/web/kiosk-payment-http";
+
+const PAYMENT_CHECK_INTERVAL_MS = 6_000;
+const openStatuses = ["initiated", "processing", "pending", "verification_required"] as const;
 
 export class KioskPaymentService {
   constructor(
@@ -449,6 +454,7 @@ export class KioskPaymentService {
             and(
               eq(paymentAttempts.tenantId, context.tenantId),
               eq(paymentAttempts.id, attemptId),
+              inArray(paymentAttempts.status, ["initiated", "processing", "pending"]),
             ),
           );
       }
@@ -471,6 +477,29 @@ export class KioskPaymentService {
     paymentId?: string;
     reason?: string;
   }> {
+    const result = await this.readAttemptStatus(input, true);
+    if (!result.check) return result;
+
+    // The claim transaction has committed. Never hold a connection while
+    // waiting for Mercado Pago. The webhook can still win the row lock.
+    try {
+      const recovered = await result.check();
+      if (recovered || result.secondsRemaining === 0) {
+        return this.readAttemptStatus(input, false);
+      }
+    } catch {
+      emitMetric("payment.reconciliation_failed", {
+        tenantId: input.context.tenantId, correlationId: input.context.correlationId, result: "failed",
+      });
+    }
+    // A failed final check is inconclusive. Kiosk keeps polling this same QR.
+    return { status: "pending", secondsRemaining: result.secondsRemaining };
+  }
+
+  private async readAttemptStatus(
+    input: { context: TenantContext; attemptId: string },
+    allowCheck: boolean,
+  ) {
     const { context, attemptId } = input;
     return withTenantTransaction(context, async (transaction) => {
       const [attempt] = await transaction
@@ -493,6 +522,7 @@ export class KioskPaymentService {
           .select({
             id: tenantOrders.id,
             purchaseNumber: tenantOrders.purchaseNumber,
+            paymentStatus: tenantOrders.paymentStatus,
           })
           .from(tenantOrders)
           .where(
@@ -503,10 +533,16 @@ export class KioskPaymentService {
           )
           .limit(1);
 
+        if (order?.paymentStatus === "refunded") {
+          return { status: "failed", reason: "payment_refunded" };
+        }
+        if (!order || order.paymentStatus !== "paid") {
+          return { status: "pending", secondsRemaining: 0 };
+        }
         return {
           status: "approved",
-          orderId: order?.id ?? attempt.id,
-          purchaseNumber: order ? String(order.purchaseNumber) : undefined,
+          orderId: order.id,
+          purchaseNumber: String(order.purchaseNumber),
           total: attempt.amount,
           paymentId: attempt.providerPaymentId ?? undefined,
         };
@@ -533,10 +569,39 @@ export class KioskPaymentService {
       const expiresAtMs = cart?.expiresAt
         ? cart.expiresAt.getTime()
         : attempt.createdAt.getTime() + 120_000;
-      const secondsRemaining = Math.max(
-        0,
-        Math.round((expiresAtMs - Date.now()) / 1000),
-      );
+      const now = Date.now();
+      const secondsRemaining = Math.max(0, Math.ceil((expiresAtMs - now) / 1000));
+
+      if (allowCheck && attempt.providerPreferenceId && openStatuses.some(s => s === attempt.status)) {
+        // updated_at is the shared throttle across replicas. At expiry take
+        // one last reading even if the previous search was only seconds ago.
+        const cutoff = new Date(Math.max(now - PAYMENT_CHECK_INTERVAL_MS, now >= expiresAtMs ? expiresAtMs : 0));
+        if (attempt.updatedAt <= cutoff) {
+          const [claimed] = await transaction.update(paymentAttempts)
+            .set({ updatedAt: new Date(now) })
+            .where(and(
+              eq(paymentAttempts.tenantId, context.tenantId),
+              eq(paymentAttempts.id, attempt.id),
+              inArray(paymentAttempts.status, [...openStatuses]),
+              lte(paymentAttempts.updatedAt, cutoff),
+            ))
+            .returning({ id: paymentAttempts.id });
+          if (claimed) {
+            const integrations = new IntegrationRepository(transaction, context.tenantId);
+            const account = await integrations.currentMercadoPago();
+            if (account?.status === "active" && account.id === attempt.integrationAccountId) {
+              const { accessToken } = integrations.decryptTokens(account);
+              return {
+                status: "pending", secondsRemaining,
+                check: () => reconcileKioskPayment({
+                  account, accessToken, cartId: attempt.cartId, attemptId, correlationId: context.correlationId,
+                }),
+              };
+            }
+          }
+        }
+        return { status: "pending", secondsRemaining };
+      }
 
       if (secondsRemaining === 0) {
         return {
