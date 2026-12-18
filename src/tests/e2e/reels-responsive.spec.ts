@@ -1,0 +1,50 @@
+import { expect, test } from "@playwright/test";
+import {
+  acceptanceEnabled,
+  arrangeTenantPair,
+  createPublishedCatalog,
+  setTenantOperational,
+} from "./support/acceptance";
+
+test.use({ hasTouch: true });
+
+test("Reels keeps the selected dish and touch controls in view across resizes", async ({ page }) => {
+  test.skip(!acceptanceEnabled, "Requires an isolated multitenant acceptance database.");
+  const { tenantA } = await arrangeTenantPair(page.request, "reels");
+  for (const name of ["Pizzas", "Hamburguesas", "Especiales para compartir"]) {
+    await createPublishedCatalog(page.request, tenantA, name);
+  }
+  await setTenantOperational(tenantA.id, { menuTheme: "reels" });
+  await page.setExtraHTTPHeaders({ "x-forwarded-host": `${tenantA.slug}.localhost:3000` });
+  await page.setViewportSize({ width: 393, height: 659 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto("/order");
+
+  const item = page.getByTestId("reel-item").nth(1);
+  await item.evaluate((node) => node.scrollIntoView({ behavior: "instant", block: "start" }));
+  const category = page.getByTestId("reels-category-nav").getByRole("button").nth(1);
+  await expect(category).toHaveAttribute("aria-pressed", "true");
+  const add = item.getByTestId("action-btn-add");
+  const bar = page.getByTestId("floating-cart-bar");
+  await add.tap();
+  await expect(bar).toBeVisible();
+  await expect(bar).toContainText("Ver pedido");
+
+  for (const [width, height] of [[393, 659], [852, 393], [320, 568], [768, 1024], [1440, 900]]) {
+    await page.setViewportSize({ width, height });
+    await expect(item).toBeInViewport({ ratio: 0.99 });
+    for (const control of [page.getByTestId("reels-view-list-btn"), category, add, bar]) {
+      await expect(control).toBeInViewport({ ratio: 0.99 });
+      const box = (await control.boundingBox())!;
+      expect(box.width).toBeGreaterThanOrEqual(44);
+      expect(box.height).toBeGreaterThanOrEqual(44);
+    }
+    const action = (await add.boundingBox())!;
+    const cart = (await bar.boundingBox())!;
+    expect(action.y + action.height <= cart.y || action.x + action.width <= cart.x).toBe(true);
+    expect(await bar.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
+  }
+
+  await bar.tap();
+  await expect(page.getByTestId("cart-ticket")).toBeInViewport();
+});

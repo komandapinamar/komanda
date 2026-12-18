@@ -318,6 +318,7 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
       );
 
       expect(html).toContain('data-testid="floating-cart-bar"');
+      expect(html).toContain('disabled=""');
       expect(html).toContain("translate-y-32");
       expect(html).toContain("opacity-0");
       expect(html).toContain("pointer-events-none");
@@ -332,6 +333,8 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
       );
 
       expect(html).toContain('data-testid="floating-cart-bar"');
+      expect(html).toContain('aria-label="Ver pedido, 2 productos, total $20.000"');
+      expect(html).toContain(">Ver pedido<");
       expect(html).toContain("translate-y-0");
       expect(html).toContain("opacity-100");
       expect(html).toContain('data-testid="floating-cart-count"');
@@ -377,7 +380,7 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
       expect(html).toContain("touch-action:manipulation");
     });
 
-    it("applies pb-28 to ReelOverlay when cart is active (withCart / hasCartItems)", () => {
+    it("reserves space for the bar only when the cart has items", () => {
       const htmlWithCart = renderToStaticMarkup(
         React.createElement(ReelOverlay, {
           price: 14500,
@@ -386,8 +389,7 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
         })
       );
 
-      expect(htmlWithCart).toContain("pb-28");
-      expect(htmlWithCart).not.toContain("pb-8");
+      expect(htmlWithCart).toContain('data-with-cart="true"');
 
       const htmlWithoutCart = renderToStaticMarkup(
         React.createElement(ReelOverlay, {
@@ -397,8 +399,7 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
         })
       );
 
-      expect(htmlWithoutCart).toContain("pb-8");
-      expect(htmlWithoutCart).not.toContain("pb-28");
+      expect(htmlWithoutCart).toContain('data-with-cart="false"');
     });
   });
 

@@ -186,7 +186,7 @@ async function withOwnerClient<T>(operation: (client: PoolClient) => Promise<T>)
 
 export function setTenantOperational(
   tenantId: string,
-  options: { active?: boolean; printing?: boolean } = {},
+  options: { active?: boolean; printing?: boolean; menuTheme?: "classic" | "reels" } = {},
 ) {
   return withOwnerClient(async (client) => {
     await client.query(
@@ -199,9 +199,10 @@ export function setTenantOperational(
     );
     await client.query(
       `update tenant_settings
-       set sales_enabled = $2, printing_enabled = $3, updated_at = now()
+       set sales_enabled = $2, printing_enabled = $3,
+           menu_theme = coalesce($4, menu_theme), updated_at = now()
        where tenant_id = $1`,
-      [tenantId, options.active !== false, options.printing === true],
+      [tenantId, options.active !== false, options.printing === true, options.menuTheme ?? null],
     );
   });
 }

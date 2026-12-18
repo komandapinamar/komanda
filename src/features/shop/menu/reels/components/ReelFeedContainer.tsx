@@ -2,27 +2,48 @@ import type { ReactNode } from "react";
 
 export interface ReelFeedContainerProps {
   children: ReactNode;
-  containerRef?: React.Ref<HTMLDivElement>;
   className?: string;
+}
+
+// WebKit can keep the old pixel offset after rotation, landing on another item.
+// Remember the closest snap point while the viewport height is stable.
+function preserveReelOnResize(feed: HTMLDivElement | null) {
+  if (!feed || typeof ResizeObserver === "undefined") return;
+  let height = feed.clientHeight;
+  let index = 0;
+  const remember = () => {
+    if (height > 0 && feed.clientHeight === height) {
+      index = Math.max(0, Math.round(feed.scrollTop / height));
+    }
+  };
+  remember();
+
+  const observer = new ResizeObserver(() => {
+    if (!feed.clientHeight || feed.clientHeight === height) return;
+    height = feed.clientHeight;
+    const item = feed.children[index];
+    if (item instanceof HTMLElement) feed.scrollTop = item.offsetTop;
+  });
+  observer.observe(feed);
+  feed.addEventListener("scroll", remember, { passive: true });
+  return () => {
+    observer.disconnect();
+    feed.removeEventListener("scroll", remember);
+  };
 }
 
 export default function ReelFeedContainer({
   children,
-  containerRef,
   className = "",
 }: ReelFeedContainerProps) {
   return (
-    <div className="relative flex h-full h-[100dvh] max-h-full w-full max-w-full items-center justify-center overflow-hidden bg-[#141416]">
-      <div
-        ref={containerRef}
-        data-testid="reel-feed-container"
-        className={`liquid-prism-ring relative flex h-full h-[100dvh] max-h-full w-full min-w-0 flex-col overflow-x-hidden overflow-y-scroll bg-[#141416] [scroll-snap-type:y_mandatory] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden md:h-[92vh] md:max-h-[92vh] md:max-w-md md:rounded-[36px] md:border md:border-white/15 md:shadow-[0_32px_90px_-15px_rgba(0,0,0,0.85)] ${className}`}
-        style={{
-          scrollSnapType: "y mandatory",
-        }}
-      >
-        {children}
-      </div>
+    <div
+      ref={preserveReelOnResize}
+      data-testid="reel-feed-container"
+      className={`liquid-prism-ring relative flex h-full w-full min-w-0 flex-col overflow-x-hidden overflow-y-scroll overscroll-contain bg-[#141416] [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${className}`}
+      style={{ scrollSnapType: "y mandatory" }}
+    >
+      {children}
     </div>
   );
 }

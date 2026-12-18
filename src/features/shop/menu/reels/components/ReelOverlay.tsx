@@ -1,3 +1,4 @@
+import styles from "../Reels.module.css";
 import type { ReactNode } from "react";
 
 export interface ReelOverlayProps {
@@ -42,50 +43,36 @@ export default function ReelOverlay({
     <div
       data-testid="reel-overlay"
       inert={hiddenForMedia}
-      className={`transition-opacity duration-200 motion-reduce:transition-none ${hiddenForMedia ? "opacity-0" : "opacity-100"} pointer-events-none absolute inset-0 z-10 flex w-full max-w-full flex-col justify-end overflow-hidden pb-[env(safe-area-inset-bottom,0px)]`}
+      className={`transition-opacity duration-200 motion-reduce:transition-none ${hiddenForMedia ? "opacity-0" : "opacity-100"} pointer-events-none absolute inset-0 z-10 flex w-full max-w-full flex-col justify-end overflow-hidden`}
     >
-      {/* Scrim bottom gradient of at least 340px height */}
       <div
         data-testid="reel-scrim-bottom"
-        className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-[380px] min-h-[340px]"
+        className="pointer-events-none absolute bottom-0 left-0 right-0 z-10 h-[min(380px,66%)]"
         style={{
           background:
             "linear-gradient(to top, rgba(16,16,19,0.96) 0%, rgba(16,16,19,0.72) 45%, rgba(16,16,19,0.18) 80%, transparent 100%)",
         }}
       />
 
-      {/* Action rail (+1 cart button) anchored safely inside bottom-right */}
-      {actionRailSlot ? (
-        <div
-          className={`pointer-events-auto absolute right-4 z-25 transition-all duration-300 ${
-            isCartActive ? "bottom-24" : "bottom-6"
-          }`}
-        >
-          {actionRailSlot}
-        </div>
-      ) : null}
-
-      {/* Card details with strict immutable order: 1. Price -> 2. Title -> 3. Description */}
       <div
         data-testid="reel-overlay-content"
-        className={`relative z-20 flex w-full max-w-[calc(100%-76px)] min-w-0 flex-col gap-1.5 pl-4 pr-2 transition-all duration-300 ${
-          isCartActive ? "pb-28" : "pb-8"
-        }`}
+        data-with-cart={isCartActive}
+        className={`${styles.summary} ${isCartActive ? styles.withCart : ""}`}
       >
-        <div className="liquid-glass-card min-w-0 overflow-hidden rounded-2xl p-3.5 space-y-1">
+        <div className={`${styles.details} liquid-glass-card min-w-0 space-y-1.5 overflow-hidden rounded-[20px]`}>
           {/* 1. PRECIO */}
           <div
             data-testid="reel-price"
-            className="inline-flex items-baseline gap-0.5 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-0.5 text-base font-semibold tracking-tight text-[#f4f3f1] tabular-nums"
+            className="inline-flex items-baseline gap-0.5 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-0.5 text-lg leading-tight font-semibold tracking-tight text-[#f4f3f1] tabular-nums"
           >
-            <span className="text-xs font-medium text-[#9ec4b5]">$</span>
+            <span className="text-sm font-medium text-[#9ec4b5]">$</span>
             <span>{formattedPrice}</span>
           </div>
 
           {/* 2. TÍTULO */}
           <h2
             data-testid="reel-title"
-            className="truncate text-lg font-medium leading-tight tracking-tight text-[#f4f3f1] sm:text-xl"
+            className={`${styles.title} line-clamp-2 font-semibold tracking-tight text-[#f4f3f1]`}
           >
             {title}
           </h2>
@@ -94,12 +81,13 @@ export default function ReelOverlay({
           {description ? (
             <p
               data-testid="reel-description"
-              className="line-clamp-2 text-xs leading-relaxed text-[#d4d4dc]"
+              className={`${styles.description} line-clamp-2 text-[#d4d4dc]`}
             >
               {description}
             </p>
           ) : null}
         </div>
+        {actionRailSlot && <div className="pointer-events-auto">{actionRailSlot}</div>}
       </div>
     </div>
   );

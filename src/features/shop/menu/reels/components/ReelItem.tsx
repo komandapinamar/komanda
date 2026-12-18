@@ -97,9 +97,8 @@ export default function ReelItem({
       role="region"
       aria-label={`Plato: ${item.name}, Precio: $${item.price}`}
       data-media-held={holding || undefined}
-      className="relative w-full max-w-full h-[100dvh] max-h-full overflow-hidden flex flex-col justify-end [scroll-snap-align:start] [scroll-snap-stop:always] shrink-0 select-none bg-[#141416]"
+      className="relative w-full max-w-full h-full overflow-hidden flex flex-col justify-end [scroll-snap-align:start] [scroll-snap-stop:always] shrink-0 select-none bg-[#141416]"
       style={{
-        height: "100%",
         scrollSnapAlign: "start",
         scrollSnapStop: "always",
         touchAction: "manipulation",
