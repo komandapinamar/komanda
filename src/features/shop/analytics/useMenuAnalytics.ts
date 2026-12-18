@@ -3,11 +3,11 @@
 import { useEffect, useRef } from "react";
 import type { TelemetryItemEvent } from "@/features/analytics/domain/analytics.schemas";
 
-function getOrCreateSessionKey(): string {
+function getOrCreateSessionKey(reset = false): string {
   if (typeof window === "undefined") return "";
   const STORAGE_KEY = "komanda_menu_session_key";
   let key = sessionStorage.getItem(STORAGE_KEY);
-  if (!key) {
+  if (!key || reset) {
     key = `s_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
     sessionStorage.setItem(STORAGE_KEY, key);
   }
@@ -54,7 +54,8 @@ export function useMenuAnalytics(tenantSlug: string) {
 
   useEffect(() => {
     if (!tenantSlug) return;
-    const sessionKey = getOrCreateSessionKey();
+    let sessionKey = getOrCreateSessionKey();
+    let disposed = false;
     const deviceType = getDeviceType();
 
     const flushBatchEvents = (isFinal = false) => {
@@ -87,6 +88,7 @@ export function useMenuAnalytics(tenantSlug: string) {
       if (!isFinal && dwellTimeRef.current === lastSyncDwellRef.current) return;
       lastSyncDwellRef.current = dwellTimeRef.current;
 
+      const sentKey = sessionKey;
       const payload = JSON.stringify({
         sessionKey,
         deviceType,
@@ -113,6 +115,22 @@ export function useMenuAnalytics(tenantSlug: string) {
           headers: { "Content-Type": "application/json" },
           body: payload,
           keepalive: isFinal,
+        }).then(async (response) => {
+          if (!response.ok) return;
+          const result = await response.json();
+          if (disposed || sessionKey !== sentKey || result.sessionId !== null) return;
+          // Reusing a cumulative summary after a pause would count the paused time.
+          sessionKey = getOrCreateSessionKey(true);
+          dwellTimeRef.current = 0;
+          lastSyncDwellRef.current = 0;
+          categoryDwellRef.current = {};
+          itemViewsMapRef.current = {};
+          pendingEventsRef.current = [];
+          activeExposuresRef.current.forEach((exposure) => {
+            exposure.startTime = Date.now();
+            exposure.impressionSent = false;
+            exposure.qualifiedViewSent = false;
+          });
         }).catch(() => {
           // Non-blocking telemetry
         });
@@ -290,6 +308,7 @@ export function useMenuAnalytics(tenantSlug: string) {
     mutationObserver.observe(document.body, { childList: true, subtree: true });
 
     return () => {
+      disposed = true;
       clearInterval(exposureCheckInterval);
       clearInterval(dwellInterval);
       clearInterval(syncInterval);

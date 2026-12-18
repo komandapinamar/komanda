@@ -43,7 +43,7 @@ export function EmptyMetric({ children }: { children: string }) {
 
 export type OverviewData = Pick<
   DashboardAnalyticsData,
-  | "mpAnalyticsPaused"
+  | "analyticsPaused"
   | "dateRange"
   | "revenueTimeline"
   | "peakHoursHeatmap"

@@ -1,4 +1,4 @@
-import { includedOrder, includedMpSettlement } from "./analytics-collection";
+import { includedAt, includedCashMovement, includedOrder, includedMpSettlement } from "./analytics-collection";
 import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import {
   cashRegisterMovements,
@@ -80,7 +80,7 @@ export class AnalyticsRepository {
     private readonly tenantId: string,
   ) {}
 
-  async upsertSession(input: RecordStorefrontSessionInput) {
+  async upsertSession(input: RecordStorefrontSessionInput, resumedAt?: number | null) {
     const [row] = await this.transaction
       .insert(storefrontSessions)
       .values({
@@ -97,6 +97,7 @@ export class AnalyticsRepository {
       })
       .onConflictDoUpdate({
         target: [storefrontSessions.tenantId, storefrontSessions.sessionKey],
+        setWhere: resumedAt ? gte(storefrontSessions.createdAt, new Date(resumedAt)) : undefined,
         set: {
           dwellTimeSeconds: sql`greatest(${storefrontSessions.dwellTimeSeconds}, ${input.dwellTimeSeconds})`,
           deviceType: input.deviceType !== "unknown" ? input.deviceType : storefrontSessions.deviceType,
@@ -111,7 +112,7 @@ export class AnalyticsRepository {
       })
       .returning();
 
-    return row;
+    return row ?? { id: null };
   }
 
   async getDwellMetrics(from: Date, to: Date) {
@@ -128,6 +129,7 @@ export class AnalyticsRepository {
       .where(
         and(
           eq(storefrontSessions.tenantId, this.tenantId),
+          includedAt(this.tenantId, storefrontSessions.createdAt),
           gte(storefrontSessions.createdAt, from),
           lte(storefrontSessions.createdAt, to),
         ),
@@ -173,6 +175,7 @@ export class AnalyticsRepository {
       .where(
         and(
           eq(storefrontSessions.tenantId, this.tenantId),
+          includedAt(this.tenantId, storefrontSessions.createdAt),
           gte(storefrontSessions.createdAt, from),
           lte(storefrontSessions.createdAt, to),
         ),
@@ -186,6 +189,7 @@ export class AnalyticsRepository {
   async getCashLedgerSummary(from: Date, to: Date, locationId?: string) {
     const conditions = [
       eq(cashRegisterMovements.tenantId, this.tenantId),
+      includedCashMovement(this.tenantId),
       gte(cashRegisterMovements.occurredAt, from),
       lte(cashRegisterMovements.occurredAt, to),
     ];
@@ -440,6 +444,7 @@ export class AnalyticsRepository {
             .where(
               and(
                 eq(orderEvents.tenantId, this.tenantId),
+                includedAt(this.tenantId, orderEvents.occurredAt),
                 inArray(orderEvents.orderId, orderIds),
               ),
             )
@@ -673,6 +678,7 @@ export class AnalyticsRepository {
   ): Promise<UnconvertedProduct[]> {
     const viewConditions = [
       eq(storefrontItemEvents.tenantId, this.tenantId),
+      includedAt(this.tenantId, storefrontItemEvents.occurredAt),
       eq(storefrontItemEvents.eventType, "qualified_view"),
       gte(storefrontItemEvents.occurredAt, from),
       lte(storefrontItemEvents.occurredAt, to),
