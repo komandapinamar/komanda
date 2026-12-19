@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-import React from "react";
+import React, { type ReactElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import {
   OrderingNotSupportedError,
@@ -7,6 +7,7 @@ import {
 } from "@/features/payments/application/payment-session.service";
 import { POST } from "@/app/api/v1/storefronts/[tenantSlug]/carts/[cartId]/payment-sessions/route";
 import OrderShell from "@/features/shop/order/components/OrderShell";
+import MobileCartDrawer from "@/features/shop/cart/components/MobileCartDrawer";
 import ProductCard from "@/features/shop/menu/classic/components/ProductCard";
 import OrderProductCard, { dispatchProductCardSelection } from "@/features/shop/order/components/OrderProductCard";
 import ClassicMenuView from "@/features/shop/menu/classic/components/ClassicMenuView";
@@ -26,6 +27,7 @@ vi.mock("next/headers", () => ({
 
 // Mock next/navigation
 const mockNotFound = vi.fn();
+const mockPush = vi.fn();
 vi.mock("next/navigation", () => ({
   notFound: () => {
     mockNotFound();
@@ -33,12 +35,13 @@ vi.mock("next/navigation", () => ({
   },
   useRouter: vi.fn(() => ({
     refresh: vi.fn(),
-    push: vi.fn(),
+    push: mockPush,
   })),
 }));
 
 // Mock cart context for components that consume it
 const mockAddItem = vi.fn();
+const mockBeginCheckout = vi.fn();
 vi.mock("@/features/shop/cart/context/cart.context", () => ({
   useCart: () => ({
     tenantSlug: "test-store",
@@ -48,6 +51,7 @@ vi.mock("@/features/shop/cart/context/cart.context", () => ({
     total: 0,
     discountTotal: 0,
     addItem: mockAddItem,
+    beginCheckout: mockBeginCheckout,
     removeItem: vi.fn(),
     updateQuantity: vi.fn(),
     clearCart: vi.fn(),
@@ -115,6 +119,50 @@ describe("Story 7.1: Storefront Web Express en Modo Vidriera y Verificador de Pr
       expect(markup).toContain("Catálogo Gastro");
       expect(markup).toContain("grid-cols-[minmax(0,1fr)_24rem]");
       expect(markup).toContain("Ver carrito");
+    });
+  });
+
+  describe("MobileCartDrawer snackbar (one-tap checkout)", () => {
+    type TestElement = ReactElement<{
+      children?: unknown;
+      onClick?: (event: { stopPropagation?: () => void }) => void;
+    }>;
+
+    it("shows the ticket summary button alongside the checkout CTA", () => {
+      const markup = renderToStaticMarkup(
+        React.createElement(MobileCartDrawer),
+      );
+
+      expect(markup).toContain('data-testid="mobile-cart-bar"');
+      expect(markup).toContain('data-testid="mobile-cart-open"');
+      expect(markup).toContain("Ver carrito");
+      expect(markup).toContain('data-testid="mobile-cart-checkout"');
+    });
+
+    it("goes straight to checkout when the CTA pill is clicked", async () => {
+      mockBeginCheckout.mockResolvedValue({ id: "cart-oficial-1" });
+      let capturedCheckoutButton: TestElement | null = null;
+
+      function TestHarness() {
+        const drawer = MobileCartDrawer() as TestElement;
+        const drawerChildren = drawer.props.children as TestElement[];
+        const barWrapper = drawerChildren[0];
+        const bar = barWrapper.props.children as TestElement;
+        const barChildren = bar.props.children as TestElement[];
+        capturedCheckoutButton = barChildren[1];
+        return drawer;
+      }
+
+      renderToStaticMarkup(React.createElement(TestHarness));
+
+      const stopPropagation = vi.fn();
+      capturedCheckoutButton!.props.onClick!({ stopPropagation });
+
+      expect(stopPropagation).toHaveBeenCalled();
+      await vi.waitFor(() => {
+        expect(mockBeginCheckout).toHaveBeenCalledTimes(1);
+        expect(mockPush).toHaveBeenCalledWith("/checkout/pay");
+      });
     });
   });
 

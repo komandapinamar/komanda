@@ -14,6 +14,15 @@ import ReelOverlay from "@/features/shop/menu/reels/components/ReelOverlay";
 import ReelsMenuView from "@/features/shop/menu/reels/components/ReelsMenuView";
 import type { Category, MenuItem } from "@/types/types";
 
+const mockPush = vi.fn();
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: mockPush,
+    replace: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
+
 const mockCategory: Category = {
   documentId: "cat-burgers",
   name: "Burgers",
@@ -336,13 +345,16 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
       expect(html).toContain("opacity-100");
       expect(html).toContain('data-testid="floating-cart-count"');
       expect(html).toContain("2");
+      expect(html).toContain('data-testid="floating-cart-open"');
+      expect(html).toContain('data-testid="floating-cart-checkout"');
+      expect(html).toContain("Ir a pagar");
       expect(html).toContain('data-testid="floating-cart-subtotal"');
       expect(html).toContain("$20.000");
       expect(html).toContain("rounded-full");
       expect(html).toContain("#ff4d2d");
     });
 
-    it("invokes onOpenCart when clicked", () => {
+    it("invokes onOpenCart when the bar outside the CTA is clicked", () => {
       const onOpenCart = vi.fn();
       let capturedBar: TestElement | null = null;
 
@@ -362,6 +374,33 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
 
       expect(stopPropagation).toHaveBeenCalled();
       expect(onOpenCart).toHaveBeenCalledTimes(1);
+    });
+
+    it("goes straight to checkout when the CTA pill is clicked, without expanding the ticket", () => {
+      const onOpenCart = vi.fn();
+      const onCheckout = vi.fn();
+      let capturedCheckoutButton: TestElement | null = null;
+
+      function TestHarness() {
+        const bar = FloatingCartBar({
+          itemCount: 1,
+          subtotal: 14500,
+          onOpenCart,
+          onCheckout,
+        }) as TestElement;
+        const barChildren = bar.props.children as TestElement[];
+        capturedCheckoutButton = barChildren[1];
+        return bar;
+      }
+
+      renderToStaticMarkup(React.createElement(TestHarness));
+
+      const stopPropagation = vi.fn();
+      capturedCheckoutButton!.props.onClick!({ stopPropagation });
+
+      expect(stopPropagation).toHaveBeenCalled();
+      expect(onCheckout).toHaveBeenCalledTimes(1);
+      expect(onOpenCart).not.toHaveBeenCalled();
     });
   });
 

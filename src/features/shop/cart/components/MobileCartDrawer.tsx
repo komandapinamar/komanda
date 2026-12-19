@@ -3,26 +3,42 @@
 import { useState } from "react";
 import CartPanel from "@/features/shop/cart/components/CartPanel";
 import { useCart } from "@/features/shop/cart/context/cart.context";
+import { useStartCheckout } from "@/features/shop/cart/hooks/useStartCheckout";
 
 export default function MobileCartDrawer() {
   const [isOpen, setIsOpen] = useState(false);
-  const { itemCount, subtotal } = useCart();
+  const { beginCheckout, itemCount, subtotal } = useCart();
+  const startCheckout = useStartCheckout(beginCheckout);
 
   return (
     <>
       <div className="fixed inset-x-4 bottom-4 z-30 lg:hidden">
-        <button
-          type="button"
+        <div
+          data-testid="mobile-cart-bar"
           onClick={() => setIsOpen(true)}
           className="liquid-prism-ring liquid-glass-pill mx-auto flex w-full max-w-md items-center justify-between rounded-full p-1.5 pl-4 text-left text-[#f4f3f1] transition active:scale-[0.98]"
         >
-          <span className="text-sm font-medium tracking-tight">
+          <button
+            type="button"
+            data-testid="mobile-cart-open"
+            onClick={() => setIsOpen(true)}
+            className="min-w-0 flex-1 cursor-pointer py-1 text-left text-sm font-medium tracking-tight"
+          >
             Ver carrito ({itemCount} {itemCount === 1 ? "item" : "items"})
-          </span>
-          <span className="rounded-full bg-[#f4f3f1] px-4 py-2 text-xs font-semibold tabular-nums text-[#141416]">
+          </button>
+          <button
+            type="button"
+            data-testid="mobile-cart-checkout"
+            aria-label={`Ir al checkout, total $${subtotal}`}
+            onClick={(event) => {
+              event.stopPropagation();
+              void startCheckout();
+            }}
+            className="cursor-pointer rounded-full bg-[#f4f3f1] px-4 py-2 text-xs font-semibold tabular-nums text-[#141416] transition active:scale-[0.98]"
+          >
             ${subtotal}
-          </span>
-        </button>
+          </button>
+        </div>
       </div>
 
       {isOpen ? (

@@ -12,6 +12,7 @@ import FloatingCartBar from "./FloatingCartBar";
 import ProductModifierSheet from "./ProductModifierSheet";
 import CartPanel from "@/features/shop/cart/components/CartPanel";
 import { useOptionalCart } from "@/features/shop/cart/context/cart.context";
+import { useStartCheckout } from "@/features/shop/cart/hooks/useStartCheckout";
 import { useReelsMediaLifecycle } from "../hooks/useReelsMediaLifecycle";
 import { useBrowserChromeOffset } from "../hooks/useBrowserChromeOffset";
 
@@ -34,6 +35,7 @@ export default function ReelsMenuView({
   const itemCount = cartContext?.itemCount ?? 0;
   const subtotal = cartContext?.subtotal ?? 0;
   const addItem = cartContext?.addItem;
+  const startCheckout = useStartCheckout(cartContext?.beginCheckout);
   const chromeOffset = useBrowserChromeOffset();
 
   const [selectedItemForModifiers, setSelectedItemForModifiers] =
@@ -165,6 +167,10 @@ export default function ReelsMenuView({
     setIsCartOpen(false);
   }, []);
 
+  const handleCheckout = useCallback(() => {
+    void startCheckout();
+  }, [startCheckout]);
+
   return (
     <div
       data-testid="reels-menu-view"
@@ -262,6 +268,7 @@ export default function ReelsMenuView({
         itemCount={itemCount}
         subtotal={subtotal}
         onOpenCart={handleOpenCart}
+        onCheckout={handleCheckout}
       />
 
       {/* Bottom Sheet modal for product modifiers / sauces */}
