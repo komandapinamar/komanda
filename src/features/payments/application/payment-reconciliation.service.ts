@@ -73,7 +73,7 @@ export class PaymentReconciliationService {
         };
       }
 
-      if (!attempt.providerPaymentId) {
+      if (attempt.debin || !attempt.providerPaymentId) {
         // Without provider ID, cannot actively query provider.
         return {
           attemptId: attempt.id,
@@ -304,7 +304,7 @@ export class PaymentReconciliationService {
                   lte(paymentAttempts.createdAt, sql`now() - make_interval(secs => ${threshold})`),
                 ),
               ),
-              sql`${paymentAttempts.providerPaymentId} is not null`,
+              sql`${paymentAttempts.providerPaymentId} is not null and ${paymentAttempts.debin} is null`,
             ),
           )
           .limit(limit);

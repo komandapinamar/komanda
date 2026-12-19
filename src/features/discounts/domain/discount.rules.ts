@@ -10,7 +10,7 @@ export type IneligibilityReason =
   | "NO_QUALIFYING_ITEMS"
   | "COUPON_TENDER_MISMATCH";
 
-export type Tender = "cash" | "posnet" | "mercadopago";
+export type Tender = "cash" | "posnet" | "mercadopago" | "debin_spot";
 
 export class CouponTenderMismatchError extends Error {
   readonly code = "COUPON_TENDER_MISMATCH";

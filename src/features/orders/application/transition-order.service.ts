@@ -193,7 +193,7 @@ export class TransitionOrderService {
       const customer = (order.customer ?? {}) as Record<string, unknown>;
       if (
         nextStatus === "ready" && order.paymentStatus === "paid" &&
-        (order.source === "storefront_cash" || order.source === "mercadopago_webhook") &&
+        (order.source === "storefront_cash" || order.source === "mercadopago_webhook" || order.source === "debin_spot") &&
         customer.whatsappReadyOptIn === true &&
         normalizeWhatsAppRecipient(typeof customer.phone === "string" ? customer.phone : null)
       ) {

@@ -1,3 +1,6 @@
+import { checkDebin } from "./debin.service";
+import { debinAccount, reserveDebin } from "../infrastructure/debin.repository";
+import { DEBIN_SECONDS, DebinConflict } from "../domain/debin";
 import { withTenantTransaction } from "@/db/tenant-transaction";
 import { tenants, tenantLocations, paymentAttempts, tenantOrders, carts } from "@/db/schema";
 import { eq, and, inArray, lte } from "drizzle-orm";
@@ -31,6 +34,14 @@ export class KioskPaymentService {
     private readonly mercadoPagoClient: MercadoPagoCheckoutClient = new MercadoPagoCheckoutClient(),
   ) {}
 
+  async debinEnabled(context: TenantContext) {
+    return withTenantTransaction(context, async tx => {
+      const [tenant] = await tx.select({ currency: tenants.defaultCurrency }).from(tenants)
+        .where(eq(tenants.id, context.tenantId)).limit(1);
+      return tenant?.currency === "ARS" && !!(await debinAccount(tx, context.tenantId));
+    });
+  }
+
   async createSession(input: {
     context: TenantContext;
     body: unknown;
@@ -46,8 +57,9 @@ export class KioskPaymentService {
         context.tenantId,
       );
 
-      const account = await integrations.currentMercadoPago();
-      if (!account || account.status !== "active") {
+      const byDebin = request.paymentMethod === "debin_spot";
+      const account = byDebin ? null : await integrations.currentMercadoPago();
+      if (!byDebin && account?.status !== "active") {
         throw new PaymentGatewayNotConfiguredError(
           "El local no tiene una cuenta de Mercado Pago activa para recibir cobros.",
         );
@@ -59,7 +71,7 @@ export class KioskPaymentService {
         scope: "kiosk-payment-session",
         key: idempotencyKey,
         request,
-        retentionSeconds: 120,
+        retentionSeconds: request.paymentMethod === "debin_spot" ? 3600 : 120,
       });
 
       if (claim.replayed) {
@@ -67,7 +79,7 @@ export class KioskPaymentService {
       }
 
       const [tenantRow] = await transaction
-        .select({ currency: tenants.defaultCurrency })
+        .select({ currency: tenants.defaultCurrency, slug: tenants.slug })
         .from(tenants)
         .where(eq(tenants.id, context.tenantId))
         .limit(1);
@@ -196,7 +208,7 @@ export class KioskPaymentService {
           lines: linesForDiscount,
           coupon: discount,
           now: new Date(),
-          tender: "mercadopago",
+          tender: request.paymentMethod ?? "mercadopago",
         });
 
         if (!calcResult.isEligible) {
@@ -219,7 +231,7 @@ export class KioskPaymentService {
         };
       }
 
-      const expiresAt = new Date(Date.now() + 120 * 1000);
+      const expiresAt = new Date(Date.now() + (byDebin ? DEBIN_SECONDS : 120) * 1000);
       const cart = await cartRepo.create({
         locationId: location.id,
         currency: tenantRow.currency,
@@ -234,6 +246,23 @@ export class KioskPaymentService {
 
       if (!cart) {
         throw new KioskPaymentCartUnavailableError("Failed to create cart.");
+      }
+
+      if (!account) {
+        const session = await reserveDebin(transaction, {
+          tenantId: context.tenantId, channel: "kiosk", cart, customer: request.customer,
+          notes: request.notes, scheduledFor: null, idempotencyKey, now: new Date(),
+        });
+        const handoff = new URL("/checkout/pay/debin", input.baseUrl);
+        if (handoff.protocol !== "https:" && handoff.hostname !== "localhost") throw new DebinConflict();
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(tenantRow.slug)) throw new DebinConflict();
+        handoff.hostname = tenantRow.slug + "." + handoff.hostname;
+        handoff.hash = `${tenantRow.slug}/${session.paymentAttemptId}`;
+        const result = { paymentAttemptId: session.paymentAttemptId, cartId: cart.id, total: session.amount,
+          currency: session.currency, method: session.method, qrData: handoff.href,
+          expiresAt: session.expiresAt, timeoutSeconds: DEBIN_SECONDS };
+        await idempotency.complete(claim.recordId, 201, result);
+        return result;
       }
 
       const attempt = await integrations.createPaymentAttempt({
@@ -407,20 +436,7 @@ export class KioskPaymentService {
     idempotencyKey: string;
   }): Promise<{ status: "cancelled"; cancelledAt: string }> {
     const { context, attemptId, idempotencyKey } = input;
-    return withTenantTransaction(context, async (transaction) => {
-      const idempotency = new IdempotencyService(transaction);
-      const claim = await idempotency.claim({
-        tenantId: context.tenantId,
-        scope: `kiosk-cancel-attempt:${attemptId}`,
-        key: idempotencyKey,
-        request: { attemptId },
-        retentionSeconds: 120,
-      });
-
-      if (claim.replayed) {
-        return claim.body as { status: "cancelled"; cancelledAt: string };
-      }
-
+    const result = await withTenantTransaction(context, async (transaction) => {
       const [attempt] = await transaction
         .select()
         .from(paymentAttempts)
@@ -434,6 +450,23 @@ export class KioskPaymentService {
 
       if (!attempt) {
         throw new KioskPaymentCartUnavailableError("Payment attempt not found.");
+      }
+
+      if (attempt.debin) {
+        if (attempt.debin.channel !== "kiosk") throw new DebinConflict();
+        return null;
+      }
+      const idempotency = new IdempotencyService(transaction);
+      const claim = await idempotency.claim({
+        tenantId: context.tenantId,
+        scope: `kiosk-cancel-attempt:${attemptId}`,
+        key: idempotencyKey,
+        request: { attemptId },
+        retentionSeconds: 120,
+      });
+
+      if (claim.replayed) {
+        return claim.body as { status: "cancelled"; cancelledAt: string };
       }
 
       const cancelledAt = new Date().toISOString();
@@ -463,9 +496,22 @@ export class KioskPaymentService {
       await idempotency.complete(claim.recordId, 200, body);
       return body;
     });
+    if (result) return result;
+    await checkDebin(context, attemptId, true);
+    const current = await this.readAttemptStatus(input, false);
+    if (current.status !== "failed" && current.status !== "expired") throw new DebinConflict();
+    return { status: "cancelled", cancelledAt: new Date().toISOString() };
   }
 
-  async getAttemptStatus(input: {
+  async getAttemptStatus(input: { context: TenantContext; attemptId: string }) {
+    const status = await this.readAttempt(input);
+    if (status.status !== "debin_pending") return status;
+    await checkDebin(input.context, input.attemptId);
+    const latest = await this.readAttempt(input);
+    return latest.status === "debin_pending" ? { ...latest, status: "pending" } : latest;
+  }
+
+  private async readAttempt(input: {
     context: TenantContext;
     attemptId: string;
   }): Promise<{
@@ -475,6 +521,7 @@ export class KioskPaymentService {
     purchaseNumber?: string;
     total?: string;
     paymentId?: string;
+    method?: "debin_spot";
     reason?: string;
   }> {
     const result = await this.readAttemptStatus(input, true);
@@ -517,6 +564,7 @@ export class KioskPaymentService {
         throw new KioskPaymentCartUnavailableError("Payment attempt not found.");
       }
 
+      if (attempt.debin && attempt.debin.channel !== "kiosk") throw new DebinConflict();
       if (attempt.status === "approved") {
         const [order] = await transaction
           .select({
@@ -545,6 +593,7 @@ export class KioskPaymentService {
           purchaseNumber: String(order.purchaseNumber),
           total: attempt.amount,
           paymentId: attempt.providerPaymentId ?? undefined,
+          ...(attempt.debin ? { method: "debin_spot" as const } : {}),
         };
       }
 
@@ -553,6 +602,12 @@ export class KioskPaymentService {
           status: "failed",
           reason: attempt.failureCode ?? "payment_failed",
         };
+      }
+
+      if (attempt.debin && attempt.debinExpiresAt) {
+        if (attempt.status === "verification_required") return { status: "verification_required" };
+        return { status: "debin_pending", secondsRemaining:
+          Math.max(0, Math.ceil((attempt.debinExpiresAt.getTime() - Date.now()) / 1000)) };
       }
 
       const [cart] = await transaction

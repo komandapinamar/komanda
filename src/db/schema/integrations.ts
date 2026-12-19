@@ -29,7 +29,7 @@ export const integrationAccounts = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenants.id, { onDelete: "restrict" }),
-    provider: text("provider").$type<"mercadopago">().notNull(),
+    provider: text("provider").$type<"mercadopago" | "bind_debin">().notNull(),
     providerAccountId: text("provider_account_id").notNull(),
     status: text("status")
       .$type<"pending" | "active" | "expired" | "revoked" | "error">()

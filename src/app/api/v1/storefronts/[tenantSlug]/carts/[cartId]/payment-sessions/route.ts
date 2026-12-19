@@ -1,3 +1,4 @@
+import { DebinConflict } from "@/features/payments/domain/debin";
 import { ZodError } from "zod";
 import {
   OrderingNotSupportedError,
@@ -81,6 +82,7 @@ function paymentSessionErrorResponse(error: unknown, correlationId: string) {
   }
 
   if (
+    error instanceof DebinConflict ||
     error instanceof PaymentSessionConflictError ||
     error instanceof IdempotencyConflictError ||
     error instanceof IdempotencyInProgressError
@@ -136,7 +138,7 @@ export async function POST(request: Request, context: RouteContext) {
 
     return Response.json(session, {
       status: 201,
-      headers: { "X-Correlation-Id": correlationId },
+      headers: { "X-Correlation-Id": correlationId, "Cache-Control": "no-store" },
     });
   } catch (error) {
     return paymentSessionErrorResponse(error, correlationId);

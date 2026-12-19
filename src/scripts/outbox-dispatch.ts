@@ -53,9 +53,23 @@ export async function runOutboxDispatchScript() {
   );
 
   // Keep the existing notification queue and leases in the shared process.
+  const { scanDebins } = await import("@/features/payments/application/debin.service");
+  const { emitMetric } = await import("@/lib/observability/metrics");
+  let scanningDebins = false;
+  let nextDebinsAt = 0;
   let nextNotificationsAt = 0;
   async function runRound() {
     const result = await dispatchOutboxOnce({ batchSize });
+    if (!scanningDebins && Date.now() >= nextDebinsAt) {
+      nextDebinsAt = Date.now() + 15_000;
+      scanningDebins = true;
+      const scan = scanDebins().catch(() => ({ failures: 1 })).then(({ failures }) => {
+        if (failures) emitMetric("payment.reconciliation_failed", {
+          result: "failed", count: failures, tags: { method: "debin_spot" },
+        });
+      }).finally(() => { scanningDebins = false; });
+      if (once) await scan;
+    }
     if (!process.env.AWS_WHATSAPP_PHONE_NUMBER_ID || !process.env.WHATSAPP_META_API_VERSION ||
         Date.now() < nextNotificationsAt) return result;
     nextNotificationsAt = Date.now() + 300_000;

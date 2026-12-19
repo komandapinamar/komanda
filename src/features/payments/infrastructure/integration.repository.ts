@@ -62,7 +62,7 @@ function isSellerAccountLinkViolation(violation: UniqueViolation) {
   );
 }
 
-function encryptionConfig() {
+export function encryptionConfig() {
   const encoded = process.env.APP_ENCRYPTION_KEY_BASE64;
   const version = Number(process.env.APP_ENCRYPTION_KEY_VERSION);
   if (!encoded || !Number.isSafeInteger(version) || version < 1) {
@@ -315,7 +315,7 @@ export class WebhookRoutingRepository {
     const [account] = await this.transaction
       .select()
       .from(integrationAccounts)
-      .where(eq(integrationAccounts.webhookRoutingKey, routingKey))
+      .where(and(eq(integrationAccounts.webhookRoutingKey, routingKey), eq(integrationAccounts.provider, "mercadopago")))
       .limit(1);
     return account ?? null;
   }

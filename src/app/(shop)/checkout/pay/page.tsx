@@ -9,6 +9,7 @@ import {
   removeCartDiscount,
 } from "@/features/shop/cart/services/cart.service";
 import DiscountCouponInput from "@/features/shop/cart/components/DiscountCouponInput";
+import { createDebinSession } from "@/features/shop/payments/debin.client";
 import { createPaymentSession } from "@/features/shop/payments/payment-session.client";
 import { createCashOrder } from "@/features/shop/payments/cash-order.client";
 import type {
@@ -56,11 +57,11 @@ export function computeDisplayTotals(
     OfficialCart,
     "appliedDiscount" | "discountTotal" | "total" | "subtotal"
   >,
-  paymentMethod: "cash" | "mercadopago",
+  paymentMethod: "cash" | "mercadopago" | "debin_spot",
 ): { discountTotal: number; total: number; suppressedCouponCode: string | null } {
   const coupon = officialCart.appliedDiscount;
   const isSuppressed =
-    paymentMethod === "mercadopago" && coupon?.tenderRestriction === "cash";
+    paymentMethod !== "cash" && coupon?.tenderRestriction === "cash";
   return {
     discountTotal: isSuppressed ? 0 : officialCart.discountTotal,
     total: isSuppressed ? officialCart.subtotal : officialCart.total,
@@ -105,7 +106,7 @@ function OfficialCartSummary({
   disabled = false,
 }: {
   officialCart: OfficialCart;
-  paymentMethod: "cash" | "mercadopago";
+  paymentMethod: "cash" | "mercadopago" | "debin_spot";
   onApplyDiscount?: (code: string) => Promise<{ success: boolean; error?: string }>;
   onRemoveDiscount?: () => Promise<void>;
   disabled?: boolean;
@@ -254,7 +255,17 @@ export default function CheckoutPayPage() {
     tenantSlug,
   } = useCart();
   const [formValues, setFormValues] = useState(initialFormValues);
-  const [paymentMethod, setPaymentMethod] = useState<"mercadopago" | "cash">("mercadopago");
+  const [paymentMethod, setPaymentMethod] = useState<"mercadopago" | "cash" | "debin_spot">("mercadopago");
+  const [debinEnabled, setDebinEnabled] = useState(false);
+  useEffect(() => {
+    if (!tenantSlug) return;
+    const controller = new AbortController();
+    void fetch(`/api/v1/storefronts/${encodeURIComponent(tenantSlug)}/debin`, { cache: "no-store", signal: controller.signal })
+      .then(response => response.ok ? response.json() : null)
+      .then(data => { if (!controller.signal.aborted) setDebinEnabled(data?.enabled === true); })
+      .catch(() => { if (!controller.signal.aborted) setDebinEnabled(false); });
+    return () => controller.abort();
+  }, [tenantSlug]);
   const [deliveryTiming, setDeliveryTiming] = useState<"asap" | "scheduled">("asap");
   const [catalogOpeningHours, setCatalogOpeningHours] =
     useState<OpeningHours | null>(null);
@@ -397,18 +408,18 @@ export default function CheckoutPayPage() {
   }, [applyOfficialCart, cartId, items, officialCart]);
 
   useEffect(() => {
-    if (!isHydrated) {
+    if (!isHydrated || isSubmitting) {
       return;
     }
 
-  if (snapshot.length === 0 && !isSubmitting) {
+    if (snapshot.length === 0) {
       setOfficialCart(null);
       setCartError("Tu carrito esta vacio.");
       return;
     }
 
     void resolveOfficialCart(cartId);
-  }, [cartId, isHydrated, resolveOfficialCart, snapshot.length]);
+  }, [cartId, isHydrated, isSubmitting, resolveOfficialCart, snapshot.length]);
 
   const handleRetryValidation = useCallback(async () => {
     await resolveOfficialCart();
@@ -550,6 +561,11 @@ export default function CheckoutPayPage() {
           scheduledFor: scheduledForValue,
         });
 
+        if (paymentMethod === "debin_spot") {
+          const attemptId = await createDebinSession(tenantSlug, payload);
+          window.location.assign(`/checkout/pay/debin#${tenantSlug}/${attemptId}/${officialCart.id}`);
+          return;
+        }
         const session = await createPaymentSession(tenantSlug, payload);
         window.location.assign(session.initPoint);
       }
@@ -978,6 +994,19 @@ export default function CheckoutPayPage() {
                   Tarjeta, débito o dinero en cuenta.
                 </p>
               </button>
+              {debinEnabled && (
+                <button type="button" aria-pressed={paymentMethod === "debin_spot"}
+                  onClick={() => setPaymentMethod("debin_spot")}
+                  className={`cursor-pointer rounded-2xl border p-4 text-left transition ${paymentMethod === "debin_spot"
+                    ? "border-emerald-400/40 bg-emerald-500/12 text-[#f4f3f1]"
+                    : "border-white/12 bg-[#101013]/80 text-[#c2c2cc] hover:border-white/25"}`}>
+                  <span className="flex items-center justify-between gap-2 text-sm font-medium text-[#f4f3f1]">
+                    DEBIN Spot
+                    {paymentMethod === "debin_spot" && <span className="text-xs text-emerald-400">✓ Seleccionado</span>}
+                  </span>
+                  <span className="mt-1 block text-xs text-[#c2c2cc]">Ingresá tu alias y aprobá el total exacto en tu banco.</span>
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => setPaymentMethod("cash")}
@@ -1020,7 +1049,7 @@ export default function CheckoutPayPage() {
                 ? "Procesando pedido..."
                 : paymentMethod === "cash"
                   ? "Confirmar pedido en efectivo"
-                  : "Pagar con Mercado Pago"}
+                  : paymentMethod === "debin_spot" ? "Continuar con DEBIN Spot" : "Pagar con Mercado Pago"}
             </span>
             {!isSubmitting && displayTotals && officialCart ? (
               <span className="tabular-nums opacity-75">

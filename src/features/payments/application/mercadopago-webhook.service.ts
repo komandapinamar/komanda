@@ -294,6 +294,7 @@ async function applyProviderPayment(input: ProviderPaymentInput) {
       throw new MercadoPagoWebhookRoutingError("Payment attempt not found.");
     }
     if (
+      attempt.debin ||
       (input.expectedAttemptId && input.expectedAttemptId !== attempt.id) ||
       ((!notification || !routedId || payment.collector_id != null) &&
         String(payment.collector_id) !== account.providerAccountId) ||

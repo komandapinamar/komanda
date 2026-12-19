@@ -37,7 +37,7 @@ export function ExpressOrdersLive({
     .filter((o) => o.paymentStatus === "paid")
     .reduce((acc, curr) => acc + Number(curr.total || 0), 0);
 
-  const digitalCount = orders.filter((o) => (o.source as string) === "mercadopago_webhook").length;
+  const digitalCount = orders.filter((o) => (o.source as string) === "mercadopago_webhook" || o.source === "debin_spot").length;
 
   return (
     <section className="space-y-6" aria-label="Transacciones de Salón y Kiosk">
@@ -94,7 +94,7 @@ export function ExpressOrdersLive({
                       </td>
                       <td className="px-5 py-3.5">
                         <span className={`inline-block rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${badge.bg}`}>
-                          {badge.label}
+                          {order.tender === "debin_spot" ? "DEBIN Spot" : badge.label}
                         </span>
                       </td>
                       <td className="px-5 py-3.5">

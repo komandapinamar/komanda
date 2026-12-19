@@ -22,7 +22,7 @@ export async function GET(request: Request, route: RouteContext) {
     });
     return Response.json(result, {
       status: 200,
-      headers: { "X-Correlation-Id": correlationId },
+      headers: { "X-Correlation-Id": correlationId, "Cache-Control": "no-store" },
     });
   } catch (error) {
     return kioskPaymentErrorResponse(error, correlationId);
