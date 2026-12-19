@@ -4,11 +4,13 @@ on:
   pull_request:
     paths:
       - "src/**"
+      - "infra/gcp/whatsapp/**"
       - ".github/workflows/core-ci.yml"
   push:
     branches: [main]
     paths:
       - "src/**"
+      - "infra/gcp/whatsapp/**"
       - ".github/workflows/core-ci.yml"
 
 permissions:
@@ -40,6 +42,7 @@ jobs:
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
+      - run: node --test ../infra/gcp/whatsapp/server.test.mjs
       - run: npm run test:unit
       - run: npm run test:architecture
       - run: npm run test:security
