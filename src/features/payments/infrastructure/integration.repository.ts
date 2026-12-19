@@ -62,7 +62,7 @@ function isSellerAccountLinkViolation(violation: UniqueViolation) {
   );
 }
 
-function encryptionConfig() {
+export function encryptionConfig() {
   const encoded = process.env.APP_ENCRYPTION_KEY_BASE64;
   const version = Number(process.env.APP_ENCRYPTION_KEY_VERSION);
   if (!encoded || !Number.isSafeInteger(version) || version < 1) {
@@ -114,8 +114,6 @@ export class IntegrationRepository {
         const [updated] = await this.transaction
           .update(integrationAccounts)
           .set({
-            aliasConfig: null,
-            aliasScannedAt: null,
             providerAccountId: tokens.userId,
             status: "active",
             encryptedPayload: envelope.ciphertext,
@@ -197,7 +195,6 @@ export class IntegrationRepository {
       .update(integrationAccounts)
       .set({
         status: "revoked",
-        aliasConfig: null,
         version: sql`${integrationAccounts.version} + 1`,
         updatedAt: new Date(),
       })
@@ -318,7 +315,7 @@ export class WebhookRoutingRepository {
     const [account] = await this.transaction
       .select()
       .from(integrationAccounts)
-      .where(eq(integrationAccounts.webhookRoutingKey, routingKey))
+      .where(and(eq(integrationAccounts.webhookRoutingKey, routingKey), eq(integrationAccounts.provider, "mercadopago")))
       .limit(1);
     return account ?? null;
   }
@@ -360,6 +357,23 @@ export class WebhookRoutingRepository {
       )
       .limit(1);
     return route ?? null;
+  }
+
+  async uniqueAttemptIdForCart(input: {
+    tenantId: string;
+    integrationAccountId: string;
+    cartId: string;
+  }) {
+    const matches = await this.transaction
+      .select({ id: paymentAttempts.id })
+      .from(paymentAttempts)
+      .where(and(
+        eq(paymentAttempts.tenantId, input.tenantId),
+        eq(paymentAttempts.integrationAccountId, input.integrationAccountId),
+        eq(paymentAttempts.cartId, input.cartId),
+      ))
+      .limit(2);
+    return matches.length === 1 ? matches[0].id : null;
   }
 
   async findPaymentAttempt(input: {

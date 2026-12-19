@@ -1,4 +1,4 @@
-import { AliasConflict } from "@/features/payments/infrastructure/alias.repository";
+import { DebinConflict } from "@/features/payments/domain/debin";
 import { ZodError } from "zod";
 import {
   OrderingNotSupportedError,
@@ -82,7 +82,7 @@ function paymentSessionErrorResponse(error: unknown, correlationId: string) {
   }
 
   if (
-    error instanceof AliasConflict ||
+    error instanceof DebinConflict ||
     error instanceof PaymentSessionConflictError ||
     error instanceof IdempotencyConflictError ||
     error instanceof IdempotencyInProgressError

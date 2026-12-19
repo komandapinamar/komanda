@@ -12,7 +12,7 @@ export async function GET(request: Request, route: RouteContext) {
   try {
     const { tenantId } = await route.params;
     const context = await administrativeTenantContext(request, tenantId, correlationId);
-    return Response.json({ aliasEnabled: await new KioskPaymentService().aliasEnabled(context) },
+    return Response.json({ debinEnabled: await new KioskPaymentService().debinEnabled(context) },
       { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return kioskPaymentErrorResponse(error, correlationId);

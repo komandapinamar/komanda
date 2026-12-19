@@ -65,14 +65,14 @@ export async function GET(_request: Request, route: RouteContext) {
         )
         .limit(1);
 
-      if (!attempt || attempt.aliasQuote || attempt.status !== "approved") {
+      if (!attempt || attempt.debin || attempt.status !== "approved") {
         return {
           status: "pending" as const,
           orderId: null,
-          tenantId: attempt?.aliasQuote ? null : route.tenantId,
+          tenantId: attempt?.debin ? null : route.tenantId,
           purchaseNumber: null,
           fulfillmentStatus: null,
-          paymentStatus: attempt?.aliasQuote ? null : attempt?.status ?? null,
+          paymentStatus: attempt?.debin ? null : attempt?.status ?? null,
           pickupPin: null,
           estimatedWaitMinutes: null,
           estimatedReadyAt: null,

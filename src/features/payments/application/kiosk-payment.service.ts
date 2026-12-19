@@ -1,8 +1,11 @@
-import { AliasReconciler } from "./alias-reconciliation.service";
-import { AliasConflict, enabledAccount, reserveAliasTransfer } from "../infrastructure/alias.repository";
+import { checkDebin } from "./debin.service";
+import { debinAccount, reserveDebin } from "../infrastructure/debin.repository";
+import { DEBIN_SECONDS, DebinConflict } from "../domain/debin";
 import { withTenantTransaction } from "@/db/tenant-transaction";
 import { tenants, tenantLocations, paymentAttempts, tenantOrders, carts } from "@/db/schema";
-import { eq, and } from "drizzle-orm";
+import { eq, and, inArray, lte } from "drizzle-orm";
+import { reconcileKioskPayment } from "@/features/payments/application/mercadopago-webhook.service";
+import { emitMetric } from "@/lib/observability/metrics";
 import type { TenantContext } from "@/lib/tenant-context/types";
 import { CartRepository } from "@/features/cart/infrastructure/cart.repository";
 import { centsToMoney, moneyToCents, revalidateCartSelection } from "@/features/cart/domain/cart.rules";
@@ -23,18 +26,19 @@ import {
   KioskPaymentItemUnavailableError,
 } from "@/features/payments/web/kiosk-payment-http";
 
+const PAYMENT_CHECK_INTERVAL_MS = 6_000;
+const openStatuses = ["initiated", "processing", "pending", "verification_required"] as const;
+
 export class KioskPaymentService {
   constructor(
     private readonly mercadoPagoClient: MercadoPagoCheckoutClient = new MercadoPagoCheckoutClient(),
   ) {}
 
-  async aliasEnabled(context: TenantContext) {
+  async debinEnabled(context: TenantContext) {
     return withTenantTransaction(context, async tx => {
-      const repo = new IntegrationRepository(tx, context.tenantId);
       const [tenant] = await tx.select({ currency: tenants.defaultCurrency }).from(tenants)
         .where(eq(tenants.id, context.tenantId)).limit(1);
-      return tenant?.currency === "ARS" && !!enabledAccount(await repo.currentMercadoPago(), new Date())
-        && await repo.hasOnlinePaymentsEntitlement();
+      return tenant?.currency === "ARS" && !!(await debinAccount(tx, context.tenantId));
     });
   }
 
@@ -53,8 +57,9 @@ export class KioskPaymentService {
         context.tenantId,
       );
 
-      const account = await integrations.currentMercadoPago();
-      if (!account || account.status !== "active") {
+      const byDebin = request.paymentMethod === "debin_spot";
+      const account = byDebin ? null : await integrations.currentMercadoPago();
+      if (!byDebin && account?.status !== "active") {
         throw new PaymentGatewayNotConfiguredError(
           "El local no tiene una cuenta de Mercado Pago activa para recibir cobros.",
         );
@@ -66,7 +71,7 @@ export class KioskPaymentService {
         scope: "kiosk-payment-session",
         key: idempotencyKey,
         request,
-        retentionSeconds: request.paymentMethod === "mp_alias" ? 3600 : 120,
+        retentionSeconds: request.paymentMethod === "debin_spot" ? 3600 : 120,
       });
 
       if (claim.replayed) {
@@ -74,7 +79,7 @@ export class KioskPaymentService {
       }
 
       const [tenantRow] = await transaction
-        .select({ currency: tenants.defaultCurrency })
+        .select({ currency: tenants.defaultCurrency, slug: tenants.slug })
         .from(tenants)
         .where(eq(tenants.id, context.tenantId))
         .limit(1);
@@ -203,7 +208,7 @@ export class KioskPaymentService {
           lines: linesForDiscount,
           coupon: discount,
           now: new Date(),
-          tender: "mercadopago",
+          tender: request.paymentMethod ?? "mercadopago",
         });
 
         if (!calcResult.isEligible) {
@@ -226,8 +231,7 @@ export class KioskPaymentService {
         };
       }
 
-      const byAlias = request.paymentMethod === "mp_alias";
-      const expiresAt = new Date(Date.now() + (byAlias ? 300 : 120) * 1000);
+      const expiresAt = new Date(Date.now() + (byDebin ? DEBIN_SECONDS : 120) * 1000);
       const cart = await cartRepo.create({
         locationId: location.id,
         currency: tenantRow.currency,
@@ -244,17 +248,19 @@ export class KioskPaymentService {
         throw new KioskPaymentCartUnavailableError("Failed to create cart.");
       }
 
-      if (byAlias) {
-        const config = enabledAccount(account, new Date());
-        if (!config || !await integrations.hasOnlinePaymentsEntitlement()) throw new AliasConflict();
-        const quote = await reserveAliasTransfer(transaction, {
-          tenantId: context.tenantId, accountId: account.id, cart, customer: request.customer,
+      if (!account) {
+        const session = await reserveDebin(transaction, {
+          tenantId: context.tenantId, channel: "kiosk", cart, customer: request.customer,
           notes: request.notes, scheduledFor: null, idempotencyKey, now: new Date(),
-          expectedVerifiedAt: config.verifiedAt,
         });
-        const result = { paymentAttemptId: quote.paymentAttemptId, cartId: cart.id, total: quote.amount,
-          currency: quote.currency, qrData: "", alias: config.alias, holder: config.holder,
-          expiresAt: quote.expiresAt, timeoutSeconds: 300 };
+        const handoff = new URL("/checkout/pay/debin", input.baseUrl);
+        if (handoff.protocol !== "https:" && handoff.hostname !== "localhost") throw new DebinConflict();
+        if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(tenantRow.slug)) throw new DebinConflict();
+        handoff.hostname = tenantRow.slug + "." + handoff.hostname;
+        handoff.hash = `${tenantRow.slug}/${session.paymentAttemptId}`;
+        const result = { paymentAttemptId: session.paymentAttemptId, cartId: cart.id, total: session.amount,
+          currency: session.currency, method: session.method, qrData: handoff.href,
+          expiresAt: session.expiresAt, timeoutSeconds: DEBIN_SECONDS };
         await idempotency.complete(claim.recordId, 201, result);
         return result;
       }
@@ -430,20 +436,7 @@ export class KioskPaymentService {
     idempotencyKey: string;
   }): Promise<{ status: "cancelled"; cancelledAt: string }> {
     const { context, attemptId, idempotencyKey } = input;
-    return withTenantTransaction(context, async (transaction) => {
-      const idempotency = new IdempotencyService(transaction);
-      const claim = await idempotency.claim({
-        tenantId: context.tenantId,
-        scope: `kiosk-cancel-attempt:${attemptId}`,
-        key: idempotencyKey,
-        request: { attemptId },
-        retentionSeconds: 120,
-      });
-
-      if (claim.replayed) {
-        return claim.body as { status: "cancelled"; cancelledAt: string };
-      }
-
+    const result = await withTenantTransaction(context, async (transaction) => {
       const [attempt] = await transaction
         .select()
         .from(paymentAttempts)
@@ -457,6 +450,23 @@ export class KioskPaymentService {
 
       if (!attempt) {
         throw new KioskPaymentCartUnavailableError("Payment attempt not found.");
+      }
+
+      if (attempt.debin) {
+        if (attempt.debin.channel !== "kiosk") throw new DebinConflict();
+        return null;
+      }
+      const idempotency = new IdempotencyService(transaction);
+      const claim = await idempotency.claim({
+        tenantId: context.tenantId,
+        scope: `kiosk-cancel-attempt:${attemptId}`,
+        key: idempotencyKey,
+        request: { attemptId },
+        retentionSeconds: 120,
+      });
+
+      if (claim.replayed) {
+        return claim.body as { status: "cancelled"; cancelledAt: string };
       }
 
       const cancelledAt = new Date().toISOString();
@@ -477,7 +487,7 @@ export class KioskPaymentService {
             and(
               eq(paymentAttempts.tenantId, context.tenantId),
               eq(paymentAttempts.id, attemptId),
-              eq(paymentAttempts.status, attempt.status),
+              inArray(paymentAttempts.status, ["initiated", "processing", "pending"]),
             ),
           );
       }
@@ -486,14 +496,19 @@ export class KioskPaymentService {
       await idempotency.complete(claim.recordId, 200, body);
       return body;
     });
+    if (result) return result;
+    await checkDebin(context, attemptId, true);
+    const current = await this.readAttemptStatus(input, false);
+    if (current.status !== "failed" && current.status !== "expired") throw new DebinConflict();
+    return { status: "cancelled", cancelledAt: new Date().toISOString() };
   }
 
   async getAttemptStatus(input: { context: TenantContext; attemptId: string }) {
     const status = await this.readAttempt(input);
-    if (status.status !== "alias_pending") return status;
-    await new AliasReconciler().scan(input.context);
+    if (status.status !== "debin_pending") return status;
+    await checkDebin(input.context, input.attemptId);
     const latest = await this.readAttempt(input);
-    return latest.status === "alias_pending" ? { ...latest, status: "pending" } : latest;
+    return latest.status === "debin_pending" ? { ...latest, status: "pending" } : latest;
   }
 
   private async readAttempt(input: {
@@ -506,8 +521,32 @@ export class KioskPaymentService {
     purchaseNumber?: string;
     total?: string;
     paymentId?: string;
+    method?: "debin_spot";
     reason?: string;
   }> {
+    const result = await this.readAttemptStatus(input, true);
+    if (!result.check) return result;
+
+    // The claim transaction has committed. Never hold a connection while
+    // waiting for Mercado Pago. The webhook can still win the row lock.
+    try {
+      const recovered = await result.check();
+      if (recovered || result.secondsRemaining === 0) {
+        return this.readAttemptStatus(input, false);
+      }
+    } catch {
+      emitMetric("payment.reconciliation_failed", {
+        tenantId: input.context.tenantId, correlationId: input.context.correlationId, result: "failed",
+      });
+    }
+    // A failed final check is inconclusive. Kiosk keeps polling this same QR.
+    return { status: "pending", secondsRemaining: result.secondsRemaining };
+  }
+
+  private async readAttemptStatus(
+    input: { context: TenantContext; attemptId: string },
+    allowCheck: boolean,
+  ) {
     const { context, attemptId } = input;
     return withTenantTransaction(context, async (transaction) => {
       const [attempt] = await transaction
@@ -525,11 +564,13 @@ export class KioskPaymentService {
         throw new KioskPaymentCartUnavailableError("Payment attempt not found.");
       }
 
+      if (attempt.debin && attempt.debin.channel !== "kiosk") throw new DebinConflict();
       if (attempt.status === "approved") {
         const [order] = await transaction
           .select({
             id: tenantOrders.id,
             purchaseNumber: tenantOrders.purchaseNumber,
+            paymentStatus: tenantOrders.paymentStatus,
           })
           .from(tenantOrders)
           .where(
@@ -540,12 +581,19 @@ export class KioskPaymentService {
           )
           .limit(1);
 
+        if (order?.paymentStatus === "refunded") {
+          return { status: "failed", reason: "payment_refunded" };
+        }
+        if (!order || order.paymentStatus !== "paid") {
+          return { status: "pending", secondsRemaining: 0 };
+        }
         return {
           status: "approved",
-          orderId: order?.id ?? attempt.id,
-          purchaseNumber: order ? String(order.purchaseNumber) : undefined,
+          orderId: order.id,
+          purchaseNumber: String(order.purchaseNumber),
           total: attempt.amount,
           paymentId: attempt.providerPaymentId ?? undefined,
+          ...(attempt.debin ? { method: "debin_spot" as const } : {}),
         };
       }
 
@@ -556,10 +604,10 @@ export class KioskPaymentService {
         };
       }
 
-      if (attempt.aliasQuote && attempt.aliasExpiresAt) {
+      if (attempt.debin && attempt.debinExpiresAt) {
         if (attempt.status === "verification_required") return { status: "verification_required" };
-        return { status: "alias_pending", secondsRemaining:
-          Math.max(0, Math.ceil((attempt.aliasExpiresAt.getTime() - Date.now()) / 1000)) };
+        return { status: "debin_pending", secondsRemaining:
+          Math.max(0, Math.ceil((attempt.debinExpiresAt.getTime() - Date.now()) / 1000)) };
       }
 
       const [cart] = await transaction
@@ -576,10 +624,39 @@ export class KioskPaymentService {
       const expiresAtMs = cart?.expiresAt
         ? cart.expiresAt.getTime()
         : attempt.createdAt.getTime() + 120_000;
-      const secondsRemaining = Math.max(
-        0,
-        Math.round((expiresAtMs - Date.now()) / 1000),
-      );
+      const now = Date.now();
+      const secondsRemaining = Math.max(0, Math.ceil((expiresAtMs - now) / 1000));
+
+      if (allowCheck && attempt.providerPreferenceId && openStatuses.some(s => s === attempt.status)) {
+        // updated_at is the shared throttle across replicas. At expiry take
+        // one last reading even if the previous search was only seconds ago.
+        const cutoff = new Date(Math.max(now - PAYMENT_CHECK_INTERVAL_MS, now >= expiresAtMs ? expiresAtMs : 0));
+        if (attempt.updatedAt <= cutoff) {
+          const [claimed] = await transaction.update(paymentAttempts)
+            .set({ updatedAt: new Date(now) })
+            .where(and(
+              eq(paymentAttempts.tenantId, context.tenantId),
+              eq(paymentAttempts.id, attempt.id),
+              inArray(paymentAttempts.status, [...openStatuses]),
+              lte(paymentAttempts.updatedAt, cutoff),
+            ))
+            .returning({ id: paymentAttempts.id });
+          if (claimed) {
+            const integrations = new IntegrationRepository(transaction, context.tenantId);
+            const account = await integrations.currentMercadoPago();
+            if (account?.status === "active" && account.id === attempt.integrationAccountId) {
+              const { accessToken } = integrations.decryptTokens(account);
+              return {
+                status: "pending", secondsRemaining,
+                check: () => reconcileKioskPayment({
+                  account, accessToken, cartId: attempt.cartId, attemptId, correlationId: context.correlationId,
+                }),
+              };
+            }
+          }
+        }
+        return { status: "pending", secondsRemaining };
+      }
 
       if (secondsRemaining === 0) {
         return {

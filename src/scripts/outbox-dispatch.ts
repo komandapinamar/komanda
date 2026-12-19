@@ -53,19 +53,22 @@ export async function runOutboxDispatchScript() {
   );
 
   // Keep the existing notification queue and leases in the shared process.
-  const { scanAliasTransfers } = await import("@/features/payments/application/alias-reconciliation.service");
+  const { scanDebins } = await import("@/features/payments/application/debin.service");
   const { emitMetric } = await import("@/lib/observability/metrics");
-  let nextTransfersAt = 0;
+  let scanningDebins = false;
+  let nextDebinsAt = 0;
   let nextNotificationsAt = 0;
   async function runRound() {
     const result = await dispatchOutboxOnce({ batchSize });
-    // A buyer may close the browser after switching to their banking app.
-    if (Date.now() >= nextTransfersAt) {
-      nextTransfersAt = Date.now() + 15_000;
-      const transfers = await scanAliasTransfers().catch(() => ({ failures: 1 }));
-      if (transfers.failures) emitMetric("payment.reconciliation_failed", {
-        result: "failed", count: transfers.failures, tags: { method: "mp_alias" },
-      });
+    if (!scanningDebins && Date.now() >= nextDebinsAt) {
+      nextDebinsAt = Date.now() + 15_000;
+      scanningDebins = true;
+      const scan = scanDebins().catch(() => ({ failures: 1 })).then(({ failures }) => {
+        if (failures) emitMetric("payment.reconciliation_failed", {
+          result: "failed", count: failures, tags: { method: "debin_spot" },
+        });
+      }).finally(() => { scanningDebins = false; });
+      if (once) await scan;
     }
     if (!process.env.AWS_WHATSAPP_PHONE_NUMBER_ID || !process.env.WHATSAPP_META_API_VERSION ||
         Date.now() < nextNotificationsAt) return result;

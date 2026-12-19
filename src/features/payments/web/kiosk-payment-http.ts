@@ -1,4 +1,4 @@
-import { AliasConflict } from "../infrastructure/alias.repository";
+import { DebinConflict, DebinUnavailable } from "../domain/debin";
 import { problemResponse, nonDisclosingNotFound } from "@/lib/http/problem";
 import { ZodError } from "zod";
 import { TenantAccessDeniedError } from "@/features/identity/application/session.service";
@@ -33,10 +33,14 @@ export function kioskPaymentErrorResponse(error: unknown, correlationId: string)
     return nonDisclosingNotFound(correlationId);
   }
 
-  if (error instanceof AliasConflict) {
-    return problemResponse({ status: 409, title: "Transferencia no disponible",
-      detail: "No se pudo reservar la transferencia. Elegí otro medio de pago.",
-      code: "ALIAS_UNAVAILABLE", correlationId });
+  if (error instanceof DebinUnavailable) {
+    return problemResponse({ status: 503, title: "No pudimos consultar el DEBIN",
+      code: "DEBIN_UNAVAILABLE", correlationId });
+  }
+  if (error instanceof DebinConflict) {
+    return problemResponse({ status: 409, title: "DEBIN no disponible",
+      detail: "Consultá el estado antes de volver a pagar.",
+      code: "DEBIN_CONFLICT", correlationId });
   }
   if (error instanceof CartRevalidationError) {
     return problemResponse({

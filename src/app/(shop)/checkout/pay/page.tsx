@@ -9,7 +9,7 @@ import {
   removeCartDiscount,
 } from "@/features/shop/cart/services/cart.service";
 import DiscountCouponInput from "@/features/shop/cart/components/DiscountCouponInput";
-import { createAliasSession } from "@/features/shop/payments/alias-transfer.client";
+import { createDebinSession } from "@/features/shop/payments/debin.client";
 import { createPaymentSession } from "@/features/shop/payments/payment-session.client";
 import { createCashOrder } from "@/features/shop/payments/cash-order.client";
 import type {
@@ -57,7 +57,7 @@ export function computeDisplayTotals(
     OfficialCart,
     "appliedDiscount" | "discountTotal" | "total" | "subtotal"
   >,
-  paymentMethod: "cash" | "mercadopago" | "mp_alias",
+  paymentMethod: "cash" | "mercadopago" | "debin_spot",
 ): { discountTotal: number; total: number; suppressedCouponCode: string | null } {
   const coupon = officialCart.appliedDiscount;
   const isSuppressed =
@@ -106,7 +106,7 @@ function OfficialCartSummary({
   disabled = false,
 }: {
   officialCart: OfficialCart;
-  paymentMethod: "cash" | "mercadopago" | "mp_alias";
+  paymentMethod: "cash" | "mercadopago" | "debin_spot";
   onApplyDiscount?: (code: string) => Promise<{ success: boolean; error?: string }>;
   onRemoveDiscount?: () => Promise<void>;
   disabled?: boolean;
@@ -255,15 +255,15 @@ export default function CheckoutPayPage() {
     tenantSlug,
   } = useCart();
   const [formValues, setFormValues] = useState(initialFormValues);
-  const [paymentMethod, setPaymentMethod] = useState<"mercadopago" | "cash" | "mp_alias">("mercadopago");
-  const [aliasEnabled, setAliasEnabled] = useState(false);
+  const [paymentMethod, setPaymentMethod] = useState<"mercadopago" | "cash" | "debin_spot">("mercadopago");
+  const [debinEnabled, setDebinEnabled] = useState(false);
   useEffect(() => {
     if (!tenantSlug) return;
     const controller = new AbortController();
-    void fetch(`/api/v1/storefronts/${encodeURIComponent(tenantSlug)}/alias-transfers`, { cache: "no-store", signal: controller.signal })
+    void fetch(`/api/v1/storefronts/${encodeURIComponent(tenantSlug)}/debin`, { cache: "no-store", signal: controller.signal })
       .then(response => response.ok ? response.json() : null)
-      .then(data => { if (!controller.signal.aborted) setAliasEnabled(data?.enabled === true); })
-      .catch(() => { if (!controller.signal.aborted) setAliasEnabled(false); });
+      .then(data => { if (!controller.signal.aborted) setDebinEnabled(data?.enabled === true); })
+      .catch(() => { if (!controller.signal.aborted) setDebinEnabled(false); });
     return () => controller.abort();
   }, [tenantSlug]);
   const [deliveryTiming, setDeliveryTiming] = useState<"asap" | "scheduled">("asap");
@@ -561,9 +561,9 @@ export default function CheckoutPayPage() {
           scheduledFor: scheduledForValue,
         });
 
-        if (paymentMethod === "mp_alias") {
-          const attemptId = await createAliasSession(tenantSlug, payload);
-          window.location.assign(`/checkout/pay/transfer#${attemptId}/${officialCart.id}`);
+        if (paymentMethod === "debin_spot") {
+          const attemptId = await createDebinSession(tenantSlug, payload);
+          window.location.assign(`/checkout/pay/debin#${tenantSlug}/${attemptId}/${officialCart.id}`);
           return;
         }
         const session = await createPaymentSession(tenantSlug, payload);
@@ -994,17 +994,17 @@ export default function CheckoutPayPage() {
                   Tarjeta, débito o dinero en cuenta.
                 </p>
               </button>
-              {aliasEnabled && (
-                <button type="button" aria-pressed={paymentMethod === "mp_alias"}
-                  onClick={() => setPaymentMethod("mp_alias")}
-                  className={`cursor-pointer rounded-2xl border p-4 text-left transition ${paymentMethod === "mp_alias"
+              {debinEnabled && (
+                <button type="button" aria-pressed={paymentMethod === "debin_spot"}
+                  onClick={() => setPaymentMethod("debin_spot")}
+                  className={`cursor-pointer rounded-2xl border p-4 text-left transition ${paymentMethod === "debin_spot"
                     ? "border-emerald-400/40 bg-emerald-500/12 text-[#f4f3f1]"
                     : "border-white/12 bg-[#101013]/80 text-[#c2c2cc] hover:border-white/25"}`}>
                   <span className="flex items-center justify-between gap-2 text-sm font-medium text-[#f4f3f1]">
-                    Transferencia por alias
-                    {paymentMethod === "mp_alias" && <span className="text-xs text-emerald-400">✓ Seleccionado</span>}
+                    DEBIN Spot
+                    {paymentMethod === "debin_spot" && <span className="text-xs text-emerald-400">✓ Seleccionado</span>}
                   </span>
-                  <span className="mt-1 block text-xs text-[#c2c2cc]">Desde tu banco o billetera. Confirmación automática con el importe exacto.</span>
+                  <span className="mt-1 block text-xs text-[#c2c2cc]">Ingresá tu alias y aprobá el total exacto en tu banco.</span>
                 </button>
               )}
               <button
@@ -1049,7 +1049,7 @@ export default function CheckoutPayPage() {
                 ? "Procesando pedido..."
                 : paymentMethod === "cash"
                   ? "Confirmar pedido en efectivo"
-                  : paymentMethod === "mp_alias" ? "Ver datos para transferir" : "Pagar con Mercado Pago"}
+                  : paymentMethod === "debin_spot" ? "Continuar con DEBIN Spot" : "Pagar con Mercado Pago"}
             </span>
             {!isSubmitting && displayTotals && officialCart ? (
               <span className="tabular-nums opacity-75">

@@ -7,7 +7,7 @@ export const kioskPaymentItemSchema = z.object({
 });
 
 export const createKioskPaymentSessionSchema = z.object({
-  paymentMethod: z.literal("mp_alias").optional(),
+  paymentMethod: z.literal("debin_spot").optional(),
   items: z.array(kioskPaymentItemSchema).min(1),
   customer: z
     .object({
@@ -50,8 +50,7 @@ export type KioskPaymentSessionResponse = {
   total: string;
   currency: string;
   qrData: string;
-  alias?: string;
-  holder?: string;
+  method?: "debin_spot";
   expiresAt: string;
   timeoutSeconds: number;
 };

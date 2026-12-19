@@ -131,10 +131,10 @@ describe("checkout payload", () => {
 describe("GET /api/v1/payments/:paymentId/order-status", () => {
   beforeEach(() => vi.clearAllMocks());
 
-  it("keeps alias orders and pickup PINs private even with the provider payment ID", async () => {
+  it("keeps DEBIN orders and pickup PINs private even with the provider payment ID", async () => {
     mockLookupSequence([
       [{ tenantId, localResourceId: "attempt-1" }],
-      [{ status: "approved", aliasQuote: { alias: "local.mp" } }],
+      [{ status: "approved", debin: { channel: "web" } }],
       [{ id: "order-1", purchaseNumber: 42, pickupPin: "7428" }],
     ]);
     const body = await (await GET(request, route("123"))).json();

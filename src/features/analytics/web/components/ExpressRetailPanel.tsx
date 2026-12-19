@@ -13,6 +13,7 @@ export default function ExpressRetailPanel({ data }: { data: DashboardAnalyticsD
   const { currentCashShift, tenderBreakdown, financial } = data;
 
   const cashTender = tenderBreakdown?.find((t) => t.tender === "cash");
+  const debinTender = tenderBreakdown?.find((t) => t.tender === "debin_spot");
   const posnetTender = tenderBreakdown?.find((t) => t.tender === "posnet");
 
   return (
@@ -94,16 +95,16 @@ export default function ExpressRetailPanel({ data }: { data: DashboardAnalyticsD
               Tarjetas / Digital
             </span>
             <span className="rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-0.5 text-[11px] text-[#c2c2cc]">
-              {posnetTender?.ordersCount ?? 0} pedidos
+              {(posnetTender?.ordersCount ?? 0) + (debinTender?.ordersCount ?? 0)} pedidos
             </span>
           </div>
 
           <p className="mt-3 text-2xl font-medium tracking-tight text-[#f4f3f1] tabular-nums sm:text-3xl">
-            {formatCurrency(posnetTender?.revenue ?? "0.00")}
+            {formatCurrency(Number(posnetTender?.revenue ?? 0) + Number(debinTender?.revenue ?? 0))}
           </p>
 
           <p className="mt-2 text-xs text-[#c2c2cc]">
-            Cobros automáticos procesados vía terminal electrónica.
+            {debinTender ? `Tarjetas ${formatCurrency(posnetTender?.revenue ?? 0)} · DEBIN Spot ${formatCurrency(debinTender.revenue)}` : "Cobros automáticos procesados vía terminal electrónica."}
           </p>
         </div>
       </div>

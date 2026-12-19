@@ -189,8 +189,9 @@ export const paymentAttempts = pgTable(
     tenantId: uuid("tenant_id").notNull(),
     cartId: uuid("cart_id").notNull(),
     integrationAccountId: uuid("integration_account_id").notNull(),
-    aliasQuote: jsonb("alias_quote").$type<import("@/features/payments/domain/alias-transfer").AliasQuote>(),
-    aliasExpiresAt: timestamp("alias_expires_at", { withTimezone: true, mode: "date" }),
+    debin: jsonb("debin").$type<import("@/features/payments/domain/debin").DebinAttempt>(),
+    debinExpiresAt: timestamp("debin_expires_at", { withTimezone: true, mode: "date" }),
+    debinNextCheckAt: timestamp("debin_next_check_at", { withTimezone: true, mode: "date" }),
     providerPreferenceId: text("provider_preference_id"),
     providerPaymentId: text("provider_payment_id"),
     status: text("status")
@@ -236,11 +237,11 @@ export const paymentAttempts = pgTable(
       table.tenantId,
       table.providerPaymentId,
     ),
-    uniqueIndex("payment_attempts_alias_amount_uidx").on(table.integrationAccountId, table.amount)
-      .where(sql`${table.aliasQuote} is not null and ${table.status} in ('pending','verification_required')`),
-    index("payment_attempts_alias_scan_idx").on(table.tenantId, table.createdAt).where(sql`${table.aliasQuote} is not null`),
-    check("payment_attempts_alias_check", sql`(${table.aliasQuote} is null and ${table.aliasExpiresAt} is null) or
-      (${table.aliasQuote} is not null and ${table.aliasExpiresAt} is not null and ${table.currency} = 'ARS' and ${table.providerPreferenceId} is null)`),
+    uniqueIndex("payment_attempts_debin_origin_uidx").on(sql`(${table.debin}->>'originId')`).where(sql`${table.debin} is not null`),
+    uniqueIndex("payment_attempts_debin_id_uidx").on(table.providerPaymentId).where(sql`${table.debin} is not null`),
+    index("payment_attempts_debin_check_idx").on(table.debinNextCheckAt).where(sql`${table.debinNextCheckAt} is not null`),
+    check("payment_attempts_debin_check", sql`(${table.debin} is null and ${table.debinExpiresAt} is null and ${table.debinNextCheckAt} is null) or
+      (${table.debin} is not null and ${table.debinExpiresAt} is not null and ${table.currency} = 'ARS' and ${table.providerPreferenceId} is null)`),
     check("payment_attempts_amount_check", sql`${table.amount} > 0`),
   ],
 );
@@ -255,7 +256,7 @@ export const tenantOrders = pgTable(
     paymentAttemptId: uuid("payment_attempt_id"),
     purchaseNumber: bigint("purchase_number", { mode: "bigint" }).notNull(),
     source: text("source")
-      .$type<"mercadopago_webhook" | "admin_direct" | "storefront_cash">()
+      .$type<"mercadopago_webhook" | "admin_direct" | "storefront_cash" | "debin_spot">()
       .notNull(),
     fulfillmentStatus: text("fulfillment_status")
       .$type<"approved" | "preparing" | "ready" | "delivered" | "cancelled">()
@@ -265,7 +266,7 @@ export const tenantOrders = pgTable(
       .$type<"pending" | "paid" | "failed" | "refunded" | "verification_required">()
       .notNull(),
     tender: text("tender")
-      .$type<"cash" | "posnet" | "mp_alias">()
+      .$type<"cash" | "posnet" | "debin_spot">()
       .default("cash")
       .notNull(),
     customerSnapshot: jsonb("customer_snapshot").$type<Record<string, unknown>>().notNull(),
@@ -333,7 +334,7 @@ export const tenantOrders = pgTable(
     index("orders_tenant_created_idx").on(table.tenantId, table.createdAt),
     check(
       "orders_source_check",
-      sql`${table.source} in ('mercadopago_webhook', 'admin_direct', 'storefront_cash')`,
+      sql`${table.source} in ('mercadopago_webhook', 'admin_direct', 'storefront_cash','debin_spot')`,
     ),
     check(
       "orders_fulfillment_status_check",
@@ -343,7 +344,7 @@ export const tenantOrders = pgTable(
       "orders_payment_status_check",
       sql`${table.paymentStatus} in ('pending', 'paid', 'failed', 'refunded', 'verification_required')`,
     ),
-    check("orders_tender_check", sql`${table.tender} in ('cash', 'posnet', 'mp_alias')`),
+    check("orders_tender_check", sql`${table.tender} in ('cash', 'posnet', 'debin_spot')`),
     check("orders_currency_check", sql`char_length(${table.currency}) = 3`),
     check(
       "orders_amounts_check",

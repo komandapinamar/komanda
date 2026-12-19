@@ -1,14 +1,14 @@
 import "server-only";
 
 import { and, eq } from "drizzle-orm";
+import { isProductionEnvironment } from "@/lib/config/environment";
 import { withPlatformServiceTransaction, withTenantTransaction } from "@/db/tenant-transaction";
-import type { TenantContext } from "@/lib/tenant-context/types";
-import type { TenantTransaction } from "@/db/tenant-transaction";
-import { mpFinancialRecords, paymentAttempts, tenantOrders } from "@/db/schema";
-import { moneyToCents, centsToMoney } from "@/features/cart/domain/cart.rules";
+import { mpFinancialRecords, tenantOrders } from "@/db/schema";
+import { moneyToCents } from "@/features/cart/domain/cart.rules";
 import { OrderRepository } from "@/features/orders/infrastructure/order.repository";
 import {
   IntegrationRepository,
+  type MercadoPagoIntegrationAccount,
   WebhookRoutingRepository,
 } from "@/features/payments/infrastructure/integration.repository";
 import { PrintJobService } from "@/features/printing/application/print-job.service";
@@ -42,6 +42,9 @@ export type MercadoPagoPaymentTax = {
 export type MercadoPagoPayment = {
   id: string | number;
   status?: string;
+  collector_id?: string | number;
+  live_mode?: boolean;
+  transaction_amount_refunded?: number | string;
   external_reference?: string | null;
   currency_id?: string;
   preference_id?: string | null;
@@ -71,6 +74,31 @@ export type MercadoPagoPaymentLookup = {
 
 export class MercadoPagoTenantPaymentClient implements MercadoPagoPaymentLookup {
   constructor(private readonly timeoutMs = 5_000) {}
+
+  async findApproval(accessToken: string, cartId: string) {
+    const url = new URL("https://api.mercadopago.com/v1/payments/search");
+    url.searchParams.set("external_reference", cartId);
+    url.searchParams.set("status", "approved");
+    const response = await fetch(url, {
+      headers: { Authorization: `Bearer ${accessToken}` },
+      cache: "no-store",
+      signal: AbortSignal.timeout(this.timeoutMs),
+    });
+    if (!response.ok) throw new MercadoPagoWebhookProviderError("Payment search failed.");
+    const { results, paging } = await response.json();
+    if (paging?.total === 0 && Array.isArray(results) && !results.length) return null;
+    if (paging?.total !== 1 || !Array.isArray(results) || results.length !== 1 ||
+        !/^\d+$/.test(String(results[0]?.id))) {
+      throw new MercadoPagoWebhookProviderError("Ambiguous payment search.");
+    }
+    const paymentId = String(results[0].id);
+    const payment = await this.getPayment(accessToken, paymentId);
+    if (String(payment.id) !== paymentId || payment.external_reference !== cartId ||
+        payment.status !== "approved") {
+      throw new MercadoPagoWebhookPaymentMismatchError("Unverified payment approval.");
+    }
+    return payment;
+  }
 
   async getPayment(accessToken: string, paymentId: string) {
     try {
@@ -176,13 +204,54 @@ async function receiveWebhook(input: {
   if (providerPaymentId !== input.event.resourceId) {
     throw new MercadoPagoWebhookProviderError("Payment response does not match the notification.");
   }
+  return applyProviderPayment({
+    account, payment, correlationId: input.correlationId,
+    notification: { event: input.event, payload: input.payload },
+  });
+}
+
+export async function reconcileKioskPayment(input: {
+  account: MercadoPagoIntegrationAccount;
+  accessToken: string;
+  cartId: string;
+  attemptId: string;
+  correlationId: string;
+}) {
+  const { account, attemptId, correlationId } = input;
+  return observeOperation("payment.reconcile", {
+    tenantId: account.tenantId, paymentAttemptId: attemptId, correlationId,
+  }, async () => {
+    const payment = await new MercadoPagoTenantPaymentClient(3_000)
+      .findApproval(input.accessToken, input.cartId);
+    if (!payment) return false;
+    await applyProviderPayment({ account, payment, correlationId, expectedAttemptId: attemptId });
+    return true;
+  });
+}
+
+type ProviderPaymentInput = {
+  account: MercadoPagoIntegrationAccount;
+  payment: MercadoPagoPayment;
+  correlationId: string;
+} & (
+  | { notification: { event: ReceivedMercadoPagoWebhook; payload: Record<string, unknown> }; expectedAttemptId?: never }
+  | { notification?: never; expectedAttemptId: string }
+);
+
+// Only server-side lookups using the seller's credentials reach this boundary.
+// A status check is not a signed notification and must not create a webhook receipt.
+async function applyProviderPayment(input: ProviderPaymentInput) {
+  const { account, payment, notification } = input;
+  const providerPaymentId = String(payment.id);
+  const providerEventId = notification?.event.providerEventId ?? `reconcile:${providerPaymentId}`;
   const status = paymentStatus(payment.status);
-  const preferenceId = payment.preference_id ?? metadataString(payment.metadata, "preferenceId");
+  const preferenceId = payment.preference_id ?? metadataString(payment.metadata, "preferenceId")
+    ?? metadataString(payment.metadata, "preference_id");
   const context = createVerifiedTenantContext({
     tenantId: account.tenantId,
     correlationId: input.correlationId,
-    source: "webhook",
-    actor: { kind: "service", serviceId: "mercadopago:webhook" },
+    source: notification ? "webhook" : "background",
+    actor: { kind: "service", serviceId: notification ? "mercadopago:webhook" : "payment:reconciler" },
   });
 
   return withTenantTransaction(context, async (transaction) => {
@@ -201,7 +270,17 @@ async function receiveWebhook(input: {
           externalId: preferenceId,
         })
       : null;
-    const attemptId = paymentRoute?.localResourceId ?? preferenceRoute?.localResourceId ?? metadataString(payment.metadata, "paymentAttemptId");
+    const metadataId = metadataString(payment.metadata, "paymentAttemptId")
+      ?? metadataString(payment.metadata, "payment_attempt_id");
+    const routedId = paymentRoute?.localResourceId ?? preferenceRoute?.localResourceId ?? metadataId;
+    const cartId = payment.external_reference;
+    // Mercado Pago can omit both the preference and our metadata. Never
+    // guess between retries, or resolve a cart against another seller.
+    const attemptId = routedId ?? (cartId && /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(cartId)
+      ? await routing.uniqueAttemptIdForCart({
+          tenantId: account.tenantId, integrationAccountId: account.id, cartId,
+        })
+      : null);
     const attempt = attemptId
       ? await routing.findPaymentAttempt({
           tenantId: account.tenantId,
@@ -214,32 +293,38 @@ async function receiveWebhook(input: {
       // acknowledge or deduplicate an event that has not been applied.
       throw new MercadoPagoWebhookRoutingError("Payment attempt not found.");
     }
-    // Direct transfers have no Checkout Pro preference. Only the alias reconciler can claim them.
-    if (attempt.aliasQuote) {
-      throw new MercadoPagoWebhookRoutingError("Transfer requires independent reconciliation.");
-    }
-    if (payment.external_reference && payment.external_reference !== attempt.cartId) {
+    if (
+      attempt.debin ||
+      (input.expectedAttemptId && input.expectedAttemptId !== attempt.id) ||
+      ((!notification || !routedId || payment.collector_id != null) &&
+        String(payment.collector_id) !== account.providerAccountId) ||
+      (preferenceId && preferenceId !== attempt.providerPreferenceId) ||
+      (metadataId && metadataId !== attempt.id) ||
+      (payment.external_reference && payment.external_reference !== attempt.cartId)
+    ) {
       throw new MercadoPagoWebhookPaymentMismatchError("Payment reference does not match the checkout.");
     }
     if (status === "approved") {
       const amount = String(payment.transaction_amount ?? "");
-      if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(amount) ||
+      if (Number(payment.transaction_amount_refunded ?? 0) !== 0 ||
+          (isProductionEnvironment() && payment.live_mode !== true) ||
+          !/^\d{1,10}(?:\.\d{1,2})?$/.test(amount) ||
           moneyToCents(amount) !== moneyToCents(attempt.amount) ||
           payment.currency_id !== attempt.currency) {
         throw new MercadoPagoWebhookPaymentMismatchError("Payment amount or currency does not match the checkout.");
       }
     }
-    const event = await routing.persistEvent({
+    operationIdentifiers({ paymentAttemptId: attempt.id });
+    const event = notification ? await routing.persistEvent({
       tenantId: account.tenantId,
-      providerEventId: input.event.providerEventId,
-      topic: input.event.topic,
+      providerEventId,
+      topic: notification.event.topic,
       correlationId: input.correlationId,
       status: "processed",
-      payload: { ...input.payload, resourceId: providerPaymentId, routed: true },
-    });
-    operationIdentifiers({ paymentAttemptId: attempt.id });
-    if (!event) {
-      committedEvent("webhook.ignored", { result: "ignored" });
+      payload: { ...notification.payload, resourceId: providerPaymentId, routed: true },
+    }) : null;
+    if (notification ? !event : attempt.status === "approved") {
+      if (notification) committedEvent("webhook.ignored", { result: "ignored" });
       return { tenantId: account.tenantId, duplicate: true, routed: true, paymentAttemptId: attempt.id, webhookEventId: null };
     }
 
@@ -260,10 +345,162 @@ async function receiveWebhook(input: {
         aggregateType: "payment_attempt",
         aggregateId: attempt.id,
         eventType: "mercadopago.payment.updated",
-        payload: { providerEventId: input.event.providerEventId, status },
+        payload: { providerEventId, status },
       });
       if (status === "approved" && updated) {
-        await materializeApprovedPayment(transaction, context, updated, payment, input.event.providerEventId);
+        const orders = new OrderRepository(transaction, context);
+        let targetOrder: { id: string; locationId: string } | null = null;
+        const cart = await orders.loadCart(updated.cartId);
+        if (cart && cart.status !== "converted") {
+          const result = await orders.createFromCartSnapshot({
+            cart,
+            source: "mercadopago_webhook",
+            paymentStatus: "paid",
+            customer: updated.customerSnapshot,
+            notes: updated.notes ?? undefined,
+            idempotencyKey: `payment-attempt:${updated.id}`,
+            paymentAttemptId: updated.id,
+            approvedAt: updated.processedAt ?? new Date(),
+          });
+          if (result.order) {
+            operationIdentifiers({ orderId: result.order.id });
+            targetOrder = { id: result.order.id, locationId: result.order.locationId };
+          }
+          if (result.created) {
+            committedEvent("order.created", { result: "ok" });
+            await appendAuditEvent(transaction, context, {
+              action: "order.create_paid",
+              resourceType: "order",
+              resourceId: result.order.id,
+              outcome: "allowed",
+              metadata: { paymentAttemptId: updated.id, providerEventId },
+            });
+            await appendOutboxEvent(transaction, context, {
+              aggregateType: "order",
+              aggregateId: result.order.id,
+              eventType: "order.created",
+              payload: { orderId: result.order.id, paymentAttemptId: updated.id },
+            });
+            try {
+              await new PrintJobService().enqueueOrderTicketInTransaction(transaction, context, result.order);
+            } catch (printError) {
+              console.warn("[webhook] Failed to enqueue print job:", printError);
+            }
+          }
+        } else {
+          const [existing] = await transaction
+            .select({ id: tenantOrders.id, locationId: tenantOrders.locationId, paymentStatus: tenantOrders.paymentStatus })
+            .from(tenantOrders)
+            .where(
+              and(
+                eq(tenantOrders.tenantId, account.tenantId),
+                eq(tenantOrders.paymentAttemptId, updated.id),
+              ),
+            )
+            .limit(1);
+          if (existing) {
+            targetOrder = existing;
+            if (existing.paymentStatus === "pending" || existing.paymentStatus === "verification_required") {
+              await orders.updatePaymentStatus({ orderId: existing.id, paymentStatus: "paid" });
+              await appendOutboxEvent(transaction, context, {
+                aggregateType: "order",
+                aggregateId: existing.id,
+                eventType: "order.paid",
+                payload: { orderId: existing.id, previousStatus: existing.paymentStatus },
+              });
+            }
+          }
+        }
+
+        if (targetOrder) {
+          const rawFeeDetails = Array.isArray(payment.fee_details) ? payment.fee_details : [];
+          const feeDetails = rawFeeDetails.map((f) => ({
+            type: String(f.type || "mercadopago_fee"),
+            amount: Number(f.amount || 0).toFixed(2),
+            feePayer: String(f.fee_payer || "collector"),
+          }));
+
+          const rawTaxesDetails = Array.isArray(payment.taxes) ? payment.taxes : [];
+          const taxesDetails = rawTaxesDetails.map((t) => ({
+            type: String(t.type || "tax"),
+            amount: Number(t.amount || 0).toFixed(2),
+          }));
+
+          const grossNum = payment.transaction_amount != null
+            ? Number(payment.transaction_amount)
+            : Number(attempt.amount);
+          const grossAmount = grossNum.toFixed(2);
+
+          const feeNum = feeDetails.length > 0
+            ? feeDetails.reduce((sum, f) => sum + Number(f.amount), 0)
+            : (payment.transaction_details?.net_received_amount != null
+                ? Math.max(0, grossNum - Number(payment.transaction_details.net_received_amount) - Number(payment.taxes_amount || 0))
+                : 0);
+          const feeAmount = feeNum.toFixed(2);
+
+          const taxesNum = payment.taxes_amount != null
+            ? Number(payment.taxes_amount)
+            : (taxesDetails.length > 0 ? taxesDetails.reduce((sum, t) => sum + Number(t.amount), 0) : 0);
+          const taxesAmount = taxesNum.toFixed(2);
+
+          const netNum = payment.transaction_details?.net_received_amount != null
+            ? Number(payment.transaction_details.net_received_amount)
+            : (grossNum - feeNum - taxesNum);
+          const netReceivedAmount = netNum.toFixed(2);
+
+          const isFeeInclusiveOfTax = Boolean(
+            taxesNum === 0 && feeNum > 0 && taxesDetails.length === 0,
+          );
+
+          const moneyReleaseStatus = payment.money_release_status === "released" ? "released" : "pending";
+          const moneyReleaseExpectedAt = payment.money_release_date ? new Date(payment.money_release_date) : null;
+          const moneyReleasedAt = payment.date_released
+            ? new Date(payment.date_released)
+            : (moneyReleaseStatus === "released" ? new Date() : null);
+          const settlementDate = payment.date_approved ? new Date(payment.date_approved) : new Date();
+
+          await transaction
+            .insert(mpFinancialRecords)
+            .values({
+              tenantId: account.tenantId,
+              locationId: targetOrder.locationId,
+              orderId: targetOrder.id,
+              mpPaymentId: providerPaymentId,
+              grossAmount,
+              feeAmount,
+              feeDetails,
+              taxesAmount,
+              taxesDetails,
+              netReceivedAmount,
+              isFeeInclusiveOfTax,
+              moneyReleaseStatus,
+              moneyReleaseExpectedAt,
+              moneyReleasedAt,
+              settlementDate,
+            })
+            .onConflictDoUpdate({
+              target: mpFinancialRecords.mpPaymentId,
+              set: {
+                locationId: targetOrder.locationId,
+                orderId: targetOrder.id,
+                grossAmount,
+                feeAmount,
+                feeDetails,
+                taxesAmount,
+                taxesDetails,
+                netReceivedAmount,
+                isFeeInclusiveOfTax,
+                moneyReleaseStatus,
+                moneyReleaseExpectedAt,
+                moneyReleasedAt,
+                settlementDate,
+                updatedAt: new Date(),
+              },
+            });
+        } else {
+          // Roll back both the approval and event so a later delivery can complete the order.
+          throw new MercadoPagoWebhookRoutingError("Approved payment has no matching order.");
+        }
       }
       if (status === "rejected" && updated) {
         const [existing] = await transaction
@@ -282,180 +519,7 @@ async function receiveWebhook(input: {
         }
       }
     }
-    committedEvent("webhook.processed", { result: "ok" });
-    return { tenantId: account.tenantId, duplicate: false, routed: true, outOfOrder, paymentAttemptId: attempt.id, webhookEventId: event.id };
+    committedEvent(notification ? "webhook.processed" : "payment.reconciled", { result: "ok" });
+    return { tenantId: account.tenantId, duplicate: false, routed: true, outOfOrder, paymentAttemptId: attempt.id, webhookEventId: event?.id ?? null };
   });
-}
-
-
-/** The webhook and the alias reconciler share the same atomic fulfillment and financial record. */
-export async function materializeApprovedPayment(
-  transaction: TenantTransaction,
-  context: TenantContext,
-  updated: typeof paymentAttempts.$inferSelect,
-  payment: MercadoPagoPayment,
-  providerEventId: string,
-) {
-  const providerPaymentId = String(payment.id);
-  const orders = new OrderRepository(transaction, context);
-  let targetOrder: { id: string; locationId: string } | null = null;
-  const cart = await orders.loadCart(updated.cartId);
-  if (cart && cart.status !== "converted") {
-    const alias = updated.aliasQuote;
-    if (alias && (cart.version !== alias.cartVersion || cart.status !== "checkout_started" ||
-        cart.total !== alias.originalAmount || cart.currency !== "ARS")) {
-      throw new MercadoPagoWebhookPaymentMismatchError("Reserved cart changed.");
-    }
-    const result = await orders.createFromCartSnapshot({
-      cart: alias ? { ...cart, total: updated.amount,
-        discountTotal: centsToMoney(moneyToCents(cart.subtotal) - moneyToCents(updated.amount)) } : cart,
-      ...(alias ? { tender: "mp_alias" as const, couponAmount: cart.discountTotal } : {}),
-      scheduledFor: updated.scheduledFor,
-      source: "mercadopago_webhook",
-      paymentStatus: "paid",
-      customer: updated.customerSnapshot,
-      notes: updated.notes ?? undefined,
-      idempotencyKey: `payment-attempt:${updated.id}`,
-      paymentAttemptId: updated.id,
-      approvedAt: updated.processedAt ?? new Date(),
-    });
-    if (result.order) {
-      operationIdentifiers({ orderId: result.order.id });
-      targetOrder = { id: result.order.id, locationId: result.order.locationId };
-    }
-    if (result.created) {
-      committedEvent("order.created", { result: "ok" });
-      await appendAuditEvent(transaction, context, {
-        action: "order.create_paid",
-        resourceType: "order",
-        resourceId: result.order.id,
-        outcome: "allowed",
-        metadata: { paymentAttemptId: updated.id, providerEventId: providerEventId },
-      });
-      await appendOutboxEvent(transaction, context, {
-        aggregateType: "order",
-        aggregateId: result.order.id,
-        eventType: "order.created",
-        payload: { orderId: result.order.id, paymentAttemptId: updated.id },
-      });
-      try {
-        await new PrintJobService().enqueueOrderTicketInTransaction(transaction, context, result.order);
-      } catch (printError) {
-        console.warn("[webhook] Failed to enqueue print job:", printError);
-      }
-    }
-  } else {
-    const [existing] = await transaction
-      .select({ id: tenantOrders.id, locationId: tenantOrders.locationId, paymentStatus: tenantOrders.paymentStatus })
-      .from(tenantOrders)
-      .where(
-        and(
-          eq(tenantOrders.tenantId, context.tenantId),
-          eq(tenantOrders.paymentAttemptId, updated.id),
-        ),
-      )
-      .limit(1);
-    if (existing) {
-      targetOrder = existing;
-      if (existing.paymentStatus === "pending" || existing.paymentStatus === "verification_required") {
-        await orders.updatePaymentStatus({ orderId: existing.id, paymentStatus: "paid" });
-        await appendOutboxEvent(transaction, context, {
-          aggregateType: "order",
-          aggregateId: existing.id,
-          eventType: "order.paid",
-          payload: { orderId: existing.id, previousStatus: existing.paymentStatus },
-        });
-      }
-    }
-  }
-
-  if (targetOrder) {
-    const rawFeeDetails = Array.isArray(payment.fee_details) ? payment.fee_details : [];
-    const feeDetails = rawFeeDetails.map((f) => ({
-      type: String(f.type || "mercadopago_fee"),
-      amount: Number(f.amount || 0).toFixed(2),
-      feePayer: String(f.fee_payer || "collector"),
-    }));
-
-    const rawTaxesDetails = Array.isArray(payment.taxes) ? payment.taxes : [];
-    const taxesDetails = rawTaxesDetails.map((t) => ({
-      type: String(t.type || "tax"),
-      amount: Number(t.amount || 0).toFixed(2),
-    }));
-
-    const grossNum = payment.transaction_amount != null
-      ? Number(payment.transaction_amount)
-      : Number(updated.amount);
-    const grossAmount = grossNum.toFixed(2);
-
-    const feeNum = feeDetails.length > 0
-      ? feeDetails.reduce((sum, f) => sum + Number(f.amount), 0)
-      : (payment.transaction_details?.net_received_amount != null
-          ? Math.max(0, grossNum - Number(payment.transaction_details.net_received_amount) - Number(payment.taxes_amount || 0))
-          : 0);
-    const feeAmount = feeNum.toFixed(2);
-
-    const taxesNum = payment.taxes_amount != null
-      ? Number(payment.taxes_amount)
-      : (taxesDetails.length > 0 ? taxesDetails.reduce((sum, t) => sum + Number(t.amount), 0) : 0);
-    const taxesAmount = taxesNum.toFixed(2);
-
-    const netNum = payment.transaction_details?.net_received_amount != null
-      ? Number(payment.transaction_details.net_received_amount)
-      : (grossNum - feeNum - taxesNum);
-    const netReceivedAmount = netNum.toFixed(2);
-
-    const isFeeInclusiveOfTax = Boolean(
-      taxesNum === 0 && feeNum > 0 && taxesDetails.length === 0,
-    );
-
-    const moneyReleaseStatus = payment.money_release_status === "released" ? "released" : "pending";
-    const moneyReleaseExpectedAt = payment.money_release_date ? new Date(payment.money_release_date) : null;
-    const moneyReleasedAt = payment.date_released
-      ? new Date(payment.date_released)
-      : (moneyReleaseStatus === "released" ? new Date() : null);
-    const settlementDate = payment.date_approved ? new Date(payment.date_approved) : new Date();
-
-    await transaction
-      .insert(mpFinancialRecords)
-      .values({
-        tenantId: context.tenantId,
-        locationId: targetOrder.locationId,
-        orderId: targetOrder.id,
-        mpPaymentId: providerPaymentId,
-        grossAmount,
-        feeAmount,
-        feeDetails,
-        taxesAmount,
-        taxesDetails,
-        netReceivedAmount,
-        isFeeInclusiveOfTax,
-        moneyReleaseStatus,
-        moneyReleaseExpectedAt,
-        moneyReleasedAt,
-        settlementDate,
-      })
-      .onConflictDoUpdate({
-        target: mpFinancialRecords.mpPaymentId,
-        set: {
-          locationId: targetOrder.locationId,
-          orderId: targetOrder.id,
-          grossAmount,
-          feeAmount,
-          feeDetails,
-          taxesAmount,
-          taxesDetails,
-          netReceivedAmount,
-          isFeeInclusiveOfTax,
-          moneyReleaseStatus,
-          moneyReleaseExpectedAt,
-          moneyReleasedAt,
-          settlementDate,
-          updatedAt: new Date(),
-        },
-      });
-  } else {
-    // Roll back both the approval and event so a later delivery can complete the order.
-    throw new MercadoPagoWebhookRoutingError("Approved payment has no matching order.");
-  }
 }

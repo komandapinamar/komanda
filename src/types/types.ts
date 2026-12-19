@@ -134,7 +134,7 @@ export type CustomerInfo = {
   whatsappReadyOptIn?: boolean;
 };
 
-export type OrderSource = "mercadopago_webhook" | "admin_direct" | "storefront_cash";
+export type OrderSource = "mercadopago_webhook" | "admin_direct" | "storefront_cash" | "debin_spot";
 
 export type CheckoutFormValues = {
   customer: CustomerInfo;
@@ -170,7 +170,7 @@ export type AdminDashboardOrder = {
   discountTotal: string;
   total: string;
   currency: string;
-  tender?: "cash" | "posnet" | "mp_alias" | null;
+  tender?: "cash" | "posnet" | "debin_spot" | null;
   pickupPin?: string | null;
   scheduledFor?: string | null;
   paymentExpiresAt?: string | null;

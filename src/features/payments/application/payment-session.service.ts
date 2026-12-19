@@ -1,7 +1,7 @@
 import "server-only";
 
-import { reserveAliasTransfer } from "../infrastructure/alias.repository";
-import type { AliasSession } from "../domain/alias-transfer";
+import { reserveDebin } from "../infrastructure/debin.repository";
+import type { DebinSession } from "../domain/debin";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { withTenantTransaction } from "@/db/tenant-transaction";
@@ -72,7 +72,7 @@ const createPaymentSessionSchema = z
       }),
     notes: optionalTrimmedString,
     scheduledFor: z.string().datetime({ offset: true }).nullable().optional(),
-    paymentMethod: z.literal("mp_alias").optional(),
+    paymentMethod: z.literal("debin_spot").optional(),
     cartVersion: z.number().int().positive().optional(),
   })
   .strict();
@@ -81,7 +81,7 @@ type CreatePaymentSessionRequest = z.infer<typeof createPaymentSessionSchema>;
 type StoredCart = NonNullable<Awaited<ReturnType<CartRepository["find"]>>>;
 
 type PreparedPaymentSession =
-  | { completed: true; status: number; body: PaymentSessionResponse | AliasSession }
+  | { completed: true; status: number; body: PaymentSessionResponse | DebinSession }
   | {
       completed: false;
       tenant: PublicTenant;
@@ -377,9 +377,9 @@ export class PaymentSessionService {
     body: unknown;
     baseUrl: string;
     correlationId?: string;
-  }): Promise<PaymentSessionResponse | AliasSession> {
+  }): Promise<PaymentSessionResponse | DebinSession> {
     const request = createPaymentSessionSchema.parse(input.body);
-    if (request.paymentMethod === "mp_alias") {
+    if (request.paymentMethod === "debin_spot") {
       z.uuid().parse(input.idempotencyKey);
       z.uuid().parse(input.cartId);
       z.number().int().positive().parse(request.cartVersion);
@@ -487,8 +487,8 @@ export class PaymentSessionService {
           );
         }
 
-        const account = await integrations.currentMercadoPago();
-        if (!account || account.status !== "active") {
+        const account = input.request.paymentMethod === "debin_spot" ? null : await integrations.currentMercadoPago();
+        if (input.request.paymentMethod !== "debin_spot" && account?.status !== "active") {
           throw new PaymentSessionProviderUnavailableError(
             "Mercado Pago is not connected for this tenant.",
           );
@@ -531,7 +531,7 @@ export class PaymentSessionService {
           throw new PaymentSessionConflictError("Cart version is stale.");
         }
 
-        if (cart.status === "checkout_started") throw new PaymentSessionConflictError("Transfer pending.");
+        if (cart.status === "checkout_started") throw new PaymentSessionConflictError("DEBIN pending.");
         if (cart.lines.length === 0 || !positiveMoney(cart.total)) {
           throw new PaymentSessionConflictError("Cart is not payable.");
         }
@@ -551,7 +551,7 @@ export class PaymentSessionService {
               discount,
               applicableSubtotalCents,
               this.now(),
-              "mercadopago",
+              input.request.paymentMethod ?? "mercadopago",
             );
             if (!eligibility.isEligible) {
               if (eligibility.ineligibilityReason === "COUPON_TENDER_MISMATCH") {
@@ -620,9 +620,9 @@ export class PaymentSessionService {
           },
         );
 
-        if (input.request.paymentMethod === "mp_alias") {
-          const body = await reserveAliasTransfer(transaction, {
-            tenantId: input.tenant.id, accountId: account.id, cart, now: this.now(),
+        if (!account) {
+          const body = await reserveDebin(transaction, {
+            tenantId: input.tenant.id, channel: "web", cart, now: this.now(),
             customer: input.request.customer, notes: input.request.notes, scheduledFor: scheduledDate,
             idempotencyKey: input.idempotencyKey,
           });

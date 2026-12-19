@@ -11,11 +11,13 @@ import {
   receiveMercadoPagoWebhook,
 } from "@/features/payments/application/mercadopago-webhook.service";
 import { nonDisclosingNotFound, problemResponse } from "@/lib/http/problem";
+import { emitMetric } from "@/lib/observability/metrics";
 import { correlationIdFromRequest } from "@/lib/observability/request-context";
 
 type RouteContext = { params: Promise<{ routingKey: string }> };
 
-function unauthorized(correlationId: string) {
+function unauthorized(correlationId: string, reason: string) {
+  emitMetric("webhook.ignored", { correlationId, result: "denied", tags: { reason } });
   return problemResponse({
     status: 401,
     title: "Unauthorized",
@@ -29,7 +31,7 @@ export async function POST(request: Request, route: RouteContext) {
   const secret = process.env.MERCADOPAGO_WEBHOOK_SECRET?.trim();
 
   if (!secret) {
-    return unauthorized(correlationId);
+    return unauthorized(correlationId, "secret_missing");
   }
 
   try {
@@ -39,8 +41,10 @@ export async function POST(request: Request, route: RouteContext) {
     const signature = request.headers.get("x-signature") ?? "";
     const requestId = request.headers.get("x-request-id") ?? "";
     const queryDataId = new URL(request.url).searchParams.get("data.id");
-    if (!requestId || (queryDataId !== null && queryDataId !== event.resourceId)) {
-      return unauthorized(correlationId);
+    if (!requestId) return unauthorized(correlationId, "request_id_missing");
+    if (!signature) return unauthorized(correlationId, "signature_missing");
+    if (queryDataId !== null && queryDataId !== event.resourceId) {
+      return unauthorized(correlationId, "resource_mismatch");
     }
 
     verifyMercadoPagoWebhook({
@@ -84,7 +88,7 @@ export async function POST(request: Request, route: RouteContext) {
       error instanceof SyntaxError ||
       error instanceof ZodError
     ) {
-      return unauthorized(correlationId);
+      return unauthorized(correlationId, error instanceof InvalidMercadoPagoWebhookError ? "signature_invalid" : "payload_invalid");
     }
 
     if (error instanceof MercadoPagoWebhookRoutingError) {

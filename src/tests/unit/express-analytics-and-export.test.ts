@@ -80,6 +80,19 @@ describe("Epic 6: Express Analytics & CSV Export", () => {
     expect(markup).toContain("20 pedidos");
   });
 
+  it("counts DEBIN as digital revenue without increasing cash", () => {
+    const data = {
+      ...mockData,
+      tenderBreakdown: [...mockData.tenderBreakdown!, { tender: "debin_spot", revenue: "12000.00", ordersCount: 3 }],
+    };
+    const markup = renderToStaticMarkup(React.createElement(ExpressRetailPanel, { data }));
+    expect(markup).toContain("DEBIN Spot");
+    expect(markup).toContain("77.000");
+    expect(markup).toContain("23 pedidos");
+    expect(markup).toContain("25 pedidos");
+    expect(markup).toContain("85.000");
+  });
+
   it("renders closed cash state when currentCashShift is null", () => {
     const closedData: DashboardAnalyticsData = {
       ...mockData,

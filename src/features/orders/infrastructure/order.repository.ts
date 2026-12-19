@@ -24,7 +24,7 @@ type OrderRecord = typeof tenantOrders.$inferSelect;
 type OrderLineRecord = typeof orderLines.$inferSelect;
 type OrderLineOptionRecord = typeof orderLineOptions.$inferSelect;
 
-export type OrderSource = "mercadopago_webhook" | "admin_direct" | "storefront_cash";
+export type OrderSource = "mercadopago_webhook" | "admin_direct" | "storefront_cash" | "debin_spot";
 
 export type OrderView = {
   id: string;
@@ -35,7 +35,7 @@ export type OrderView = {
   purchaseNumber: string;
   fulfillmentStatus: FulfillmentStatus;
   paymentStatus: PaymentStatus;
-  tender: "cash" | "posnet" | "mp_alias";
+  tender: "cash" | "posnet" | "debin_spot";
   source: OrderSource;
   customer: Record<string, unknown>;
   notes: string | null;
@@ -116,7 +116,7 @@ function serializeOrder(
     purchaseNumber: order.purchaseNumber.toString(),
     fulfillmentStatus: order.fulfillmentStatus,
     paymentStatus: order.paymentStatus,
-    tender: (order.tender as "cash" | "posnet" | "mp_alias") ?? "cash",
+    tender: (order.tender as "cash" | "posnet" | "debin_spot") ?? "cash",
     source: order.source,
     customer: order.customerSnapshot,
     notes: order.notes,
@@ -311,8 +311,7 @@ export class OrderRepository {
     cart: StoredCart;
     source: OrderSource;
     paymentStatus: PaymentStatus;
-    tender?: "cash" | "posnet" | "mp_alias";
-    couponAmount?: string;
+    tender?: "cash" | "posnet" | "debin_spot";
     customer: Record<string, unknown>;
     notes?: string;
     idempotencyKey: string;
@@ -337,7 +336,7 @@ export class OrderRepository {
       )
       .limit(1).for("update");
     if (!cartCheck || cartCheck.status === "converted" ||
-        (cartCheck.status === "checkout_started" && input.tender !== "mp_alias")) {
+        (cartCheck.status === "checkout_started" && input.tender !== "debin_spot")) {
       throw new OrderConflictError("Cart is already converted to an order.");
     }
 
@@ -397,7 +396,7 @@ export class OrderRepository {
                 name: input.cart.discountMetadata.name,
                 discountType: input.cart.discountMetadata.discountType,
                 discountValue: input.cart.discountMetadata.discountValue,
-                amountDeducted: input.couponAmount ?? input.cart.discountTotal,
+                amountDeducted: input.cart.discountTotal,
               }
             : null,
         pickupPin,
@@ -496,7 +495,7 @@ export class OrderRepository {
         orderId: order.id,
         cartId: input.cart.id,
         discountId: input.cart.appliedDiscountCodeId,
-        amountDeducted: input.couponAmount ?? input.cart.discountTotal,
+        amountDeducted: input.cart.discountTotal,
         codeSnapshot: input.cart.discountMetadata?.code ?? "DISCOUNT",
       });
     }
