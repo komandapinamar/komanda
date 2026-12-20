@@ -214,6 +214,13 @@ const payments = {
 } satisfies Record<string, VariableSpec>;
 
 const messaging = {
+  PEDIDOSYA_USERNAME: { secret: true, description: "Usuario del POS Middleware." },
+  PEDIDOSYA_PASSWORD: { secret: true, description: "Contraseña del POS Middleware." },
+  PEDIDOSYA_SECRET: { secret: true, description: "Secreto de autenticación del plugin." },
+  PEDIDOSYA_VENDORS: { secret: true, description: "Asociaciones de locales de PedidosYa y Komanda." },
+  PEDIDOSYA_PUBLIC_ORIGIN: { description: "Origen HTTPS del plugin." },
+  PEDIDOSYA_API_ORIGIN: { description: "Origen del middleware productivo asignado por PedidosYa." },
+  PEDIDOSYA_PRODUCTION_ENABLED: { description: "Habilitación explícita posterior al piloto." },
   AWS_WHATSAPP_PHONE_NUMBER_ID: { description: "AWS origination phone-number-id." },
   WHATSAPP_META_API_VERSION: { description: "Supported Graph API version." },
   KOMANDA_WHATSAPP_READY_TEMPLATE: { description: "Template de pedido listo." },

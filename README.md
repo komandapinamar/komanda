@@ -229,3 +229,17 @@ be switched off in `prod`/`stg`, but export failures never block checkout,
 payments or printing. No database migration or API/client change is required.
 
 Production infrastructure: [AWS deployment with OpenTofu](infra/aws/production/README.md).
+
+## PedidosYa
+
+La integración para gastronomía empieza desactivada. En Configuración, un dueño o administrador puede habilitarla, modificar el recargo del canal entre 0 y 100 % y revisar los precios. La carta se envía sólo si se activó el permiso de catálogo para ese local. Los pedidos se gestionan en la pantalla de Pedidos y en Komanda POS.
+
+Después de aplicar las migraciones, ejecutar desde `src` con las variables del mismo entorno que la web.
+
+- `npm run pedidosya:check` valida credenciales presentes, asociaciones y configuración local sin llamar al proveedor. Con `-- --login` también verifica el acceso a POS Middleware.
+- `npm run pedidosya:sync` mantiene los reintentos, vencimientos y la sincronización de disponibilidad y carta. Admite `-- --once` y `-- --minute` para jobs.
+- `npm test -- tests/unit/pedidosya-plugin.test.ts tests/unit/pedidosya.test.ts` valida las reglas sin credenciales.
+- `npm test -- tests/integration/pedidosya.integration.test.ts` usa la base de integración con `DATABASE_TEST_INTEGRATION=1`. Los envíos externos se simulan.
+- `npm run test:pedidosya:e2e` inicia una instancia temporal de Next.js en el puerto 32149 y prueba el backoffice con Chromium. Requiere `KOMANDA_ENV=test`, `DATABASE_URL` y `DATABASE_DIRECT_URL` de la misma base local migrada cuyo nombre termina en `_test`. Admite `.env.test.local` y crea datos de prueba. No necesita una cuenta de PedidosYa.
+
+Ver las [instrucciones de vinculación y piloto en el workspace](https://github.com/benjamalegni/komanda-workspace/blob/main/docs/integracion-pedidosya.md).

@@ -18,6 +18,8 @@ function toDashboardOrder(order: OrderView): AdminDashboardOrder {
     customer: order.customer as CustomerInfo,
     notes: order.notes,
     source: order.source,
+    pedidosYa: order.pedidosYa,
+    scheduledFor: order.scheduledFor,
     lines: order.lines.map((line) => ({
       id: line.id,
       name: line.name,

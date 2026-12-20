@@ -1,3 +1,4 @@
+import { processOrderAction, queueOrderAction } from "@/features/pedidosya/application/order-actions";
 import { z } from "zod";
 import { and, eq } from "drizzle-orm";
 import { withTenantTransaction } from "@/db/tenant-transaction";
@@ -23,6 +24,7 @@ export const transitionOrderSchema = z
   .object({
     fulfillmentStatus: z.enum(["preparing", "ready", "delivered", "cancelled"]),
     pickupPin: z.string().trim().optional(),
+    preparationMinutes: z.number().int().min(5).max(120).optional(),
     reason: z.string().trim().min(1).optional(),
   })
   .strict();
@@ -35,11 +37,18 @@ export class TransitionOrderService {
     body: unknown;
   }) {
     const request = transitionOrderSchema.parse(input.body);
-    return withTenantTransaction(input.context, async (transaction) => {
+    const result = await withTenantTransaction(input.context, async (transaction) => {
       const repository = new OrderRepository(transaction, input.context);
       const current = await repository.findById(input.orderId);
       if (!current) {
         throw new OrderNotFoundError("Order not found.");
+      }
+
+      if (current.source === "pedidosya") {
+        return queueOrderAction(transaction, input.context, current, input.expectedVersion, request);
+      }
+      if (request.preparationMinutes !== undefined) {
+        throw new OrderTransitionError("Los minutos de preparación son exclusivos de PedidosYa.");
       }
 
       const nextStatus = request.fulfillmentStatus as FulfillmentStatus;
@@ -217,5 +226,8 @@ export class TransitionOrderService {
       }
       return order;
     });
+    return result.pedidosYa?.pendingAction
+      ? processOrderAction(input.context, result.id)
+      : result;
   }
 }

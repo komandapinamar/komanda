@@ -1,6 +1,7 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { PedidosYaSummary, PedidosYaDecision, type Decision } from "@/features/pedidosya/web/PedidosYaOrder";
+import { useEffect, useRef, useState } from "react";
 import type {
   AdminDashboardOrder,
   CustomerInfo,
@@ -29,6 +30,7 @@ function formatDate(value: string | null) {
 }
 
 function sourceLabel(source: string | null) {
+  if (source === "pedidosya") return "PedidosYa";
   if (source === "admin_direct") {
     return "Creado por admin";
   }
@@ -44,6 +46,7 @@ function sourceLabel(source: string | null) {
 
 function statusLabel(status: OrderStatus) {
   switch (status) {
+    case "awaiting_acceptance": return "Por aceptar";
     case "approved":
     case "preparing":
       return "Preparando";
@@ -90,12 +93,14 @@ function TenantTransitionButton({
   onTransition: (order: AdminDashboardOrder) => void;
 }) {
   const next = nextOrderStatus(order);
-  const label = next === "ready" ? "Marcar listo en cocina" : next === "delivered" ? "Marcar como entregado" : null;
+  const label = order.pedidosYa?.test
+    ? next === "ready" ? "Simular preparación" : "Simular entrega"
+    : next === "ready" ? "Marcar listo en cocina" : next === "delivered" ? "Marcar como entregado" : null;
   if (!label) return null;
   return (
     <button
       type="button"
-      disabled={disabled}
+      disabled={disabled || Boolean(order.pedidosYa?.pendingAction)}
       onClick={() => onTransition(order)}
       className="inline-flex h-10 w-full items-center justify-center rounded-full bg-[#f4f3f1] px-5 text-xs font-medium text-[#141416] transition hover:bg-white disabled:cursor-not-allowed disabled:opacity-50 lg:w-auto"
     >
@@ -138,7 +143,8 @@ type TenantOrderResponse = {
   discountTotal: string;
   total: string;
   currency: string;
-  tender?: "cash" | "posnet" | null;
+  tender?: AdminDashboardOrder["tender"];
+  pedidosYa?: AdminDashboardOrder["pedidosYa"];
   pickupPin?: string | null;
   scheduledFor?: string | null;
   paymentExpiresAt?: string | null;
@@ -172,6 +178,7 @@ function toDashboardOrder(order: TenantOrderResponse): AdminDashboardOrder {
     customer: (order.customer ?? { name: "Cliente" }) as CustomerInfo,
     notes: order.notes,
     source: order.source,
+    pedidosYa: order.pedidosYa,
     lines: order.lines.map((line) => ({
       id: line.id,
       name: line.name,
@@ -373,11 +380,17 @@ export default function AdminOrdersLive({
   initialKitchenMode = false,
 }: AdminOrdersLiveProps) {
   const [orders, setOrders] = useState(initialOrders);
+  const latestOrders = useRef(initialOrders);
+  const [cancelledReference, setCancelledReference] = useState<string | null>(null);
   const [stageFilter, setStageFilter] = useState<"all" | Exclude<OrderStage, "finished">>("all");
   const [kitchenMode, setKitchenMode] = useState<boolean>(initialKitchenMode);
   const [transitionError, setTransitionError] = useState<string | null>(null);
-  const activeOrders = orders.filter((order) => orderStage(order) !== "finished");
-  const visibleOrders = activeOrders.filter((order) => stageFilter === "all" || orderStage(order) === stageFilter);
+  const activeOrders = orders.filter((order) => orderStage(order) !== "finished")
+    .sort((a, b) => Number(b.status === "awaiting_acceptance") - Number(a.status === "awaiting_acceptance"));
+  const filter = stageFilter === "acceptance" && !activeOrders.some(order => order.status === "awaiting_acceptance")
+    ? "all" : stageFilter;
+  const pendingCount = activeOrders.filter(o => o.status === "awaiting_acceptance").length;
+  const visibleOrders = activeOrders.filter((order) => filter === "all" || orderStage(order) === filter);
   const kitchenOrders = activeOrders.filter((order) => orderStage(order) === "kitchen");
   const kitchenProductTotals = aggregateKitchenProducts(activeOrders);
   const totalKitchenUnits = kitchenProductTotals.reduce(
@@ -412,6 +425,7 @@ export default function AdminOrdersLive({
   }, [initialOrders]);
 
   useEffect(() => {
+    latestOrders.current = orders;
     onOrdersChange?.(orders);
   }, [orders, onOrdersChange]);
 
@@ -446,7 +460,14 @@ export default function AdminOrdersLive({
             .then((order) => {
               if (!isActive) return;
               const dashboardOrder = toDashboardOrder(order);
+              if (dashboardOrder.pedidosYa && dashboardOrder.status === "cancelled" &&
+                  latestOrders.current.some(previous => previous.id === dashboardOrder.id &&
+                    orderStage(previous) !== "finished" && (previous.version ?? 0) < order.version)) {
+                setCancelledReference(dashboardOrder.pedidosYa.shortCode || dashboardOrder.pedidosYa.code);
+              }
               setOrders((current) => {
+                const previous = current.find(o => o.id === dashboardOrder.id);
+                if ((previous?.version ?? 0) > order.version) return current;
                 const rest = current.filter(({ id }) => id !== dashboardOrder.id);
                 return [dashboardOrder, ...rest].sort((left, right) =>
                   right.updatedAt.localeCompare(left.updatedAt),
@@ -480,9 +501,9 @@ export default function AdminOrdersLive({
     };
   }, [tenantId]);
 
-  const transitionTenantOrder = async (order: AdminDashboardOrder) => {
+  const transitionTenantOrder = async (order: AdminDashboardOrder, decision?: Decision) => {
     if (!order.version) return;
-    const targetStatus = nextOrderStatus(order);
+    const targetStatus = decision?.fulfillmentStatus ?? nextOrderStatus(order);
     if (!targetStatus) return;
     setTransitioningOrderId(order.id);
     setTransitionError(null);
@@ -495,6 +516,7 @@ export default function AdminOrdersLive({
         },
         body: JSON.stringify({
           fulfillmentStatus: targetStatus,
+          ...decision,
           pickupPin: targetStatus === "delivered" ? order.pickupPin || undefined : undefined,
         }),
       });
@@ -512,7 +534,7 @@ export default function AdminOrdersLive({
       const updated = toDashboardOrder((await response.json()) as TenantOrderResponse);
       setOrders((current) =>
         current.map((candidate) =>
-          candidate.id === updated.id ? updated : candidate,
+          candidate.id === updated.id && (candidate.version ?? 0) <= (updated.version ?? 0) ? updated : candidate,
         ),
       );
       setLastUpdatedAt(new Date().toISOString());
@@ -549,6 +571,18 @@ export default function AdminOrdersLive({
         </div>
       </div>
 
+      {cancelledReference && (
+        <div role="alert" className="mt-4 flex items-center justify-between gap-3 rounded-xl border border-rose-400/40 bg-rose-500/10 px-4 py-3 text-sm text-rose-100">
+          <span>Se canceló el pedido de PedidosYa #{cancelledReference}. Avisá a cocina.</span>
+          <button type="button" className="font-medium underline" onClick={() => setCancelledReference(null)}>Entendido</button>
+        </div>
+      )}
+      {pendingCount > 0 && (
+        <button type="button" className="mt-4 rounded-full bg-rose-600 px-4 py-2 text-sm text-white"
+          onClick={() => { setKitchenMode(false); setStageFilter("acceptance"); }}>
+          PedidosYa · {pendingCount} por responder
+        </button>
+      )}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
         {!kitchenMode ? (
           <nav aria-label="Etapas del pedido" className="inline-flex flex-wrap gap-1 rounded-2lg bg-background-full p-1 text-body-2-medium">
@@ -561,10 +595,10 @@ export default function AdminOrdersLive({
               <button
                 key={stage}
                 type="button"
-                aria-pressed={stageFilter === stage}
+                aria-pressed={filter === stage}
                 onClick={() => setStageFilter(stage)}
                 className={`cursor-pointer rounded-md px-3 py-1.5 transition ${
-                  stageFilter === stage
+                  filter === stage
                     ? "bg-segmented-control-selected-background text-text-primary shadow-2xs"
                     : "text-text-secondary hover:text-text-primary"
                 }`}
@@ -749,6 +783,7 @@ export default function AdminOrdersLive({
                       />
                     </div>
 
+                    <PedidosYaSummary order={order} kitchen />
                     {order.notes ? (
                       <div className="mt-3 rounded-xl border border-amber-400/30 bg-amber-500/10 p-3 text-xs">
                         <p className="font-semibold text-amber-200">Nota del pedido</p>
@@ -842,12 +877,13 @@ export default function AdminOrdersLive({
                     ) : null}
                   </div>
 
+                  <PedidosYaSummary order={order} />
                   <div>
                     <h3 className="text-lg font-medium tracking-tight text-[#f4f3f1]">
                       {order.customer?.name || "Sin nombre"}
                     </h3>
                     <div className="mt-0.5 flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-[#c2c2cc]">
-                      <span>Aprobado: {formatDate(order.approvedAt)}</span>
+                      {order.approvedAt && <span>Aprobado: {formatDate(order.approvedAt)}</span>}
                       <span>Creado: {formatDate(order.createdAt)}</span>
                     </div>
                   </div>
@@ -927,7 +963,10 @@ export default function AdminOrdersLive({
                 </div>
 
                 <div className="shrink-0 lg:w-56">
-                  {cashPending ? (
+                  {order.status === "awaiting_acceptance" ? (
+                    <PedidosYaDecision order={order} disabled={transitioningOrderId === order.id}
+                      onDecision={decision => transitionTenantOrder(order, decision)} />
+                  ) : cashPending ? (
                     <div className="space-y-2">
                       <button
                         type="button"

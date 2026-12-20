@@ -1,3 +1,4 @@
+import type { VendorSync } from "@/features/pedidosya/domain/types";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -236,6 +237,7 @@ export const tenantSettings = pgTable(
     salesEnabled: boolean("sales_enabled").default(false).notNull(),
     printingEnabled: boolean("printing_enabled").default(false).notNull(),
     orderPrefix: text("order_prefix").default("K").notNull(),
+    pedidosYaSync: jsonb("pedidos_ya_sync").$type<VendorSync>(),
     pedidosYaEnabled: boolean("pedidos_ya_enabled").default(false).notNull(),
     pedidosYaMarkup: integer("pedidos_ya_markup").default(0).notNull(),
     menuTheme: text("menu_theme").$type<"classic" | "reels">().default("classic").notNull(),

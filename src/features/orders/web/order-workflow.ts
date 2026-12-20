@@ -1,6 +1,6 @@
 import type { AdminDashboardOrder } from "@/types/types";
 
-export type OrderStage = "payment" | "kitchen" | "delivery" | "finished";
+export type OrderStage = "acceptance" | "test" | "payment" | "kitchen" | "delivery" | "finished";
 
 export type KitchenOptionSummary = {
   name: string;
@@ -18,12 +18,15 @@ export type KitchenProductSummary = {
 
 export function orderStage(order: AdminDashboardOrder): OrderStage {
   if (order.status === "delivered" || order.status === "cancelled") return "finished";
-  if (order.paymentStatus !== "paid") return "payment";
+  if (order.status === "awaiting_acceptance") return "acceptance";
+  if (order.pedidosYa?.test) return "test";
+  if (order.source !== "pedidosya" && order.paymentStatus !== "paid") return "payment";
   return order.status === "ready" ? "delivery" : "kitchen";
 }
 
 export function nextOrderStatus(order: AdminDashboardOrder): "ready" | "delivered" | null {
   const stage = orderStage(order);
+  if (stage === "test") return order.status === "ready" ? "delivered" : "ready";
   if (stage === "kitchen") return "ready";
   if (stage === "delivery") return "delivered";
   return null;

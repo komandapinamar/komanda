@@ -1,6 +1,8 @@
 "use client";
 
-import { pedidosYaPrice, type MenuProduct } from "../domain/pedidosya";
+import type { MenuProduct } from "../domain/pedidosya";
+import type { ChannelView } from "@/features/pedidosya/domain/types";
+import { PedidosYaSettings } from "@/features/pedidosya/web/PedidosYaSettings";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LocationPicker } from "@/features/location/web/LocationPicker";
@@ -19,6 +21,7 @@ export type TenantSettingsView = {
   salesEnabled: boolean;
   printingEnabled: boolean;
   products?: MenuProduct[];
+  pedidosYaChannel?: ChannelView | null;
   pedidosYaEnabled?: boolean;
   pedidosYaMarkup?: number;
   menuTheme?: "classic" | "reels";
@@ -89,8 +92,7 @@ export function TenantSettingsPanel({
             contactEmail: form.get("contactEmail"),
             contactPhone: form.get("contactPhone"),
             timezone: form.get("timezone"),
-            pedidosYaEnabled: enabled,
-            pedidosYaMarkup: markup,
+            ...(!isExpressRetail ? { pedidosYaEnabled: enabled, pedidosYaMarkup: markup } : {}),
             printingEnabled: form.get("printingEnabled") === "on",
             ...(isExpressRetail
               ? {
@@ -271,51 +273,10 @@ export function TenantSettingsPanel({
           </label>
         </div>
       ) : null}
-      <fieldset className="grid gap-3 border-t border-separator-border py-5">
-        <legend className="text-body-semibold text-text-primary">PedidosYa</legend>
-        <label className="flex items-center gap-2">
-          <input type="checkbox" checked={enabled} onChange={e => setEnabled(e.target.checked)} />
-          Habilitar carta de PedidosYa
-        </label>
-        <p className="text-caption-1-regular text-text-secondary">
-          Solo en Komanda. Esta carta no se publica automáticamente ni recibe pedidos.
-        </p>
-        <label className="grid gap-2">
-          Recargo sobre el precio base · {markup}%
-          <input type="range" min={0} max={100} step={1} value={markup}
-            disabled={!enabled} onChange={e => setMarkup(e.target.valueAsNumber)} />
-        </label>
-        {enabled && (products.length ? (
-          <details>
-            <summary className="cursor-pointer">Vista previa · {products.length} productos</summary>
-            {settings.pedidosYaEnabled && settings.pedidosYaMarkup === markup && (
-              <button type="button" className="my-3 underline" onClick={() => {
-                const menu = products.map(product => ({
-                  ...product, price: pedidosYaPrice(product.price, markup),
-                }));
-                const file = new Blob([JSON.stringify(menu, null, 2)], { type: "application/json" });
-                const link = document.createElement("a");
-                link.href = URL.createObjectURL(file);
-                link.download = "carta-pedidosya.json";
-                link.click();
-                setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-              }}>Descargar carta local (JSON)</button>
-            )}
-            <div className="max-h-72 overflow-auto">
-              <table className="w-full text-left text-sm">
-                <thead><tr><th>Producto</th><th>Base</th><th>PedidosYa</th></tr></thead>
-                <tbody>{products.map(product => (
-                  <tr key={product.id}>
-                    <td>{product.category} · {product.name}</td>
-                    <td>{product.currency} {product.price}</td>
-                    <td>{product.currency} {pedidosYaPrice(product.price, markup)}</td>
-                  </tr>
-                ))}</tbody>
-              </table>
-            </div>
-          </details>
-        ) : <p>No hay productos activos en categorías activas.</p>)}
-      </fieldset>
+      {!isExpressRetail && (
+        <PedidosYaSettings key={settings.version} settings={settings} products={products}
+          enabled={enabled} markup={markup} onEnabled={setEnabled} onMarkup={setMarkup} />
+      )}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-separator-border pt-5 text-body-regular text-text-primary">
         <label className="flex items-center gap-2.5 cursor-pointer">
           <input

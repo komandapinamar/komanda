@@ -1,5 +1,6 @@
 import "server-only";
 
+import { channelView, scheduleChanges } from "@/features/pedidosya/application/vendor-sync";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -74,6 +75,7 @@ function serializeSettings(input: {
     contactPhone: input.settings.contactPhone,
     salesEnabled: input.settings.salesEnabled,
     printingEnabled: input.settings.printingEnabled,
+    pedidosYaChannel: channelView(input.settings, input.location?.id),
     pedidosYaEnabled: input.settings.pedidosYaEnabled,
     pedidosYaMarkup: input.settings.pedidosYaMarkup,
     menuTheme: input.settings.menuTheme,
@@ -155,6 +157,12 @@ export class TenantSettingsService {
           .where(eq(tenants.id, context.tenantId));
       }
 
+      if (patch.pedidosYaEnabled === true) {
+        const [business] = await transaction.select({ preset: tenants.preset }).from(tenants)
+          .where(eq(tenants.id, context.tenantId)).limit(1);
+        if (business?.preset !== "gastronomy") throw new TenantSettingsEntitlementDeniedError();
+      }
+      await scheduleChanges(transaction, context.tenantId, patch);
       const settingsUpdate = this.settingsUpdate(patch);
       const [updated] = await transaction
         .update(tenantSettings)
