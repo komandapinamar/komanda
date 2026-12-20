@@ -191,6 +191,9 @@ describe("Mercado Pago payment webhook delivery", () => {
       tenantId, integrationAccountId: seller.id, cartId: attempt.cartId,
     });
     expect(fakes.createOrder).toHaveBeenCalledOnce();
+    expect(fakes.createOrder).toHaveBeenCalledWith(expect.objectContaining({
+      source: "mercadopago_webhook", tender: "mercadopago",
+    }));
   });
 
   it("does not guess when the reference cannot identify exactly one attempt", async () => {
@@ -213,6 +216,7 @@ describe("Mercado Pago payment webhook delivery", () => {
     expect(fakes.persistEvent).not.toHaveBeenCalled();
     expect(fakes.createOrder).toHaveBeenCalledWith(expect.objectContaining({
       idempotencyKey: "payment-attempt:attempt-1", paymentStatus: "paid",
+      source: "mercadopago_webhook", tender: "mercadopago",
     }));
     expect(fakes.upsertFinancialRecord).toHaveBeenCalledOnce();
   });

@@ -54,6 +54,7 @@ describe("Epic 6: Express Analytics & CSV Export", () => {
     },
     tenderBreakdown: [
       { tender: "cash", revenue: "85000.00", ordersCount: 25 },
+      { tender: "mercadopago", revenue: "11310.00", ordersCount: 4 },
       { tender: "posnet", revenue: "65000.00", ordersCount: 20 },
     ],
     currentCashShift: {
@@ -75,7 +76,9 @@ describe("Epic 6: Express Analytics & CSV Export", () => {
     expect(markup).toContain("Total en Caja Hoy");
     expect(markup).toContain("Turno Abierto");
     expect(markup).toContain("Cobros en Efectivo");
-    expect(markup).toContain("Tarjetas / Digital");
+    expect(markup).toContain("Posnet / Tarjeta");
+    expect(markup).toContain("Mercado Pago");
+    expect(markup).toContain("4 pedidos");
     expect(markup).toContain("25 pedidos");
     expect(markup).toContain("20 pedidos");
   });

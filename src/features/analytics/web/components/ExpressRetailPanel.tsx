@@ -12,8 +12,11 @@ function formatCurrency(amount: string | number): string {
 export default function ExpressRetailPanel({ data }: { data: DashboardAnalyticsData }) {
   const { currentCashShift, tenderBreakdown, financial } = data;
 
-  const cashTender = tenderBreakdown?.find((t) => t.tender === "cash");
-  const posnetTender = tenderBreakdown?.find((t) => t.tender === "posnet");
+  const channels = [
+    { tender: "cash", title: "Cobros en Efectivo", detail: "Pedidos cobrados en efectivo durante el período." },
+    { tender: "posnet", title: "Posnet / Tarjeta", detail: "Cobros procesados por terminal electrónica." },
+    { tender: "mercadopago", title: "Mercado Pago", detail: "Pedidos pagados por QR o en línea." },
+  ];
 
   return (
     <div className="liquid-glass-card rounded-3xl p-6 sm:p-7 space-y-6">
@@ -31,7 +34,7 @@ export default function ExpressRetailPanel({ data }: { data: DashboardAnalyticsD
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         {/* Card 1: Total en Caja Fisica */}
         <div className="rounded-2xl border border-white/12 bg-[#101013]/90 p-5">
           <div className="flex items-center justify-between">
@@ -67,45 +70,25 @@ export default function ExpressRetailPanel({ data }: { data: DashboardAnalyticsD
           </div>
         </div>
 
-        {/* Card 2: Efectivo en Mostrador */}
-        <div className="rounded-2xl border border-white/12 bg-[#101013]/90 p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-widest text-[#c2c2cc]">
-              Cobros en Efectivo
-            </span>
-            <span className="rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-0.5 text-[11px] text-[#c2c2cc]">
-              {cashTender?.ordersCount ?? 0} pedidos
-            </span>
-          </div>
-
-          <p className="mt-3 text-2xl font-medium tracking-tight text-[#f4f3f1] tabular-nums sm:text-3xl">
-            {formatCurrency(cashTender?.revenue ?? "0.00")}
-          </p>
-
-          <p className="mt-2 text-xs text-[#c2c2cc]">
-            Recaudado en caja física durante el período seleccionado.
-          </p>
-        </div>
-
-        {/* Card 3: Cobros Digitales / Tarjetas */}
-        <div className="rounded-2xl border border-white/12 bg-[#101013]/90 p-5">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-medium uppercase tracking-widest text-[#c2c2cc]">
-              Tarjetas / Digital
-            </span>
-            <span className="rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-0.5 text-[11px] text-[#c2c2cc]">
-              {posnetTender?.ordersCount ?? 0} pedidos
-            </span>
-          </div>
-
-          <p className="mt-3 text-2xl font-medium tracking-tight text-[#f4f3f1] tabular-nums sm:text-3xl">
-            {formatCurrency(posnetTender?.revenue ?? "0.00")}
-          </p>
-
-          <p className="mt-2 text-xs text-[#c2c2cc]">
-            Cobros automáticos procesados vía terminal electrónica.
-          </p>
-        </div>
+        {channels.map(({ tender, title, detail }) => {
+          const row = tenderBreakdown?.find((item) => item.tender === tender);
+          return (
+            <div key={tender} className="rounded-2xl border border-white/12 bg-[#101013]/90 p-5">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium uppercase tracking-widest text-[#c2c2cc]">
+                  {title}
+                </span>
+                <span className="rounded-full border border-white/12 bg-white/[0.04] px-2.5 py-0.5 text-[11px] text-[#c2c2cc]">
+                  {row?.ordersCount ?? 0} pedidos
+                </span>
+              </div>
+              <p className="mt-3 text-2xl font-medium tracking-tight text-[#f4f3f1] tabular-nums sm:text-3xl">
+                {formatCurrency(row?.revenue ?? "0.00")}
+              </p>
+              <p className="mt-2 text-xs text-[#c2c2cc]">{detail}</p>
+            </div>
+          );
+        })}
       </div>
     </div>
   );

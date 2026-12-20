@@ -463,6 +463,7 @@ export class CreateOrderService {
       const { order, created } = await repository.createFromCartSnapshot({
         cart,
         source: "mercadopago_webhook",
+        tender: "mercadopago",
         paymentStatus: "paid",
         customer: attempt.customerSnapshot,
         notes: attempt.notes ?? undefined,

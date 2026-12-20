@@ -343,6 +343,16 @@ export class AnalyticsRepository {
       .where(and(...orderConditions))
       .groupBy(tenantOrders.source);
 
+    const tenderBreakdown = await this.transaction
+      .select({
+        tender: tenantOrders.tender,
+        revenue: sql<string>`coalesce(sum(${tenantOrders.total}), 0)::text`,
+        ordersCount: sql<number>`count(*)::int`,
+      })
+      .from(tenantOrders)
+      .where(and(...orderConditions))
+      .groupBy(tenantOrders.tender);
+
     const cashLedger = await this.getCashLedgerSummary(
       input.from,
       input.to,
@@ -371,6 +381,7 @@ export class AnalyticsRepository {
       totalDiscounts: orderSummary?.totalDiscounts ?? "0.00",
       paidOrdersCount: orderSummary?.paidOrdersCount ?? 0,
       avgOrderValue: orderSummary?.avgOrderValue ?? "0.00",
+      tenderBreakdown,
       revenueBySource: revenueBySource.map((r) => ({
         source: r.source,
         revenue: r.totalRevenue,

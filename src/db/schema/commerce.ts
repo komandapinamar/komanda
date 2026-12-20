@@ -258,7 +258,7 @@ export const tenantOrders = pgTable(
       .$type<"pending" | "paid" | "failed" | "refunded" | "verification_required">()
       .notNull(),
     tender: text("tender")
-      .$type<"cash" | "posnet">()
+      .$type<"cash" | "posnet" | "mercadopago">()
       .default("cash")
       .notNull(),
     customerSnapshot: jsonb("customer_snapshot").$type<Record<string, unknown>>().notNull(),
@@ -336,7 +336,11 @@ export const tenantOrders = pgTable(
       "orders_payment_status_check",
       sql`${table.paymentStatus} in ('pending', 'paid', 'failed', 'refunded', 'verification_required')`,
     ),
-    check("orders_tender_check", sql`${table.tender} in ('cash', 'posnet')`),
+    check("orders_tender_check", sql`${table.tender} in ('cash', 'posnet', 'mercadopago')`),
+    check(
+      "orders_mercadopago_tender_check",
+      sql`(${table.source} = 'mercadopago_webhook') = (${table.tender} = 'mercadopago')`,
+    ),
     check("orders_currency_check", sql`char_length(${table.currency}) = 3`),
     check(
       "orders_amounts_check",

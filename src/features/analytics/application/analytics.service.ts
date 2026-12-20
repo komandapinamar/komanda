@@ -141,7 +141,7 @@ export class AnalyticsService {
         to,
         filter.granularity === "hour" ? "hour" : "day",
       );
-      const financialSummary = await analyticsRepo.getFinancialSummary({
+      const { tenderBreakdown, ...financialSummary } = await analyticsRepo.getFinancialSummary({
         from,
         to,
         locationId,
@@ -196,35 +196,9 @@ export class AnalyticsService {
         locationId,
       );
 
-      // Tender breakdown (Efectivo vs Tarjeta/Posnet)
-      let tenderBreakdown: Array<{ tender: string; revenue: string; ordersCount: number }> = [];
       let currentCashShift = null;
 
       if (typeof (transaction as { select?: unknown }).select === "function") {
-        const tenderRows = await transaction
-          .select({
-            tender: tenantOrders.tender,
-            totalRevenue: sql<string>`coalesce(sum(${tenantOrders.total}), 0)::text`,
-            ordersCount: sql<number>`count(*)::int`,
-          })
-          .from(tenantOrders)
-          .where(
-            and(
-              eq(tenantOrders.tenantId, input.context.tenantId),
-              includedOrder(input.context.tenantId),
-              eq(tenantOrders.paymentStatus, "paid"),
-              sql`${tenantOrders.createdAt} >= ${from}`,
-              sql`${tenantOrders.createdAt} <= ${to}`,
-            ),
-          )
-          .groupBy(tenantOrders.tender);
-
-        tenderBreakdown = tenderRows.map((r) => ({
-          tender: r.tender,
-          revenue: r.totalRevenue,
-          ordersCount: r.ordersCount,
-        }));
-
         // Current Cash Shift (if open)
         const [openShift] = await transaction
           .select({
