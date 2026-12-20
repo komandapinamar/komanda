@@ -59,12 +59,12 @@ const T1_TABLES = [
 
 /** T2 — estado efímero de proceso. Descartable. */
 const T2_TABLES = [
+  "agent_grants",
   "cart_line_options",
   "cart_lines",
   "carts",
   "catalog_search_entries",
   "identity_verification_challenges",
-  "mcp_grants",
   "onboarding_handoffs",
   "print_agent_pairings",
   "print_agents",

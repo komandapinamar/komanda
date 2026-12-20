@@ -267,6 +267,13 @@
       "when": 1797638400000,
       "tag": "0038_mcp_grants",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797724800000,
+      "tag": "0039_agent_grants",
+      "breakpoints": true
     }
   ]
 }

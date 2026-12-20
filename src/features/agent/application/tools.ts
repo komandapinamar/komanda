@@ -2,7 +2,7 @@ import "server-only";
 import { randomUUID } from "node:crypto";
 import { and, asc, eq } from "drizzle-orm";
 import { z } from "zod";
-import { mcpGrants, orderLines, tenantOrders } from "@/db/schema";
+import { agentGrants, orderLines, tenantOrders } from "@/db/schema";
 import { BillingRepository } from "@/features/billing/infrastructure/billing.repository";
 import { analyticsState } from "@/features/analytics/infrastructure/analytics-collection";
 import { catalogImportRowSchema } from "@/features/catalog/domain/catalog-import";
@@ -44,7 +44,9 @@ async function lookupOrder({ tx, context }: AgentSession, number: string) {
       currency: tenantOrders.currency,
     })
     .from(tenantOrders)
-    .where(and(eq(tenantOrders.tenantId, tenantId), eq(tenantOrders.purchaseNumber, BigInt(number))));
+    .where(
+      and(eq(tenantOrders.tenantId, tenantId), eq(tenantOrders.purchaseNumber, BigInt(number))),
+    );
   if (!row) return { found: false, purchaseNumber: number };
   const { id, ...summary } = row;
   const lines = await tx
@@ -71,9 +73,9 @@ async function propose(session: AgentSession, product: z.infer<typeof catalogImp
     product,
   };
   await tx
-    .update(mcpGrants)
+    .update(agentGrants)
     .set({ proposal })
-    .where(and(eq(mcpGrants.tenantId, context.tenantId), eq(mcpGrants.id, grantId)));
+    .where(and(eq(agentGrants.tenantId, context.tenantId), eq(agentGrants.id, grantId)));
   return {
     status: "pending_confirmation",
     product,
@@ -86,7 +88,8 @@ async function propose(session: AgentSession, product: z.infer<typeof catalogImp
   };
 }
 
-const rangeHelp = "Fechas ISO 8601 con zona horaria, hasta 93 días. Por defecto, últimos siete días.";
+const rangeHelp =
+  "Fechas ISO 8601 con zona horaria, hasta 93 días. Por defecto, últimos siete días.";
 function tool<T extends z.ZodType>(
   name: string,
   description: string,
@@ -94,29 +97,21 @@ function tool<T extends z.ZodType>(
   schema: T,
   run: (session: AgentSession, args: z.infer<T>) => Promise<object>,
 ) {
-  const securitySchemes = [{ type: "oauth2", scopes: [scope] }];
   return {
     name,
+    description,
     scope,
-    metadata: {
-      name,
-      description,
-      inputSchema: z.toJSONSchema(schema, { io: "input", target: "draft-7" }),
-      annotations: {
-        readOnlyHint: scope !== "catalog:draft",
-        destructiveHint: false,
-        openWorldHint: false,
-      },
-      securitySchemes,
-      _meta: { securitySchemes },
-    },
+    schema,
     async execute(session: AgentSession, args: unknown) {
       if (!session.permissions.includes(scope)) {
         await audit(session.tx, session.context, session.grantId, name, "denied");
         return null;
       }
       const input = schema.safeParse(args);
-      if (!input.success) return { error: "Parámetros inválidos. Revisá el esquema de la herramienta." };
+      if (!input.success) {
+        await audit(session.tx, session.context, session.grantId, name, "denied");
+        return { error: "Parámetros inválidos. Revisá el esquema de la herramienta." };
+      }
       const output = await run(session, input.data);
       await audit(
         session.tx,
@@ -130,8 +125,8 @@ function tool<T extends z.ZodType>(
   };
 }
 
-export const tools = [
-  tool(
+export const tools = {
+  sales: tool(
     "get_sales_metrics",
     "Ventas cobradas, descuentos, pedidos pagos y ticket promedio del negocio. " + rangeHelp,
     "analytics:read",
@@ -151,7 +146,7 @@ export const tools = [
       };
     },
   ),
-  tool(
+  topProducts: tool(
     "get_top_products",
     "Diez productos más vendidos del negocio por unidades o facturación. " + rangeHelp,
     "analytics:read",
@@ -179,18 +174,18 @@ export const tools = [
       };
     },
   ),
-  tool(
+  order: tool(
     "get_order",
     "Consultar un pedido por número de compra sin el signo #. Devuelve estado, pago, fechas, total y artículos.",
     "orders:read",
     order,
     (session, args) => lookupOrder(session, args.purchaseNumber),
   ),
-  tool(
+  productDraft: tool(
     "prepare_product_draft",
     "Preparar una propuesta de producto unitario en ARS. Precio en texto con dos decimales. Reemplaza la propuesta pendiente de esta conexión. Devolvé el enlace de confirmación al usuario. No guarda en el catálogo ni publica.",
     "catalog:draft",
     catalogImportRowSchema,
     propose,
   ),
-];
+};

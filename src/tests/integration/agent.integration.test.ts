@@ -3,9 +3,12 @@ import { Pool } from "pg";
 import { expect, it, vi } from "vitest";
 import { POST as consent } from "@/app/oauth/consent/route";
 import { POST as token } from "@/app/oauth/token/route";
-import { POST as rpc } from "@/app/mcp/route";
+import { GET as orderLookup } from "@/app/utcp/order/route";
+import { GET as sales } from "@/app/utcp/sales/route";
+import { GET as products } from "@/app/utcp/top-products/route";
+import { POST as propose } from "@/app/utcp/product-drafts/route";
 import { GET as list, POST as manage } from "@/app/api/v1/tenants/[tenantId]/agent/route";
-import { clientId, digest, issuer, redirectUri, resource } from "@/features/agent/domain/oauth";
+import { digest, issuer, resource } from "@/features/agent/domain/oauth";
 import { coreSessionService } from "@/features/identity/web/authenticated-session";
 
 const cookie = vi.hoisted(() => ({ value: "" }));
@@ -13,7 +16,7 @@ vi.mock("next/headers", () => ({ cookies: async () => ({ get: () => cookie }) })
 const databaseTest = process.env.DATABASE_TEST_INTEGRATION === "1" ? it : it.skip;
 
 databaseTest(
-  "OAuth, RLS, sanitized reads, approval and revocation across two businesses",
+  "UTCP over HTTP, OAuth, RLS, sanitized reads, approval and revocation across two businesses",
   async () => {
     if (!process.env.DATABASE_DIRECT_URL) throw new Error("Missing test database");
     const db = new Pool({ connectionString: process.env.DATABASE_DIRECT_URL });
@@ -21,9 +24,13 @@ databaseTest(
       b = randomUUID(),
       user = randomUUID(),
       second = randomUUID();
+    const clientId = "agent-test";
+    const redirectUri = "https://client.example/oauth/callback";
+    vi.stubEnv("KOMANDA_UTCP_CLIENT_ID", clientId);
+    vi.stubEnv("KOMANDA_UTCP_REDIRECT_URI", redirectUri);
     const verifier = "x".repeat(48);
     const common = { client_id: clientId, resource: resource() };
-    const authorize = async () => {
+    const authorize = async (permissions = ["orders:read", "analytics:read", "catalog:draft"]) => {
       const body = new URLSearchParams({
         ...common,
         redirect_uri: redirectUri,
@@ -34,8 +41,7 @@ databaseTest(
         tenantId: a,
         decision: "allow",
       });
-      for (const permission of ["orders:read", "analytics:read", "catalog:draft"])
-        body.append("permission", permission);
+      for (const permission of permissions) body.append("permission", permission);
       const response = await consent(
         new Request(issuer() + "/oauth/consent", {
           method: "POST",
@@ -59,19 +65,24 @@ databaseTest(
       redirect_uri: redirectUri,
       code_verifier: verifier,
     });
-    const call = (access: string, name: string, args: object = {}) =>
-      rpc(
-        new Request(resource(), {
-          method: "POST",
-          headers: { "content-type": "application/json", authorization: "Bearer " + access },
-          body: JSON.stringify({
-            jsonrpc: "2.0",
-            id: 1,
-            method: "tools/call",
-            params: { name, arguments: args },
+    const get = { sales, "top-products": products, order: orderLookup };
+    const call = (
+      access: string,
+      path: keyof typeof get | "product-drafts",
+      args: Record<string, string> = {},
+    ) => {
+      const url = resource() + "/" + path;
+      const headers = { authorization: "Bearer " + access };
+      if (path === "product-drafts")
+        return propose(
+          new Request(url, {
+            method: "POST",
+            headers: { ...headers, "content-type": "application/json" },
+            body: JSON.stringify(args),
           }),
-        }),
-      );
+        );
+      return get[path](new Request(url + "?" + new URLSearchParams(args), { headers }));
+    };
     const route = (tenantId: string) => ({ params: Promise.resolve({ tenantId }) });
     const request = (body: object) =>
       new Request(issuer() + "/agent", {
@@ -122,46 +133,59 @@ databaseTest(
       const login = await coreSessionService().issueVerifiedSession(user);
       cookie.value = login.token;
       const code = await authorize();
-      expect((await exchange({ ...codeRequest(code), code_verifier: "y".repeat(48) })).status).toBe(400);
+      expect((await exchange({ ...codeRequest(code), code_verifier: "y".repeat(48) })).status).toBe(
+        400,
+      );
+      vi.stubEnv("KOMANDA_UTCP_REDIRECT_URI", redirectUri + "/changed");
+      expect(
+        (await exchange({ ...codeRequest(code), redirect_uri: redirectUri + "/changed" })).status,
+      ).toBe(400);
+      vi.stubEnv("KOMANDA_UTCP_REDIRECT_URI", redirectUri);
       const resp = await exchange(codeRequest(code));
       expect(resp.status).toBe(200);
       const { access_token: access, refresh_token: refresh } = await resp.json();
       expect((await exchange(codeRequest(code))).status).toBe(400);
-      expect((await call(login.token, "get_sales_metrics")).status).toBe(401);
-      const order = await (await call(access, "get_order", { purchaseNumber: "1042" })).json();
-      expect(order.result.structuredContent.lines).toEqual([
-        { name: "Agua", quantity: 1, lineTotal: "100.00" },
-      ]);
+      expect((await call(login.token, "sales")).status).toBe(401);
+      const order = await (await call(access, "order", { purchaseNumber: "1042" })).json();
+      expect(order.lines).toEqual([{ name: "Agua", quantity: 1, lineTotal: "100.00" }]);
       expect(JSON.stringify(order)).not.toMatch(/8542|private|Foreign|customer|pickupPin|tenantId/);
+      expect((await call(access, "order", { purchaseNumber: "1042", tenantId: b })).status).toBe(
+        400,
+      );
+      expect((await call(access, "order", { purchaseNumber: "9223372036854775808" })).status).toBe(
+        400,
+      );
+      expect(await (await call(access, "order", { purchaseNumber: "999" })).json()).toMatchObject({
+        found: false,
+      });
       expect(
-        (await (await call(access, "get_order", { purchaseNumber: "1042", tenantId: b })).json()).result
-          .isError,
-      ).toBe(true);
-      expect(
-        (await (await call(access, "get_sales_metrics")).json()).result.structuredContent
-          .paidOrdersCount,
-      ).toBe(1);
-      expect(
-        (await (await call(access, "get_top_products")).json()).result.structuredContent.products,
-      ).toHaveLength(1);
+        (await call(access, "sales", { from: "2025-01-01T00:00:00Z", to: "2026-01-01T00:00:00Z" }))
+          .status,
+      ).toBe(400);
+      expect((await (await call(access, "sales")).json()).paidOrdersCount).toBe(1);
+      const ranking = await (await call(access, "top-products", { sortBy: "revenue" })).json();
+      expect(ranking.sortBy).toBe("revenue");
+      expect(ranking.products).toHaveLength(1);
       await db.query(
         `update tenants set analytics_exclusions =
           tstzmultirange(tstzrange(now()-interval '1 hour', null, '[)')) where id=$1`,
         [a],
       );
-      expect(
-        (await (await call(access, "get_sales_metrics")).json()).result.structuredContent,
-      ).toMatchObject({ analyticsPaused: true, paidOrdersCount: 0 });
-      expect(
-        (await (await call(access, "get_top_products")).json()).result.structuredContent,
-      ).toMatchObject({ analyticsPaused: true, products: [] });
+      expect(await (await call(access, "sales")).json()).toMatchObject({
+        analyticsPaused: true,
+        paidOrdersCount: 0,
+      });
+      expect(await (await call(access, "top-products")).json()).toMatchObject({
+        analyticsPaused: true,
+        products: [],
+      });
       const product = { name: "Limonada", category: "Bebidas", price: "4500.00" };
-      expect(
-        (await (await call(access, "prepare_product_draft", { ...product, status: "active" })).json())
-          .result.isError,
-      ).toBe(true);
-      const draft = await (await call(access, "prepare_product_draft", product)).json();
-      expect(draft.result.structuredContent.status).toBe("pending_confirmation");
+      expect((await call(access, "product-drafts", { ...product, status: "active" })).status).toBe(
+        400,
+      );
+      expect((await call(access, "product-drafts", { ...product, tenantId: b })).status).toBe(400);
+      const draft = await (await call(access, "product-drafts", product)).json();
+      expect(draft.status).toBe("pending_confirmation");
       const [grant] = await links(a);
       expect(JSON.stringify(grant)).not.toMatch(/digest|refresh|challenge/i);
       expect(await links(b)).toEqual([]);
@@ -171,9 +195,9 @@ databaseTest(
       expect(await links(a)).toEqual([]);
       expect((await manage(request(approval), route(a))).status).toBe(409);
       cookie.value = login.token;
-      expect((await db.query("select id from catalog_items where tenant_id=$1", [a])).rows).toHaveLength(
-        0,
-      );
+      expect(
+        (await db.query("select id from catalog_items where tenant_id=$1", [a])).rows,
+      ).toHaveLength(0);
       const decisions = await Promise.all([
         manage(request(approval), route(a)),
         manage(request(approval), route(a)),
@@ -182,31 +206,39 @@ databaseTest(
       expect(
         (await db.query("select status,price from catalog_items where tenant_id=$1", [a])).rows,
       ).toEqual([{ status: "draft", price: "4500.00" }]);
-      await db.query("update tenant_memberships set role='employee' where user_id=$1 and tenant_id=$2", [
-        user,
-        a,
-      ]);
-      expect((await call(access, "get_sales_metrics")).status).toBe(403);
-      expect((await call(access, "prepare_product_draft", product)).status).toBe(403);
+      await db.query(
+        "update tenant_memberships set role='employee' where user_id=$1 and tenant_id=$2",
+        [user, a],
+      );
+      expect((await call(access, "sales")).status).toBe(403);
+      expect((await call(access, "product-drafts", product)).status).toBe(403);
       const rotation = { grant_type: "refresh_token", refresh_token: refresh };
       const next = await (await exchange(rotation)).json();
       expect(next.scope).toBe("orders:read");
-      expect((await call(access, "get_order", { purchaseNumber: "1042" })).status).toBe(401);
-      expect((await call(next.access_token, "get_order", { purchaseNumber: "1042" })).status).toBe(200);
+      expect((await call(access, "order", { purchaseNumber: "1042" })).status).toBe(401);
+      expect((await call(next.access_token, "order", { purchaseNumber: "1042" })).status).toBe(200);
       expect((await exchange(rotation)).status).toBe(400);
-      expect((await call(next.access_token, "get_order", { purchaseNumber: "1042" })).status).toBe(401);
-      await db.query("update tenant_memberships set role='owner' where user_id=$1 and tenant_id=$2", [
-        user,
-        a,
-      ]);
-      const last = await (await exchange(codeRequest(await authorize()))).json();
-      const [current] = await links(a);
-      expect((await manage(request({ action: "revoke", grantId: current.id }), route(a))).status).toBe(
-        200,
+      expect((await call(next.access_token, "order", { purchaseNumber: "1042" })).status).toBe(401);
+      await db.query(
+        "update tenant_memberships set role='owner' where user_id=$1 and tenant_id=$2",
+        [user, a],
       );
-      expect((await call(last.access_token, "get_sales_metrics")).status).toBe(401);
+      const last = await (await exchange(codeRequest(await authorize(["analytics:read"])))).json();
+      const forbidden = await call(last.access_token, "order", { purchaseNumber: "1042" });
+      expect(forbidden.status).toBe(403);
+      expect(forbidden.headers.get("www-authenticate")).toContain('scope="orders:read"');
+      vi.stubEnv("KOMANDA_UTCP_CLIENT_ID", "other-client");
+      expect((await call(last.access_token, "sales")).status).toBe(401);
+      vi.stubEnv("KOMANDA_UTCP_CLIENT_ID", clientId);
+      expect((await call(last.access_token, "sales")).status).toBe(200);
+      const [current] = await links(a);
+      expect(
+        (await manage(request({ action: "revoke", grantId: current.id }), route(a))).status,
+      ).toBe(200);
+      expect((await call(last.access_token, "sales")).status).toBe(401);
       expect(await links(a)).toEqual([]);
     } finally {
+      vi.unstubAllEnvs();
       await db.end();
     }
   },

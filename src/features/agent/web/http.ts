@@ -37,7 +37,7 @@ export async function formBody(request: Request) {
   return form;
 }
 
-// Never let an MCP credential, a mobile token or an Authorization header
+// Never let an agent credential, a mobile token or an Authorization header
 // stand in for the browser session during consent, approval or revocation.
 export async function browserContext(tenantId: string) {
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;

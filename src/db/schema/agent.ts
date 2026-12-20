@@ -1,4 +1,5 @@
-import { foreignKey, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { sql } from "drizzle-orm";
+import { check, foreignKey, index, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
 import { tenantMemberships } from "./platform";
 
 export type DraftProposal = {
@@ -7,8 +8,8 @@ export type DraftProposal = {
   product: { name: string; category: string; price: string; description?: string | null };
 };
 
-export const mcpGrants = pgTable(
-  "mcp_grants",
+export const agentGrants = pgTable(
+  "agent_grants",
   {
     id: uuid("id").primaryKey(),
     tenantId: uuid("tenant_id").notNull(),
@@ -16,6 +17,7 @@ export const mcpGrants = pgTable(
     membershipId: uuid("membership_id").notNull(),
     resource: text("resource").notNull(),
     clientId: text("client_id").notNull(),
+    redirectUri: text("redirect_uri"),
     scopes: text("scopes").array().notNull(),
     challenge: text("challenge").notNull(),
     codeDigest: text("code_digest"),
@@ -37,6 +39,10 @@ export const mcpGrants = pgTable(
       columns: [table.tenantId, table.userId],
       foreignColumns: [tenantMemberships.tenantId, tenantMemberships.userId],
     }).onDelete("cascade"),
-    index("mcp_grants_owner_idx").on(table.tenantId, table.userId),
+    index("agent_grants_owner_idx").on(table.tenantId, table.userId),
+    check(
+      "agent_grants_registered_redirect",
+      sql`${table.redirectUri} IS NOT NULL OR ${table.revokedAt} IS NOT NULL`,
+    ),
   ],
 );

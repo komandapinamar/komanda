@@ -1,6 +1,6 @@
 import { z } from "zod";
-import { authorize, registeredClient } from "@/features/agent/application/grants";
-import { authorization, issuer, redirectUri } from "@/features/agent/domain/oauth";
+import { authorize } from "@/features/agent/application/grants";
+import { authorization, issuer } from "@/features/agent/domain/oauth";
 import { browserContext, formBody, json, noStore, sameOrigin } from "@/features/agent/web/http";
 
 export async function POST(request: Request) {
@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   const form = await formBody(request);
   const parsed = authorization.safeParse(form && Object.fromEntries(form));
   if (!form || !parsed.success) return json({ error: "invalid_request" }, 400);
-  const callback = new URL(redirectUri);
+  const callback = new URL(parsed.data.redirect_uri);
   callback.searchParams.set("state", parsed.data.state);
   callback.searchParams.set("iss", issuer());
   if (form.get("decision") === "allow") {
@@ -16,7 +16,6 @@ export async function POST(request: Request) {
     if (!tenantId.success) return json({ error: "invalid_request" }, 400);
     const context = await browserContext(tenantId.data).catch(() => null);
     if (!context) return json({ error: "access_denied" }, 403);
-    if (!(await registeredClient(parsed.data))) return json({ error: "invalid_client" }, 400);
     const code = await authorize(context, parsed.data, form.getAll("permission"));
     if (!code) return json({ error: "invalid_scope" }, 400);
     callback.searchParams.set("code", code);

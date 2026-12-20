@@ -1,6 +1,6 @@
 import { DashboardViewport } from "@/features/analytics/web/DashboardViewport";
 import { AgentCard } from "@/features/agent/web/AgentCard";
-import { resource } from "@/features/agent/domain/oauth";
+import { registeredClient, resource } from "@/features/agent/domain/oauth";
 import { allowedScopes, scopes } from "@/features/agent/domain/permissions";
 import { getAdminNavItems } from "@/features/tenancy/web/admin-nav-items";
 import { requireBackofficeTenant } from "@/features/identity/web/admin-render-session";
@@ -18,7 +18,6 @@ export default async function TenantHomePage({
   const authority = await requireBackofficeTenant((await params).tenantSlug);
   const { tenantId, tenantSlug } = authority.membership;
 
-  const pluginUrl = process.env.KOMANDA_CHATGPT_PLUGIN_URL?.trim();
   const agent = (
     <AgentCard
       key={tenantId}
@@ -27,7 +26,7 @@ export default async function TenantHomePage({
       active={authority.membership.tenantStatus === "active"}
       scopes={allowedScopes(authority.membership.role, scopes)}
       endpoint={resource()}
-      pluginUrl={pluginUrl?.startsWith("https://chatgpt.com/") ? pluginUrl : null}
+      clientId={registeredClient()?.id ?? null}
     />
   );
 

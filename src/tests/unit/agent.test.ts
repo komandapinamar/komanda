@@ -1,62 +1,119 @@
-import { describe, expect, it, vi } from "vitest";
-import { POST, GET } from "@/app/mcp/route";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as discover } from "@/app/utcp/route";
+import { GET as order } from "@/app/utcp/order/route";
+import { GET as sales } from "@/app/utcp/sales/route";
+import { GET as products } from "@/app/utcp/top-products/route";
+import { POST as draft } from "@/app/utcp/product-drafts/route";
+import { GET as protectedResource } from "@/app/.well-known/oauth-protected-resource/utcp/route";
 import { POST as consent } from "@/app/oauth/consent/route";
 import { POST as token } from "@/app/oauth/token/route";
 import { allowedScopes, scopes } from "@/features/agent/domain/permissions";
 import {
   authorization,
   authorizationMetadata,
-  chatgptMetadataUrl,
-  clientId,
   digest,
   issuer,
-  redirectUri,
+  registeredClient,
+  tokenRequest,
   resource,
   resourceMetadata,
 } from "@/features/agent/domain/oauth";
-import { registeredClient } from "@/features/agent/application/grants";
 import { dateRange } from "@/features/agent/application/tools";
 
-function request(value: unknown, headers: Record<string, string> = {}) {
-  return new Request(resource(), {
-    method: "POST",
-    headers: { "Content-Type": "application/json", ...headers },
-    body: JSON.stringify(value),
-  });
-}
-const params = { name: "get_order", arguments: { purchaseNumber: "1042" } };
-const rpc = { jsonrpc: "2.0", method: "tools/call", params, id: 1 };
+const clientId = "agent-test";
+const redirectUri = "https://agent.example/callback";
 
-describe("Komanda MCP", () => {
-  it("only exposes the four declared tools, requiring OAuth even with a browser cookie", async () => {
-    const init = await POST(
-      request({ ...rpc, method: "initialize", params: { protocolVersion: "2025-06-18" } }),
-    );
-    expect((await init.json()).result.protocolVersion).toBe("2025-06-18");
-    const list = await POST(request({ ...rpc, method: "tools/list" }));
-    const tools = (await list.json()).result.tools;
-    expect(tools.map((tool: { name: string }) => tool.name)).toEqual([
-      "get_sales_metrics",
-      "get_top_products",
-      "get_order",
-      "prepare_product_draft",
-    ]);
-    for (const tool of tools) {
-      expect(tool.inputSchema.additionalProperties).toBe(false);
-      expect(tool.inputSchema.properties).not.toHaveProperty("tenantId");
-      expect(tool.securitySchemes[0].type).toBe("oauth2");
+describe("Komanda UTCP", () => {
+  beforeEach(() => {
+    vi.stubEnv("KOMANDA_PUBLIC_BASE_URL", "https://komanda.example");
+    vi.stubEnv("KOMANDA_UTCP_CLIENT_ID", clientId);
+    vi.stubEnv("KOMANDA_UTCP_REDIRECT_URI", redirectUri);
+  });
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("publishes four direct HTTP tools with canonical URLs, strict inputs and no credentials", async () => {
+    vi.stubEnv("ACCESS_TOKEN", "never-serialize-this");
+    const response = discover();
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const manual = await response.json();
+    expect(manual.utcp_version).toBe("1.1.0");
+    expect(manual.manual_version).toBe("1.0.0");
+    expect(resource()).toBe("https://komanda.example/utcp");
+    expect(await protectedResource().json()).toEqual(resourceMetadata());
+    const definitions = [
+      ["get_sales_metrics", "sales", "GET", "analytics:read"],
+      ["get_top_products", "top-products", "GET", "analytics:read"],
+      ["get_order", "order", "GET", "orders:read"],
+      ["prepare_product_draft", "product-drafts", "POST", "catalog:draft"],
+    ];
+    expect(manual.tools).toHaveLength(definitions.length);
+    for (const [i, [name, path, method, scope]] of definitions.entries()) {
+      const tool = manual.tools[i];
+      expect(tool.name).toBe(name);
+      expect(tool.tags).toContain(scope);
+      expect(tool.inputs.additionalProperties).toBe(false);
+      expect(tool.outputs.properties.business.type).toBe("string");
+      expect(tool.tool_call_template).toMatchObject({
+        call_template_type: "http",
+        http_method: method,
+        url: resource() + "/" + path,
+        auth: {
+          auth_type: "api_key",
+          location: "header",
+          var_name: "Authorization",
+          api_key: "Bearer ${ACCESS_TOKEN}",
+        },
+      });
     }
-    expect(tools[3].annotations.readOnlyHint).toBe(false);
-    const denied = await POST(request(rpc, { cookie: "komanda_session=invalid" }));
-    expect(denied.status).toBe(401);
-    expect(denied.headers.get("www-authenticate")).toContain(
-      "/.well-known/oauth-protected-resource/mcp",
+    expect(manual.tools[2].inputs.required).toEqual(["purchaseNumber"]);
+    const draft = manual.tools[3];
+    expect(draft.tool_call_template.body_field).toBe("product");
+    expect(draft.inputs.required).toEqual(["product"]);
+    expect(draft.inputs.properties.product.additionalProperties).toBe(false);
+    expect(draft.inputs.properties.product.required.sort()).toEqual(["category", "name", "price"]);
+    expect(JSON.stringify(manual)).not.toMatch(
+      /tenantId|never-serialize-this|client_secret|jsonrpc|inputSchema/,
     );
-    expect((await POST(request({ ...rpc, id: undefined }))).status).toBe(202);
-    expect((await POST(request({ ...rpc, method: "eval" }))).status).toBe(200);
-    expect((await POST(request(rpc, { origin: "https://untrusted.example" }))).status).toBe(403);
-    expect(GET(request(rpc)).status).toBe(405);
-    expect((await POST(request(rpc, { "mcp-protocol-version": "unknown" }))).status).toBe(400);
+  });
+
+  it("challenges browser cookies, rejects foreign origins and bounds inputs", async () => {
+    for (const handler of [order, products, sales, draft]) {
+      const denied = await handler(
+        new Request(resource(), { headers: { cookie: "komanda_session=invalid" } }),
+      );
+      expect(denied.status).toBe(401);
+      expect(denied.headers.get("www-authenticate")).toContain(
+        "/.well-known/oauth-protected-resource/utcp",
+      );
+      expect(denied.headers.get("cache-control")).toBe("no-store");
+      expect(
+        (await handler(new Request(resource(), { headers: { origin: "https://foreign.example" } })))
+          .status,
+      ).toBe(403);
+    }
+    const authorization = "Bearer invalid";
+    expect(
+      (
+        await order(
+          new Request(resource() + "/order?purchaseNumber=1&purchaseNumber=2", {
+            headers: { authorization },
+          }),
+        )
+      ).status,
+    ).toBe(400);
+    const post = (body: string, type = "application/json", query = "") =>
+      draft(
+        new Request(resource() + "/product-drafts" + query, {
+          method: "POST",
+          body,
+          headers: { authorization, "Content-Type": type },
+        }),
+      );
+    expect((await post("{")).status).toBe(400);
+    expect((await post("{}", "text/plain")).status).toBe(415);
+    expect((await post("x".repeat(32769))).status).toBe(415);
+    expect((await post("{}", "application/json", "?tenantId=other")).status).toBe(400);
+    expect((await post("{}")).status).toBe(401);
   });
 
   it("limits permissions by current role and user selection", () => {
@@ -82,7 +139,7 @@ describe("Komanda MCP", () => {
     for (const change of [
       { client_id: "other" },
       { redirect_uri: redirectUri + "/bad" },
-      { resource: "https://other.example/mcp" },
+      { resource: issuer() + "/mcp" },
       { code_challenge_method: "plain" },
       { code_challenge: "x" },
       { state: "" },
@@ -90,10 +147,16 @@ describe("Komanda MCP", () => {
     ]) {
       expect(authorization.safeParse({ ...input, ...change }).success).toBe(false);
     }
-    expect((await consent(request({}))).status).toBe(403);
+    expect(
+      (await consent(new Request(issuer() + "/oauth/consent", { method: "POST" }))).status,
+    ).toBe(403);
     const body = new URLSearchParams({ ...input, decision: "deny" });
     const denied = await consent(
-      new Request(issuer() + "/oauth/consent", { method: "POST", headers: { origin: issuer() }, body }),
+      new Request(issuer() + "/oauth/consent", {
+        method: "POST",
+        headers: { origin: issuer() },
+        body,
+      }),
     );
     const callback = new URL(denied.headers.get("location")!);
     expect(callback.searchParams.get("state")).toBe(input.state);
@@ -104,35 +167,31 @@ describe("Komanda MCP", () => {
     expect(invalid.headers.get("cache-control")).toBe("no-store");
   });
 
-  it("accepts only the pinned ChatGPT metadata document and its registered callback", async () => {
-    const fetcher = vi.fn();
-    vi.stubGlobal("fetch", fetcher);
-    const input = authorization.parse({
-      client_id: chatgptMetadataUrl,
+  it("requires a fixed callback and fails closed if registration is missing or unsafe", () => {
+    for (const value of [
+      "",
+      "javascript:foo",
+      "http://agent.example/callback",
+      "https://a:b@agent.example/",
+      redirectUri + "#fragment",
+      redirectUri + "?state=bad",
+      "https://invalid host",
+    ]) {
+      vi.stubEnv("KOMANDA_UTCP_REDIRECT_URI", value);
+      expect(registeredClient()).toBeNull();
+    }
+    vi.stubEnv("KOMANDA_UTCP_REDIRECT_URI", "http://127.0.0.1:8910/cb");
+    expect(registeredClient()?.id).toBe(clientId);
+    const refresh = {
+      grant_type: "refresh_token",
+      refresh_token: "value",
+      client_id: clientId,
       resource: resource(),
-      redirect_uri: redirectUri,
-      state: "opaque",
-      code_challenge: digest("x".repeat(48)),
-      code_challenge_method: "S256",
-      response_type: "code",
-    });
-    const metadata = {
-      client_id: chatgptMetadataUrl,
-      redirect_uris: [redirectUri],
-      token_endpoint_auth_methods_supported: ["none", "private_key_jwt"],
     };
-    fetcher.mockResolvedValueOnce(Response.json(metadata));
-    expect(await registeredClient(input)).toBe(true);
-    expect(fetcher).toHaveBeenCalledWith(
-      chatgptMetadataUrl,
-      expect.objectContaining({ redirect: "error", credentials: "omit" }),
-    );
-    fetcher.mockResolvedValueOnce(
-      Response.json({ ...metadata, redirect_uris: ["https://other.example"] }),
-    );
-    expect(await registeredClient(input)).toBe(false);
-    fetcher.mockRejectedValueOnce(new Error("timeout"));
-    expect(await registeredClient(input)).toBe(false);
+    expect(tokenRequest.safeParse(refresh).success).toBe(true);
+    vi.stubEnv("KOMANDA_UTCP_CLIENT_ID", "");
+    expect(registeredClient()).toBeNull();
+    expect(tokenRequest.safeParse(refresh).success).toBe(false);
   });
 
   it("bounds reporting periods and preserves explicit offsets", () => {

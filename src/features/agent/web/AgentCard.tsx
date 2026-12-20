@@ -1,19 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  RiArrowRightUpLine,
-  RiCheckLine,
-  RiFileCopyLine,
-  RiRefreshLine,
-  RiSparkling2Fill,
-} from "@remixicon/react";
+import { RiCheckLine, RiFileCopyLine, RiRefreshLine, RiSparkling2Fill } from "@remixicon/react";
 import type { Connection, Decision } from "../application/connections";
 import { scopeLabels, type Scope } from "../domain/permissions";
 import cardStyles from "@/styles/backoffice-card.module.css";
 
 const actions = {
-  revoked: "Se desconectó ChatGPT de este negocio.",
+  revoked: "Se desconectó el agente de este negocio.",
   created: "Borrador guardado. Revisalo en Catálogo antes de publicarlo.",
   duplicate: "Ya existe un producto con ese nombre. No se hicieron cambios.",
   discarded: "Propuesta descartada.",
@@ -50,7 +44,11 @@ function Copy({ text, label }: { text: string; label: string }) {
         <RiFileCopyLine size={15} aria-hidden />
       )}
       <span aria-live="polite">
-        {state === "copied" ? "Copiado" : state === "failure" ? "Copiá el texto manualmente" : label}
+        {state === "copied"
+          ? "Copiado"
+          : state === "failure"
+            ? "Copiá el texto manualmente"
+            : label}
       </span>
     </button>
   );
@@ -61,14 +59,14 @@ export function AgentCard({
   business,
   scopes,
   endpoint,
-  pluginUrl,
+  clientId,
   active,
 }: {
   tenantId: string;
   business: string;
   scopes: Scope[];
   endpoint: string;
-  pluginUrl: string | null;
+  clientId: string | null;
   active: boolean;
 }) {
   const api = "/api/v1/tenants/" + tenantId + "/agent";
@@ -98,7 +96,7 @@ export function AgentCard({
   }, [api]);
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || !clientId) return;
     const load = () => {
       setRequested(new URLSearchParams(window.location.search).get("agentDraft") ?? "");
       void refresh();
@@ -108,7 +106,7 @@ export function AgentCard({
     return () => {
       window.removeEventListener("focus", load);
     };
-  }, [refresh, active]);
+  }, [refresh, active, clientId]);
 
   async function respond(input: Decision) {
     if (saving) return;
@@ -149,7 +147,6 @@ export function AgentCard({
   const prompts = connected
     ? scopes.filter((s) => links?.some((link) => link.scopes.includes(s)))
     : scopes;
-  const showSetup = !connected && setup;
   return (
     <article
       id="komanda-agent"
@@ -164,7 +161,7 @@ export function AgentCard({
           </h2>
           <p className="mt-1 break-words text-xs text-white/70">{business}</p>
         </div>
-        {active && (
+        {active && clientId && (
           <button
             className={secondary}
             type="button"
@@ -177,7 +174,12 @@ export function AgentCard({
         )}
       </header>
       {!active ? (
-        <p>Activá tu negocio para conectar ChatGPT.</p>
+        <p>Activá tu negocio para conectar un agente.</p>
+      ) : !clientId ? (
+        <p>
+          Para conectar un agente por UTCP, el administrador de Komanda debe configurar el cliente
+          OAuth.
+        </p>
       ) : (
         <>
           {notice && (
@@ -199,11 +201,14 @@ export function AgentCard({
               {proposal && (!requested || requested === proposal.id) && (
                 <section className="grid min-w-0 gap-2 rounded-2xl border border-cyan-200/30 bg-white/5 p-4">
                   <span className="text-xs font-medium text-cyan-200">
-                    Propuesta de ChatGPT · Vence a las{" "}
-                    {new Date(proposal.expiresAt).toLocaleTimeString("es-AR", {
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
+                    Propuesta del agente · Vence a las{" "}
+                    <time className="whitespace-nowrap" dateTime={proposal.expiresAt}>
+                      {new Date(proposal.expiresAt).toLocaleTimeString("es-AR", {
+                        hour: "2-digit",
+                        minute: "2-digit",
+                        hour12: false,
+                      })}
+                    </time>
                   </span>
                   <div className="flex flex-wrap justify-between gap-1 text-base font-semibold">
                     <h3 className="break-all">{proposal.product.name}</h3>
@@ -211,10 +216,13 @@ export function AgentCard({
                   </div>
                   <p className="break-words">{proposal.product.category} · Por unidad</p>
                   {proposal.product.description && (
-                    <p className="whitespace-pre-wrap break-words">{proposal.product.description}</p>
+                    <p className="whitespace-pre-wrap break-words">
+                      {proposal.product.description}
+                    </p>
                   )}
                   <p className="text-xs leading-5 text-white/75">
-                    Si falta la categoría, también se creará como borrador. Nada se publicará en el menú.
+                    Si falta la categoría, también se creará como borrador. Nada se publicará en el
+                    menú.
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <button
@@ -242,7 +250,7 @@ export function AgentCard({
               )}
               <details className="rounded-2xl bg-white/5 p-3">
                 <summary className="cursor-pointer font-medium">
-                  ChatGPT conectado · Ver permisos
+                  <span className="break-all">{clientId}</span> conectado · Ver permisos
                 </summary>
                 <p className="my-2 text-xs text-white/70">
                   Desde {new Date(createdAt).toLocaleString("es-AR")} hasta{" "}
@@ -285,15 +293,15 @@ export function AgentCard({
               </details>
             </div>
           ))}
-          {links && !showSetup && !connected && (
+          {links && !setup && !connected && (
             <p>
-              Conectá tu cuenta para consultar este negocio desde ChatGPT. Vos elegís los permisos y
-              confirmás cada alta.
+              Conectá un agente compatible con UTCP para consultar este negocio. Vos elegís los
+              permisos y confirmás cada alta.
             </p>
           )}
-          {links && !showSetup && !links.some((link) => link.proposal) && prompts.length > 0 && (
+          {links && !setup && !links.some((link) => link.proposal) && prompts.length > 0 && (
             <div className="grid gap-2">
-              <p className="text-xs text-white/70">Probá en ChatGPT</p>
+              <p className="text-xs text-white/70">Probá con tu agente</p>
               {prompts.map((scope) => (
                 <div
                   key={scope}
@@ -304,21 +312,22 @@ export function AgentCard({
               ))}
             </div>
           )}
-          {showSetup && (
+          {setup && (
             <div className="grid min-w-0 gap-3">
-              <h3 className="text-base font-semibold">Conexión personalizada</h3>
+              <h3 className="text-base font-semibold">Conectar por UTCP</h3>
               <p>
-                En ChatGPT, agregá un servidor MCP desde Plugins. Si tu cuenta permite conexiones
-                personalizadas, elegí OAuth y el registro automático de ChatGPT (CIMD).
+                Agregá el manual de Komanda en el cliente UTCP registrado y empezá la autorización
+                con OAuth y PKCE.
               </p>
               <div className="grid gap-1 rounded-xl bg-white/10 p-3">
-                <span className="text-xs text-white/70">URL del servidor</span>
+                <span className="text-xs text-white/70">URL del manual UTCP</span>
                 <code className="select-all break-all">{endpoint}</code>
-                <span className="mt-2 text-xs text-white/70">ID de cliente si elegís configuración manual</span>
-                <code className="select-all">komanda-chatgpt</code>
+                <span className="mt-2 text-xs text-white/70">ID de cliente</span>
+                <code className="select-all break-all">{clientId}</code>
               </div>
               <p>
-                Iniciá sesión en Komanda, elegí {business} y autorizá solo los permisos que necesitás.
+                Iniciá sesión en Komanda, elegí {business} y autorizá solo los permisos que
+                necesitás.
               </p>
               <div className="flex flex-wrap gap-2">
                 <Copy label="Copiar URL" text={endpoint} />
@@ -328,23 +337,11 @@ export function AgentCard({
               </div>
             </div>
           )}
-          {links && (
+          {links && !setup && (
             <div className="mt-auto flex flex-wrap items-center gap-2">
-              {connected || pluginUrl || showSetup ? (
-                <a
-                  className={primary}
-                  href={connected || showSetup ? "https://chatgpt.com/" : pluginUrl!}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {connected || showSetup ? "Abrir ChatGPT" : "Conectar ChatGPT"}{" "}
-                  <RiArrowRightUpLine size={16} aria-hidden />
-                </a>
-              ) : (
-                <button type="button" className={primary} onClick={() => setSetup(true)}>
-                  Conectar ChatGPT <RiArrowRightUpLine size={16} aria-hidden />
-                </button>
-              )}
+              <button type="button" className={primary} onClick={() => setSetup(true)}>
+                {connected ? "Ver configuración UTCP" : "Conectar agente"}
+              </button>
             </div>
           )}
         </>

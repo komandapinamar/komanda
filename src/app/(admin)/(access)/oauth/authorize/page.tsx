@@ -6,7 +6,10 @@ import { adminRenderSession } from "@/features/identity/web/admin-render-session
 import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
 import AdminLoginCredentialsForm from "@/features/identity/web/AdminLoginCredentialsForm";
 
-export const metadata = { title: "Conectar ChatGPT · Komanda", robots: { index: false, follow: false } };
+export const metadata = {
+  title: "Conectar agente · Komanda",
+  robots: { index: false, follow: false },
+};
 
 export default async function AuthorizePage({
   searchParams,
@@ -15,7 +18,9 @@ export default async function AuthorizePage({
 }) {
   const parsed = authorization.safeParse(await searchParams);
   if (!parsed.success)
-    return <p role="alert">Solicitud inválida. Volvé a iniciar la conexión desde ChatGPT.</p>;
+    return (
+      <p role="alert">Solicitud inválida. Volvé a iniciar la conexión desde tu cliente UTCP.</p>
+    );
   const token = (await cookies()).get(SESSION_COOKIE_NAME)?.value;
   const account = token ? await adminRenderSession.resolve(token).catch(() => null) : null;
   const businesses =
@@ -34,7 +39,11 @@ export default async function AuthorizePage({
     <section className="grid w-full max-w-md gap-5 rounded-3xl bg-[#272629] p-6 text-white shadow-xl sm:p-8">
       <div>
         <p className="mb-2 text-sm font-semibold text-cyan-200">Komanda Business</p>
-        <h1 className="text-2xl font-semibold tracking-tight">Conectar ChatGPT</h1>
+        <h1 className="text-2xl font-semibold tracking-tight">Conectar agente por UTCP</h1>
+        <p className="mt-2 break-all text-sm text-white/80">
+          Cliente <strong>{parsed.data.client_id}</strong> ·{" "}
+          {new URL(parsed.data.redirect_uri).host}
+        </p>
       </div>
       {account ? (
         <AgentConsent params={parsed.data} businesses={businesses} email={account.email} />

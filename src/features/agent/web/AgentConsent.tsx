@@ -24,7 +24,7 @@ export function AgentConsent({
         <input key={key} type="hidden" name={key} value={value} />
       ))}
       <p className="break-words text-white/80">
-        Ingresaste como {email}. ChatGPT podrá usar los datos que autorices durante 30 días.
+        Ingresaste como {email}. El agente tendrá los permisos que elijas durante un máximo de 30 días.
       </p>
       {businesses.length ? (
         <label className="grid gap-2 font-medium">
@@ -78,7 +78,7 @@ export function AgentConsent({
       )}
       <p className="text-xs leading-5 text-white/70">
         Cada producto requiere tu confirmación en Komanda y queda como borrador. Podés desconectar
-        ChatGPT desde Inicio cuando quieras.
+        el agente desde Inicio cuando quieras.
       </p>
       <div className="flex flex-wrap gap-3">
         <button

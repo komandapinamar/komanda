@@ -10,6 +10,7 @@ type RoleAudit = {
 export const EXPECTED_PROTECTED_TABLES = [
   "addon_groups",
   "addon_options",
+  "agent_grants",
   "audit_events",
   "billing_documents",
   "cart_line_options",
@@ -32,7 +33,6 @@ export const EXPECTED_PROTECTED_TABLES = [
   "inventory_levels",
   "inventory_movements",
   "item_addon_groups",
-  "mcp_grants",
   "media_assets",
   "mp_financial_records",
   "onboarding_handoffs",
@@ -65,6 +65,7 @@ export const EXPECTED_PROTECTED_TABLES = [
 export const REQUIRED_TENANT_NOT_NULL_TABLES = [
   "addon_groups",
   "addon_options",
+  "agent_grants",
   "billing_documents",
   "cart_line_options",
   "cart_lines",
@@ -84,7 +85,6 @@ export const REQUIRED_TENANT_NOT_NULL_TABLES = [
   "inventory_levels",
   "inventory_movements",
   "item_addon_groups",
-  "mcp_grants",
   "media_assets",
   "mp_financial_records",
   "onboarding_handoffs",

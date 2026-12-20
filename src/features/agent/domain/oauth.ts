@@ -3,23 +3,35 @@ import { z } from "zod";
 import { publicBaseUrl } from "@/lib/config/public-site";
 import { scopes } from "./permissions";
 
-export const clientId = "komanda-chatgpt";
-export const chatgptMetadataUrl = "https://chatgpt.com/oauth/client.json";
-export const redirectUri = "https://chatgpt.com/connector_platform_oauth_redirect";
-export const resource = () => new URL("/mcp", publicBaseUrl()).href;
+export const resource = () => new URL("/utcp", publicBaseUrl()).href;
 export const issuer = () => new URL(publicBaseUrl()).origin;
 export const digest = (value: string) => createHash("sha256").update(value).digest("base64url");
 export const credential = (id: string) => id + "." + randomBytes(32).toString("base64url");
 export const accessLifetime = 3600;
 
+// Registration belongs to the deployment. Never discover a client or redirect
+// from the request, and never normalize the URI before the exact comparison.
+export function registeredClient() {
+  const id = process.env.KOMANDA_UTCP_CLIENT_ID?.trim();
+  const redirectUri = process.env.KOMANDA_UTCP_REDIRECT_URI?.trim();
+  if (!id || !/^[A-Za-z0-9._~-]{1,128}$/.test(id) || !redirectUri) return null;
+  if (!/^https?:\/\/[^\s\\#]+$/.test(redirectUri) || !URL.canParse(redirectUri)) return null;
+  const url = new URL(redirectUri);
+  if (url.username || url.password) return null;
+  if (url.protocol !== "https:" && !["127.0.0.1", "[::1]"].includes(url.hostname)) return null;
+  if (["code", "error", "iss", "state"].some((key) => url.searchParams.has(key))) return null;
+  return { id, redirectUri };
+}
+
 const base = {
-  client_id: z.enum([clientId, chatgptMetadataUrl]),
+  client_id: z.string().refine((value) => value === registeredClient()?.id),
   resource: z.string().refine((value) => value === resource()),
 };
+const redirect = z.string().refine((value) => value === registeredClient()?.redirectUri);
 const verifier = z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/);
 export const authorization = z.object({
   ...base,
-  redirect_uri: z.literal(redirectUri),
+  redirect_uri: redirect,
   response_type: z.literal("code"),
   code_challenge: z.string().regex(/^[A-Za-z0-9_-]{43}$/),
   code_challenge_method: z.literal("S256"),
@@ -39,7 +51,7 @@ export const tokenRequest = z.discriminatedUnion("grant_type", [
     ...base,
     grant_type: z.literal("authorization_code"),
     code: z.string(),
-    redirect_uri: z.literal(redirectUri),
+    redirect_uri: redirect,
     code_verifier: verifier,
   }),
   z.object({ ...base, grant_type: z.literal("refresh_token"), refresh_token: z.string() }),
@@ -52,7 +64,6 @@ export function authorizationMetadata() {
     authorization_endpoint: issuer() + "/oauth/authorize",
     token_endpoint: issuer() + "/oauth/token",
     authorization_response_iss_parameter_supported: true,
-    client_id_metadata_document_supported: true,
     grant_types_supported: ["authorization_code", "refresh_token"],
     response_types_supported: ["code"],
     code_challenge_methods_supported: ["S256"],

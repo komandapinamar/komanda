@@ -12,4 +12,4 @@ export * from "./discounts";
 export * from "./inventory";
 export * from "./search";
 
-export * from "./mcp";
+export * from "./agent";
