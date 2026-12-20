@@ -306,16 +306,17 @@ export function initializeTelemetry(serviceName = config.telemetry.serviceName()
           forceFlush: () => batch.forceFlush(),
           shutdown: () => batch.shutdown(),
         }],
-        metricReader: new PeriodicExportingMetricReader({
+        metricReaders: [new PeriodicExportingMetricReader({
           exporter: new OTLPMetricExporter({ url: `${settings.endpoint}/v1/metrics`, headers: settings.headers, timeoutMillis: 2000 }),
           exportIntervalMillis: 15000, exportTimeoutMillis: 3000,
-        }),
+        })],
         instrumentations: [],
-        logRecordProcessors: [new BatchLogRecordProcessor(new OTLPLogExporter({
-          url: `${settings.endpoint}/v1/logs`,
-          headers: settings.headers,
-          timeoutMillis: 2000,
-        }), {
+        logRecordProcessors: [new BatchLogRecordProcessor({
+          exporter: new OTLPLogExporter({
+            url: `${settings.endpoint}/v1/logs`,
+            headers: settings.headers,
+            timeoutMillis: 2000,
+          }),
           maxQueueSize: 2048,
           maxExportBatchSize: 256,
           scheduledDelayMillis: 5000,
