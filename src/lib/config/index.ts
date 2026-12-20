@@ -68,6 +68,8 @@ const core = {
   KOMANDA_PUBLIC_BASE_URL: {
     description: "Unico origen publico (storefront, emails, Mercado Pago).",
   },
+  KOMANDA_UTCP_CLIENT_ID: { description: "Identificador del cliente OAuth público de UTCP." },
+  KOMANDA_UTCP_REDIRECT_URI: { description: "URL de retorno exacta del cliente OAuth de UTCP." },
   KOMANDA_CORE_URL: { description: "URL interna del Core API." },
   KOMANDA_BUSINESS_SERVICE_TOKEN: {
     secret: true,

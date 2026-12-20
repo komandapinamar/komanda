@@ -18,6 +18,7 @@ export type MaintenanceResult = {
   outboxEventsPruned: number;
   idempotencyRecordsPruned: number;
   userSessionsPruned: number;
+  agentGrantsPruned: number;
   printJobAttemptsPruned: number;
   printJobsPruned: number;
   abandonedCartLinesPruned: number;
@@ -151,6 +152,12 @@ export async function runDatabaseMaintenanceRetention(
       "expires_at < now()",
     );
 
+    const agentGrantsPruned = await prune(
+      "agent_grants",
+      "agent_grants",
+      "expires_at < now() OR revoked_at IS NOT NULL",
+    );
+
     const userSessionsPruned = await prune(
       "user_sessions",
       "user_sessions",
@@ -239,6 +246,7 @@ export async function runDatabaseMaintenanceRetention(
       outboxEventsPruned,
       idempotencyRecordsPruned,
       userSessionsPruned,
+      agentGrantsPruned,
       printJobAttemptsPruned,
       printJobsPruned,
       abandonedCartLinesPruned,

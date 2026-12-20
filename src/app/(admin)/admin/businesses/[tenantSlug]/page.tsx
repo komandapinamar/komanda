@@ -1,5 +1,7 @@
 import { DashboardViewport } from "@/features/analytics/web/DashboardViewport";
-import { BackofficeChatPreview } from "@/features/analytics/web/BackofficeChatPreview";
+import { AgentCard } from "@/features/agent/web/AgentCard";
+import { registeredClient, resource } from "@/features/agent/domain/oauth";
+import { allowedScopes, scopes } from "@/features/agent/domain/permissions";
 import { getAdminNavItems } from "@/features/tenancy/web/admin-nav-items";
 import { requireBackofficeTenant } from "@/features/identity/web/admin-render-session";
 import { canAccess } from "@/lib/authorization/permissions";
@@ -15,6 +17,18 @@ export default async function TenantHomePage({
 }) {
   const authority = await requireBackofficeTenant((await params).tenantSlug);
   const { tenantId, tenantSlug } = authority.membership;
+
+  const agent = (
+    <AgentCard
+      key={tenantId}
+      tenantId={tenantId}
+      business={authority.membership.tenantName}
+      active={authority.membership.tenantStatus === "active"}
+      scopes={allowedScopes(authority.membership.role, scopes)}
+      endpoint={resource()}
+      clientId={registeredClient()?.id ?? null}
+    />
+  );
 
   if (!canAccess(authority.membership.role, "analytics")) {
     const links = getAdminNavItems(
@@ -37,7 +51,7 @@ export default async function TenantHomePage({
           ))}
         </div>
         <div className="mt-6 max-w-lg">
-          <BackofficeChatPreview />
+          {agent}
         </div>
       </DashboardViewport>
     );
@@ -63,6 +77,7 @@ export default async function TenantHomePage({
     <DashboardViewport>
       <h1 className="sr-only">Inicio</h1>
       <Overview
+        agent={agent}
         data={initialData}
         tenantId={tenantId}
       />

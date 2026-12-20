@@ -1,5 +1,7 @@
 # KOMANDA CORE
 
+[Connect an agent to Komanda over UTCP](UTCP.md)
+
 # Komanda isn't POS software. It's KaaS
 
 Komanda as a service
