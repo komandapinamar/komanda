@@ -14,6 +14,7 @@ export type PaymentStatus =
   | "verification_required";
 
 export class OrderTransitionError extends Error {}
+export class OrderConflictError extends Error {}
 
 const allowedTransitions: Record<FulfillmentStatus, FulfillmentStatus[]> = {
   awaiting_acceptance: ["preparing", "cancelled"],

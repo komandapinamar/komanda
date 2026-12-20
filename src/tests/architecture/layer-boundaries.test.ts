@@ -1,4 +1,4 @@
-import { readFile } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 
 const applicationAndDomainFiles = [
@@ -11,6 +11,16 @@ const applicationAndDomainFiles = [
 ];
 
 describe("layer boundaries", () => {
+  it("keeps orders and PedidosYa infrastructure independent from application services", async () => {
+    for (const directory of ["features/orders/infrastructure", "features/pedidosya/infrastructure"]) {
+      const files = await readdir(directory, { recursive: true });
+      for (const file of files.filter((name) => name.endsWith(".ts"))) {
+        const source = await readFile(`${directory}/${file}`, "utf8");
+        expect(source, file).not.toContain("/application/");
+      }
+    }
+  });
+
   it("keeps domain/application services independent from Next.js adapters", async () => {
     for (const file of applicationAndDomainFiles) {
       const source = await readFile(file, "utf8");

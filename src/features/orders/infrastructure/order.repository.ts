@@ -11,10 +11,10 @@ import {
 import type { TenantTransaction } from "@/db/tenant-transaction";
 import { CartRepository } from "@/features/cart/infrastructure/cart.repository";
 import { DiscountRepository } from "@/features/discounts/infrastructure/discount.repository";
-import { OrderConflictError } from "@/features/orders/application/order-errors";
-import type {
-  FulfillmentStatus,
-  PaymentStatus,
+import {
+  OrderConflictError,
+  type FulfillmentStatus,
+  type PaymentStatus,
 } from "@/features/orders/domain/order.rules";
 import type { TenantContext } from "@/lib/tenant-context/types";
 import { redactSensitiveData } from "@/lib/observability/request-context";

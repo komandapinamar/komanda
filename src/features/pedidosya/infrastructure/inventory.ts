@@ -2,7 +2,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { catalogItems, catalogCombos, comboItems } from "@/db/schema";
 import type { TenantTransaction } from "@/db/tenant-transaction";
-import { OrderConflictError } from "@/features/orders/application/order-errors";
+import { OrderConflictError } from "@/features/orders/domain/order.rules";
 import type { OrderView } from "@/features/orders/infrastructure/order.repository";
 import { orderOptions, type Dispatch } from "../domain/dispatch";
 import type { PedidosYaOrder } from "../domain/types";
