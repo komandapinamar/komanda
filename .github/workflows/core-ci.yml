@@ -146,3 +146,5 @@ jobs:
           else
             echo "No browser scenarios in this increment."
           fi
+      - name: Verify PedidosYa settings and live orders with a local signed webhook
+        run: npm run test:pedidosya:e2e

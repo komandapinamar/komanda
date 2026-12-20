@@ -1,5 +1,8 @@
 "use client";
 
+import type { MenuProduct } from "../domain/pedidosya";
+import type { ChannelView } from "@/features/pedidosya/domain/types";
+import { PedidosYaSettings } from "@/features/pedidosya/web/PedidosYaSettings";
 import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { LocationPicker } from "@/features/location/web/LocationPicker";
@@ -17,6 +20,10 @@ export type TenantSettingsView = {
   contactPhone: string | null;
   salesEnabled: boolean;
   printingEnabled: boolean;
+  products?: MenuProduct[];
+  pedidosYaChannel?: ChannelView | null;
+  pedidosYaEnabled?: boolean;
+  pedidosYaMarkup?: number;
   menuTheme?: "classic" | "reels";
   preset?: "gastronomy" | "express_retail";
   ownerCashAlertWhatsAppPhone?: string | null;
@@ -51,6 +58,9 @@ export function TenantSettingsPanel({
 }: {
   initialSettings: TenantSettingsView;
 }) {
+  const [enabled, setEnabled] = useState(initialSettings.pedidosYaEnabled ?? false);
+  const [markup, setMarkup] = useState(initialSettings.pedidosYaMarkup ?? 0);
+  const products = initialSettings.products ?? [];
   const router = useRouter();
   const [settings, setSettings] = useState(initialSettings);
   const [message, setMessage] = useState<string | null>(null);
@@ -82,6 +92,7 @@ export function TenantSettingsPanel({
             contactEmail: form.get("contactEmail"),
             contactPhone: form.get("contactPhone"),
             timezone: form.get("timezone"),
+            ...(!isExpressRetail ? { pedidosYaEnabled: enabled, pedidosYaMarkup: markup } : {}),
             printingEnabled: form.get("printingEnabled") === "on",
             ...(isExpressRetail
               ? {
@@ -262,6 +273,10 @@ export function TenantSettingsPanel({
           </label>
         </div>
       ) : null}
+      {!isExpressRetail && (
+        <PedidosYaSettings key={settings.version} settings={settings} products={products}
+          enabled={enabled} markup={markup} onEnabled={setEnabled} onMarkup={setMarkup} />
+      )}
       <div className="flex flex-wrap items-center gap-x-6 gap-y-3 border-t border-separator-border pt-5 text-body-regular text-text-primary">
         <label className="flex items-center gap-2.5 cursor-pointer">
           <input

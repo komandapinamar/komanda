@@ -1,5 +1,6 @@
 import "server-only";
 
+import { channelView, scheduleChanges } from "@/features/pedidosya/application/vendor-sync";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import {
@@ -50,6 +51,8 @@ const settingsPatchSchema = z
     contactPhone: nullableTrimmedString,
     salesEnabled: z.boolean().optional(),
     printingEnabled: z.boolean().optional(),
+    pedidosYaEnabled: z.boolean().optional(),
+    pedidosYaMarkup: z.number().int().min(0).max(100).optional(),
     menuTheme: z.enum(["classic", "reels"]).optional(),
     ownerCashAlertWhatsAppPhone: nullableTrimmedString,
     timezone: z.string().trim().min(1).optional(),
@@ -72,6 +75,9 @@ function serializeSettings(input: {
     contactPhone: input.settings.contactPhone,
     salesEnabled: input.settings.salesEnabled,
     printingEnabled: input.settings.printingEnabled,
+    pedidosYaChannel: channelView(input.settings, input.location?.id),
+    pedidosYaEnabled: input.settings.pedidosYaEnabled,
+    pedidosYaMarkup: input.settings.pedidosYaMarkup,
     menuTheme: input.settings.menuTheme,
     ownerCashAlertWhatsAppPhone: input.settings.ownerCashAlertWhatsAppPhone,
     preset: input.tenant.preset,
@@ -151,6 +157,12 @@ export class TenantSettingsService {
           .where(eq(tenants.id, context.tenantId));
       }
 
+      if (patch.pedidosYaEnabled === true) {
+        const [business] = await transaction.select({ preset: tenants.preset }).from(tenants)
+          .where(eq(tenants.id, context.tenantId)).limit(1);
+        if (business?.preset !== "gastronomy") throw new TenantSettingsEntitlementDeniedError();
+      }
+      await scheduleChanges(transaction, context.tenantId, patch);
       const settingsUpdate = this.settingsUpdate(patch);
       const [updated] = await transaction
         .update(tenantSettings)
@@ -302,6 +314,8 @@ export class TenantSettingsService {
       ...(patch.printingEnabled !== undefined
         ? { printingEnabled: patch.printingEnabled }
         : {}),
+      ...(patch.pedidosYaEnabled !== undefined ? { pedidosYaEnabled: patch.pedidosYaEnabled } : {}),
+      ...(patch.pedidosYaMarkup !== undefined ? { pedidosYaMarkup: patch.pedidosYaMarkup } : {}),
       ...(patch.menuTheme !== undefined ? { menuTheme: patch.menuTheme } : {}),
       ...(patch.ownerCashAlertWhatsAppPhone !== undefined
         ? { ownerCashAlertWhatsAppPhone: patch.ownerCashAlertWhatsAppPhone }

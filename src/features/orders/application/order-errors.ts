@@ -1,5 +1,7 @@
+import { OrderConflictError } from "../domain/order.rules";
+
+export { OrderConflictError };
 export class OrderNotFoundError extends Error {}
-export class OrderConflictError extends Error {}
 export class OrderAlreadyPaidError extends Error {
   constructor(message = "La orden ya ha sido abonada y no puede ser cancelada.") {
     super(message);

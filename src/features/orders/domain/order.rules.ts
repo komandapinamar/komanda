@@ -1,4 +1,5 @@
 export type FulfillmentStatus =
+  | "awaiting_acceptance"
   | "approved"
   | "preparing"
   | "ready"
@@ -13,8 +14,10 @@ export type PaymentStatus =
   | "verification_required";
 
 export class OrderTransitionError extends Error {}
+export class OrderConflictError extends Error {}
 
 const allowedTransitions: Record<FulfillmentStatus, FulfillmentStatus[]> = {
+  awaiting_acceptance: ["preparing", "cancelled"],
   approved: ["ready", "preparing", "cancelled"],
   preparing: ["ready", "cancelled"],
   ready: ["delivered"],
@@ -48,7 +51,7 @@ export function assertFulfillmentTransition(
 }
 
 export function visibleOrderStatuses() {
-  return ["approved", "preparing", "ready", "delivered", "cancelled"] as const;
+  return ["awaiting_acceptance", "approved", "preparing", "ready", "delivered", "cancelled"] as const;
 }
 
 export function validPaymentStatuses(): readonly PaymentStatus[] {

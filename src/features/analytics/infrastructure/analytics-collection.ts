@@ -11,6 +11,10 @@ export function includedAt(tenantId: string, timestamp: AnyColumn) {
 // Keep historical MP-only intervals scoped to their original orders.
 export function includedOrder(tenantId: string) {
   return sql`${includedAt(tenantId, tenantOrders.createdAt)} and
+    (${tenantOrders.source} <> 'pedidosya' or (
+      ${tenantOrders.fulfillmentStatus} not in ('awaiting_acceptance', 'cancelled')
+      and ${tenantOrders.pedidosYa}->'info'->>'test' = 'false'
+    )) and
     (${tenantOrders.source} <> 'mercadopago_webhook' or not (
       ${tenantOrders.createdAt} <@ (
         select ${tenants.mpAnalyticsExclusions} from ${tenants} where ${tenants.id} = ${tenantId}

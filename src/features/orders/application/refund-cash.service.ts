@@ -70,6 +70,9 @@ export class RefundCashService {
       if (!order) {
         throw new OrderNotFoundError("Order not found.");
       }
+      if (order.source === "pedidosya") {
+        throw new OrderConflictError("El pago de PedidosYa se gestiona fuera de la caja de Komanda.");
+      }
 
       if (order.paymentStatus === "refunded") {
         const refundedAt = order.updatedAt

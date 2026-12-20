@@ -110,6 +110,9 @@ export class PrintJobService {
   ) {
     // Gating de cocina (AD-3): nunca encolar comandas de órdenes en efectivo
     // impagas. Otros medios (pasarela) conservan su comportamiento previo.
+    if (order.source === "pedidosya" && (order.pedidosYa?.printVia !== "agent" || order.pedidosYa.test ||
+        order.fulfillmentStatus === "awaiting_acceptance" ||
+        order.fulfillmentStatus === "cancelled" || order.fulfillmentStatus === "delivered")) return null;
     if (order.tender === "cash" && order.paymentStatus !== "paid") {
       return null;
     }
@@ -140,7 +143,20 @@ function buildTicketPayload(order: OrderView, tenantName?: string) {
         timeZone: "America/Argentina/Buenos_Aires",
       }).format(new Date(order.scheduledFor))}]`
     : null;
-  const combinedNotes = [scheduledNote, order.notes]
+  const channel = order.pedidosYa;
+  const channelNote = channel && [
+    channel.test ? "PRUEBA" : null,
+    "PedidosYa #" + (channel.shortCode || channel.code),
+    { rider: "Repartidor de PedidosYa", vendor: "Envío propio", pickup: "Retiro en local" }[channel.delivery],
+    channel.address,
+    order.paymentStatus === "pending" && (channel.delivery === "rider"
+      ? "El repartidor cobra al cliente"
+      : "Cobrar al cliente $" + (channel.collectFromCustomer ?? order.total)),
+    channel.delivery === "rider" && Number(channel.payRestaurant) > 0 &&
+      "Recibir del repartidor $" + channel.payRestaurant,
+    channel.stockWarning && "Revisar stock y productos sin vincular",
+  ].filter(Boolean).join(" · ");
+  const combinedNotes = [channelNote, scheduledNote, order.notes]
     .filter(Boolean)
     .join(" — ");
 
@@ -148,6 +164,7 @@ function buildTicketPayload(order: OrderView, tenantName?: string) {
     orderId: order.id,
     purchaseNumber: order.purchaseNumber,
     source: order.source,
+    ...(channel ? { paymentStatus: order.paymentStatus } : {}),
     copies: order.source === "admin_direct" ? 2 : 1,
     tenant: tenantName ?? "Komanda",
     customer: order.customer,

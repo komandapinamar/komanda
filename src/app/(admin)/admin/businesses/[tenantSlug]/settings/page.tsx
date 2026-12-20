@@ -1,3 +1,5 @@
+import { previewProducts } from "@/features/pedidosya/infrastructure/menu";
+import { withTenantTransaction } from "@/db/tenant-transaction";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireBackofficeTenant } from "@/features/identity/web/admin-render-session";
@@ -117,6 +119,10 @@ export default async function TenantSettingsPage({
     new MercadoPagoIntegrationService().getStatus(context),
     new TenantReadinessService().get(authority.session, authority.membership),
   ]);
+
+  const products = settings.preset === "gastronomy"
+    ? await withTenantTransaction(context, tx => previewProducts(tx, tenantId, settings.currency))
+    : [];
 
   const mercadoPagoOutcome = mercadoPagoOutcomeFromQuery(
     firstValue(query.mercadopago),
@@ -328,7 +334,7 @@ export default async function TenantSettingsPage({
             Información de contacto, mapa de la sede y horarios de apertura.
           </p>
         </div>
-        <SettingsShell initialSettings={settings} />
+        <SettingsShell initialSettings={{ ...settings, products }} />
       </section>
 
       <section

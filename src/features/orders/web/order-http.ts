@@ -146,6 +146,13 @@ export function orderErrorResponse(error: unknown, correlationId: string) {
     });
   }
 
+  if (error instanceof OrderConflictError && error.message === "INSUFFICIENT_STOCK") {
+    return problemResponse({
+      status: 409, title: "Stock insuficiente", code: "INSUFFICIENT_STOCK",
+      detail: "Revisá el stock del pedido o rechazalo por producto agotado.", correlationId,
+    });
+  }
+
   if (
     error instanceof OrderConflictError ||
     error instanceof OrderTransitionError

@@ -78,6 +78,9 @@ export class CollectCashService {
       if (!order) {
         throw new OrderNotFoundError("Order not found.");
       }
+      if (order.source === "pedidosya") {
+        throw new OrderConflictError("El pago de PedidosYa se gestiona fuera de la caja de Komanda.");
+      }
 
       // 2. Idempotency for already paid orders (before any eligibility guard,
       //    so a late retry after TTL still reports the settled state)

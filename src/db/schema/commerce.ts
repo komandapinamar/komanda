@@ -1,3 +1,4 @@
+import type { PedidosYaOrder } from "@/features/pedidosya/domain/types";
 import { sql } from "drizzle-orm";
 import {
   bigint,
@@ -247,18 +248,20 @@ export const tenantOrders = pgTable(
     cartId: uuid("cart_id").notNull(),
     paymentAttemptId: uuid("payment_attempt_id"),
     purchaseNumber: bigint("purchase_number", { mode: "bigint" }).notNull(),
+    pedidosYa: jsonb("pedidos_ya").$type<PedidosYaOrder>(),
+    pedidosYaRetryAt: timestamp("pedidos_ya_retry_at", { withTimezone: true, mode: "date" }),
     source: text("source")
-      .$type<"mercadopago_webhook" | "admin_direct" | "storefront_cash">()
+      .$type<"mercadopago_webhook" | "admin_direct" | "storefront_cash" | "pedidosya">()
       .notNull(),
     fulfillmentStatus: text("fulfillment_status")
-      .$type<"approved" | "preparing" | "ready" | "delivered" | "cancelled">()
+      .$type<"awaiting_acceptance" | "approved" | "preparing" | "ready" | "delivered" | "cancelled">()
       .default("approved")
       .notNull(),
     paymentStatus: text("payment_status")
       .$type<"pending" | "paid" | "failed" | "refunded" | "verification_required">()
       .notNull(),
     tender: text("tender")
-      .$type<"cash" | "posnet">()
+      .$type<"cash" | "posnet" | "pedidosya">()
       .default("cash")
       .notNull(),
     customerSnapshot: jsonb("customer_snapshot").$type<Record<string, unknown>>().notNull(),
@@ -323,20 +326,27 @@ export const tenantOrders = pgTable(
       table.fulfillmentStatus,
       table.approvedAt,
     ),
+    index("orders_pedidos_ya_due_idx").on(table.tenantId, table.pedidosYaRetryAt)
+      .where(sql`${table.pedidosYaRetryAt} is not null`),
+    check("orders_pedidos_ya_check", sql`
+      (${table.source} = 'pedidosya') = (${table.pedidosYa} is not null)
+      and (${table.source} = 'pedidosya') = (${table.tender} = 'pedidosya')
+      and (${table.source} = 'pedidosya' or (${table.fulfillmentStatus} <> 'awaiting_acceptance' and ${table.pedidosYaRetryAt} is null))
+    `),
     index("orders_tenant_created_idx").on(table.tenantId, table.createdAt),
     check(
       "orders_source_check",
-      sql`${table.source} in ('mercadopago_webhook', 'admin_direct', 'storefront_cash')`,
+      sql`${table.source} in ('mercadopago_webhook', 'admin_direct', 'storefront_cash', 'pedidosya')`,
     ),
     check(
       "orders_fulfillment_status_check",
-      sql`${table.fulfillmentStatus} in ('approved', 'preparing', 'ready', 'delivered', 'cancelled')`,
+      sql`${table.fulfillmentStatus} in ('awaiting_acceptance', 'approved', 'preparing', 'ready', 'delivered', 'cancelled')`,
     ),
     check(
       "orders_payment_status_check",
       sql`${table.paymentStatus} in ('pending', 'paid', 'failed', 'refunded', 'verification_required')`,
     ),
-    check("orders_tender_check", sql`${table.tender} in ('cash', 'posnet')`),
+    check("orders_tender_check", sql`${table.tender} in ('cash', 'posnet', 'pedidosya')`),
     check("orders_currency_check", sql`char_length(${table.currency}) = 3`),
     check(
       "orders_amounts_check",

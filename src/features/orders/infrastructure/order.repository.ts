@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, or, sql } from "drizzle-orm";
 import {
   carts,
   catalogItems,
@@ -11,20 +11,35 @@ import {
 import type { TenantTransaction } from "@/db/tenant-transaction";
 import { CartRepository } from "@/features/cart/infrastructure/cart.repository";
 import { DiscountRepository } from "@/features/discounts/infrastructure/discount.repository";
-import { OrderConflictError } from "@/features/orders/application/order-errors";
-import type {
-  FulfillmentStatus,
-  PaymentStatus,
+import {
+  OrderConflictError,
+  type FulfillmentStatus,
+  type PaymentStatus,
 } from "@/features/orders/domain/order.rules";
 import type { TenantContext } from "@/lib/tenant-context/types";
 import { redactSensitiveData } from "@/lib/observability/request-context";
 
+import type { PedidosYaOrder, PedidosYaInfo } from "@/features/pedidosya/domain/types";
+
 type StoredCart = NonNullable<Awaited<ReturnType<CartRepository["find"]>>>;
 type OrderRecord = typeof tenantOrders.$inferSelect;
+type SnapshotLine = StoredCart["lines"][number];
+type CartSnapshot = Omit<StoredCart, "lines"> & {
+  lines: Array<Partial<Omit<SnapshotLine, "options">> & Pick<SnapshotLine, "itemId" | "comboId" | "itemType" | "quantity" |
+    "nameSnapshot" | "unitPriceSnapshot" | "lineTotal" | "imageUrlSnapshot" | "note"> & {
+    options: Array<{
+      addonGroupId: string | null;
+      addonOptionId: string | null;
+      nameSnapshot: string;
+      priceDeltaSnapshot: string;
+      quantity: number;
+    }>;
+  }>;
+};
 type OrderLineRecord = typeof orderLines.$inferSelect;
 type OrderLineOptionRecord = typeof orderLineOptions.$inferSelect;
 
-export type OrderSource = "mercadopago_webhook" | "admin_direct" | "storefront_cash";
+export type OrderSource = OrderRecord["source"];
 
 export type OrderView = {
   id: string;
@@ -35,7 +50,8 @@ export type OrderView = {
   purchaseNumber: string;
   fulfillmentStatus: FulfillmentStatus;
   paymentStatus: PaymentStatus;
-  tender: "cash" | "posnet";
+  tender: OrderRecord["tender"];
+  pedidosYa?: PedidosYaInfo;
   source: OrderSource;
   customer: Record<string, unknown>;
   notes: string | null;
@@ -116,7 +132,8 @@ function serializeOrder(
     purchaseNumber: order.purchaseNumber.toString(),
     fulfillmentStatus: order.fulfillmentStatus,
     paymentStatus: order.paymentStatus,
-    tender: (order.tender as "cash" | "posnet") ?? "cash",
+    tender: order.tender ?? "cash",
+    ...(order.pedidosYa ? { pedidosYa: order.pedidosYa.info } : {}),
     source: order.source,
     customer: order.customerSnapshot,
     notes: order.notes,
@@ -253,7 +270,11 @@ export class OrderRepository {
     const conditions = [eq(tenantOrders.tenantId, this.tenantId)];
 
     if (input.scope === "kitchen") {
-      conditions.push(eq(tenantOrders.paymentStatus, "paid"));
+      conditions.push(sql`(${tenantOrders.source} <> 'pedidosya' or ${tenantOrders.pedidosYa}->'info'->>'test' = 'false')`);
+      conditions.push(or(
+        eq(tenantOrders.paymentStatus, "paid"),
+        eq(tenantOrders.source, "pedidosya"),
+      )!);
       if (input.status) {
         conditions.push(eq(tenantOrders.fulfillmentStatus, input.status));
         conditions.push(
@@ -275,6 +296,7 @@ export class OrderRepository {
       } else {
         conditions.push(
           inArray(tenantOrders.fulfillmentStatus, [
+            "awaiting_acceptance",
             "approved",
             "preparing",
             "ready",
@@ -308,10 +330,11 @@ export class OrderRepository {
   }
 
   async createFromCartSnapshot(input: {
-    cart: StoredCart;
+    cart: CartSnapshot;
+    pedidosYa?: PedidosYaOrder;
     source: OrderSource;
     paymentStatus: PaymentStatus;
-    tender?: "cash" | "posnet";
+    tender?: OrderRecord["tender"];
     customer: Record<string, unknown>;
     notes?: string;
     idempotencyKey: string;
@@ -370,6 +393,9 @@ export class OrderRepository {
         ? input.pickupPin
         : Math.floor(1000 + Math.random() * 9000).toString();
 
+    const initialStatus = input.pedidosYa
+      ? input.pedidosYa.callbacks.accept ? "awaiting_acceptance" : "preparing"
+      : "approved";
     const [order] = await this.transaction
       .insert(tenantOrders)
       .values({
@@ -379,7 +405,10 @@ export class OrderRepository {
         paymentAttemptId: input.paymentAttemptId ?? null,
         purchaseNumber,
         source: input.source,
-        fulfillmentStatus: "approved",
+        fulfillmentStatus: initialStatus,
+        pedidosYa: input.pedidosYa,
+        pedidosYaRetryAt: initialStatus === "awaiting_acceptance" && input.pedidosYa?.info.expiresAt
+          ? new Date(input.pedidosYa.info.expiresAt) : null,
         paymentStatus: input.paymentStatus,
         tender: input.tender ?? "cash",
         customerSnapshot: input.customer,
@@ -405,7 +434,7 @@ export class OrderRepository {
         paymentExpiresAt: input.paymentExpiresAt ?? null,
         currency: input.cart.currency,
         idempotencyKey: input.idempotencyKey,
-        approvedAt: input.approvedAt ?? now,
+        approvedAt: initialStatus === "awaiting_acceptance" ? null : input.approvedAt ?? now,
         createdAt: now,
         updatedAt: now,
       })
@@ -415,7 +444,7 @@ export class OrderRepository {
 
     for (const cartLine of input.cart.lines) {
       const lineItemType = (cartLine as { itemType?: "unit" | "weighted" }).itemType ?? "unit";
-      if (cartLine.itemId && lineItemType !== "weighted") {
+      if (!input.pedidosYa && cartLine.itemId && lineItemType !== "weighted") {
         const deducted = await this.transaction
           .update(catalogItems)
           .set({
@@ -503,7 +532,7 @@ export class OrderRepository {
     await this.appendEvent({
       orderId: order.id,
       eventType: "order.created",
-      toStatus: "approved",
+      toStatus: initialStatus,
       metadata: {
         source: input.source,
         paymentStatus: input.paymentStatus,
