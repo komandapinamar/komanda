@@ -234,12 +234,17 @@ Production infrastructure: [AWS deployment with OpenTofu](infra/aws/production/R
 
 La integración para gastronomía empieza desactivada. En Configuración, un dueño o administrador puede habilitarla, modificar el recargo del canal entre 0 y 100 % y revisar los precios. La carta se envía sólo si se activó el permiso de catálogo para ese local. Los pedidos se gestionan en la pantalla de Pedidos y en Komanda POS.
 
-Después de aplicar las migraciones, ejecutar desde `src` con las variables del mismo entorno que la web.
+Antes de activar el canal, aplicar las migraciones `0038_pedidosya` y `0039_pedidosya_orders`. Configurar en la web y en el worker las mismas credenciales, origen público y asociaciones de negocio y sede en `PEDIDOSYA_VENDORS`. Desde `src`, usar las variables del entorno de la web para los dos comandos de operación.
 
 - `npm run pedidosya:check` valida credenciales presentes, asociaciones y configuración local sin llamar al proveedor. Con `-- --login` también verifica el acceso a POS Middleware.
 - `npm run pedidosya:sync` mantiene los reintentos, vencimientos y la sincronización de disponibilidad y carta. Admite `-- --once` y `-- --minute` para jobs.
-- `npm test -- tests/unit/pedidosya-plugin.test.ts tests/unit/pedidosya.test.ts` valida las reglas sin credenciales.
-- `npm test -- tests/integration/pedidosya.integration.test.ts` usa la base de integración con `DATABASE_TEST_INTEGRATION=1`. Los envíos externos se simulan.
-- `npm run test:pedidosya:e2e` inicia una instancia temporal de Next.js en el puerto 32149 y prueba el backoffice con Chromium. Requiere `KOMANDA_ENV=test`, `DATABASE_URL` y `DATABASE_DIRECT_URL` de la misma base local migrada cuyo nombre termina en `_test`. Admite `.env.test.local` y crea datos de prueba. No necesita una cuenta de PedidosYa.
+
+### Pruebas de PedidosYa
+
+Las pruebas de integración y navegador escriben datos. Usar una base PostgreSQL local, migrada y aislada, nunca la de producción. Ejecutarlas con `KOMANDA_ENV=test` y con `DATABASE_URL` y `DATABASE_DIRECT_URL` apuntando a la misma base con nombre terminado en `_test`.
+
+- `npm test -- tests/unit/pedidosya-plugin.test.ts tests/unit/pedidosya.test.ts` valida las reglas sin credenciales ni base de datos.
+- `DATABASE_TEST_INTEGRATION=1 npm run test:integration -- tests/integration/pedidosya.integration.test.ts` comprueba el flujo con PostgreSQL y respuestas simuladas de Middleware.
+- `npm run test:pedidosya:e2e` inicia una instancia temporal de Next.js en el puerto 32149 y prueba el backoffice con Chromium. Admite `.env.test.local`. No necesita una cuenta de PedidosYa.
 
 Ver las [instrucciones de vinculación y piloto en el workspace](https://github.com/benjamalegni/komanda-workspace/blob/main/docs/integracion-pedidosya.md).

@@ -3,12 +3,14 @@ import { expect, test } from "@playwright/test";
 import bcrypt from "bcrypt";
 import { Pool } from "pg";
 import { dispatchFixture, pluginRequest } from "../fixtures/pedidosya";
+import { assertPedidosYaTestDatabase } from "../fixtures/pedidosya-database.mjs";
 
 test("PedidosYa · configura, recibe por SSE, cancela y deshabilita", async ({ page }) => {
   test.skip(
     process.env.KOMANDA_ENV !== "test" || process.env.PEDIDOSYA_E2E !== "1",
     "Usar npm run test:pedidosya:e2e con una base local.",
   );
+  assertPedidosYaTestDatabase(process.env);
   test.setTimeout(120_000);
   page.setDefaultTimeout(15_000);
   const dismissTour = page.getByRole("dialog").getByRole("button", { name: "Cerrar", exact: true });

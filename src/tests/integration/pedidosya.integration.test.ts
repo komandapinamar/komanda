@@ -14,7 +14,9 @@ import { TenantSettingsService } from "@/features/tenancy/application/tenant-set
 import { checkPedidosYa, runPedidosYaRound } from "@/features/pedidosya/application/worker";
 import { syncVendor } from "@/features/pedidosya/application/vendor-sync";
 import { dispatchFixture, pluginRequest } from "@/tests/fixtures/pedidosya";
+import { assertPedidosYaTestDatabase } from "@/tests/fixtures/pedidosya-database.mjs";
 
+if (process.env.DATABASE_TEST_INTEGRATION === "1") assertPedidosYaTestDatabase(process.env);
 const owner = new Pool({ connectionString: process.env.DATABASE_DIRECT_URL, max: 1 });
 const secret = randomUUID() + randomUUID();
 const tenantId = randomUUID();

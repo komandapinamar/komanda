@@ -3,26 +3,11 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import dotenv from "dotenv";
+import { assertPedidosYaTestDatabase } from "../tests/fixtures/pedidosya-database.mjs";
 
 dotenv.config({ path: ".env.test.local", quiet: true });
+assertPedidosYaTestDatabase(process.env);
 
-function testDatabase(value) {
-  const url = new URL(value);
-  if (
-    !["127.0.0.1", "localhost", "[::1]"].includes(url.hostname) ||
-    !url.pathname.endsWith("_test") ||
-    url.searchParams.has("host")
-  ) {
-    throw new Error("Use an isolated local database whose name ends in _test.");
-  }
-  return url.host + url.pathname;
-}
-if (
-  process.env.KOMANDA_ENV !== "test" ||
-  testDatabase(process.env.DATABASE_URL) !== testDatabase(process.env.DATABASE_DIRECT_URL)
-) {
-  throw new Error("KOMANDA_ENV=test and matching test databases are required.");
-}
 const port = 32149;
 const origin = "http://127.0.0.1:" + port;
 const vendor = {
