@@ -640,6 +640,8 @@ describe("Story 1.3: Cancelación Voluntaria del Cliente con Preservación de Ca
       expect(JSON.parse(window.localStorage.getItem(primaryKey)!)).toEqual({
         ...mockState,
         cartId: null,
+        appliedDiscount: null,
+        discountTotal: 0,
       });
       expect(window.localStorage.getItem(backupKey)).toBeNull();
     });
@@ -656,14 +658,14 @@ describe("Story 1.3: Cancelación Voluntaria del Cliente con Preservación de Ca
 
       const olderState = {
         cartId: "cart-old",
-        savedAt: 1000,
+        savedAt: Date.now() - 5000,
         items: [
           { quantity: 1, item: { documentId: "item-old", name: "Viejo", price: 100 } },
         ],
       };
       const newerState = {
         cartId: "cart-new",
-        savedAt: 5000,
+        savedAt: Date.now() - 1000,
         items: [
           { quantity: 1, item: { documentId: "item-new", name: "Nuevo", price: 200 } },
         ],
@@ -679,6 +681,19 @@ describe("Story 1.3: Cancelación Voluntaria del Cliente con Preservación de Ca
       expect(window.localStorage.getItem(otherPrimaryKey)).not.toBeNull();
       expect(window.localStorage.getItem(backupKey)).not.toBeNull();
       expect(window.localStorage.getItem(otherBackupKey)).toBeNull();
+    });
+
+    it("skips expired backups and malformed entries when choosing the newest cart", () => {
+      window.localStorage.setItem("komanda.cart.backup.bad", "not-json");
+      window.localStorage.setItem("komanda.cart.backup.old", JSON.stringify({
+        savedAt: Date.now() - 3_700_000, items: [{ quantity: 1 }],
+      }));
+      window.localStorage.setItem(backupKey, JSON.stringify({
+        savedAt: Date.now(), items: [{ quantity: 2 }],
+      }));
+      expect(restoreCartBackup()).toBe(true);
+      expect(JSON.parse(window.localStorage.getItem(primaryKey)!).items[0].quantity).toBe(2);
+      expect(window.localStorage.getItem("komanda.cart.old")).toBeNull();
     });
 
     it("without slug, ignores malformed backup payloads", () => {

@@ -706,11 +706,22 @@ export function restoreCartBackup(
   try {
     let key = tenantSlug ? `komanda.cart.backup.${tenantSlug}` : null;
     if (!key) {
+      // Storage iteration has no chronological ordering. Older snapshots may
+      // predate savedAt and should only win in the absence of a dated backup.
+      let latest = -1;
       for (let i = 0; i < window.localStorage.length; i++) {
-        const k = window.localStorage.key(i);
-        if (k && k.startsWith("komanda.cart.backup.")) {
-          key = k;
-          break;
+        const candidate = window.localStorage.key(i);
+        if (!candidate?.startsWith("komanda.cart.backup.")) continue;
+        try {
+          const backup = JSON.parse(window.localStorage.getItem(candidate) ?? "null") as PersistedCartState;
+          if (!Array.isArray(backup?.items) || !backup.items.length) continue;
+          const savedAt = backup.savedAt ?? 0;
+          if (!Number.isFinite(savedAt) || savedAt <= latest) continue;
+          if (savedAt && Date.now() - savedAt > BACKUP_TTL_MS) continue;
+          latest = savedAt;
+          key = candidate;
+        } catch {
+          // Ignore damaged entries without losing a valid backup from another store.
         }
       }
     }
