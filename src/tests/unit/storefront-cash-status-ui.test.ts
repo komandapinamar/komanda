@@ -63,6 +63,7 @@ describe("Story 1.2: Storefront Cash Status UI & Enriched Endpoint", () => {
         paymentStatus: "pending",
         tender: "cash",
         paymentExpiresAt: "2026-10-05T13:00:00.000Z",
+        scheduledFor: null,
       });
     });
 
@@ -99,6 +100,7 @@ describe("Story 1.2: Storefront Cash Status UI & Enriched Endpoint", () => {
         paymentStatus: "paid",
         tender: "cash",
         paymentExpiresAt: "2026-10-05T13:00:00.000Z",
+        scheduledFor: null,
       });
     });
 
@@ -131,6 +133,7 @@ describe("Story 1.2: Storefront Cash Status UI & Enriched Endpoint", () => {
         paymentStatus: null,
         tender: null,
         paymentExpiresAt: null,
+        scheduledFor: null,
       });
     });
 
