@@ -50,6 +50,8 @@ const settingsPatchSchema = z
     contactPhone: nullableTrimmedString,
     salesEnabled: z.boolean().optional(),
     printingEnabled: z.boolean().optional(),
+    pedidosYaEnabled: z.boolean().optional(),
+    pedidosYaMarkup: z.number().int().min(0).max(100).optional(),
     menuTheme: z.enum(["classic", "reels"]).optional(),
     ownerCashAlertWhatsAppPhone: nullableTrimmedString,
     timezone: z.string().trim().min(1).optional(),
@@ -72,6 +74,8 @@ function serializeSettings(input: {
     contactPhone: input.settings.contactPhone,
     salesEnabled: input.settings.salesEnabled,
     printingEnabled: input.settings.printingEnabled,
+    pedidosYaEnabled: input.settings.pedidosYaEnabled,
+    pedidosYaMarkup: input.settings.pedidosYaMarkup,
     menuTheme: input.settings.menuTheme,
     ownerCashAlertWhatsAppPhone: input.settings.ownerCashAlertWhatsAppPhone,
     preset: input.tenant.preset,
@@ -302,6 +306,8 @@ export class TenantSettingsService {
       ...(patch.printingEnabled !== undefined
         ? { printingEnabled: patch.printingEnabled }
         : {}),
+      ...(patch.pedidosYaEnabled !== undefined ? { pedidosYaEnabled: patch.pedidosYaEnabled } : {}),
+      ...(patch.pedidosYaMarkup !== undefined ? { pedidosYaMarkup: patch.pedidosYaMarkup } : {}),
       ...(patch.menuTheme !== undefined ? { menuTheme: patch.menuTheme } : {}),
       ...(patch.ownerCashAlertWhatsAppPhone !== undefined
         ? { ownerCashAlertWhatsAppPhone: patch.ownerCashAlertWhatsAppPhone }

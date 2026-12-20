@@ -236,6 +236,8 @@ export const tenantSettings = pgTable(
     salesEnabled: boolean("sales_enabled").default(false).notNull(),
     printingEnabled: boolean("printing_enabled").default(false).notNull(),
     orderPrefix: text("order_prefix").default("K").notNull(),
+    pedidosYaEnabled: boolean("pedidos_ya_enabled").default(false).notNull(),
+    pedidosYaMarkup: integer("pedidos_ya_markup").default(0).notNull(),
     menuTheme: text("menu_theme").$type<"classic" | "reels">().default("classic").notNull(),
     slackCashAlertWebhookUrl: text("slack_cash_alert_webhook_url"),
     ownerCashAlertWhatsAppPhone: text("owner_cash_alert_whatsapp_phone"),
@@ -251,6 +253,7 @@ export const tenantSettings = pgTable(
       foreignColumns: [tenants.id],
       name: "tenant_settings_tenant_fk",
     }).onDelete("restrict"),
+    check("tenant_settings_pedidos_ya_markup_check", sql`${table.pedidosYaMarkup} between 0 and 100`),
     check("tenant_settings_version_positive_check", sql`${table.version} > 0`),
     check(
       "tenant_settings_order_prefix_check",

@@ -1,3 +1,6 @@
+import { and, eq, isNull } from "drizzle-orm";
+import { catalogItems, catalogCategories } from "@/db/schema";
+import { withTenantTransaction } from "@/db/tenant-transaction";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireBackofficeTenant } from "@/features/identity/web/admin-render-session";
@@ -112,7 +115,20 @@ export default async function TenantSettingsPage({
     },
   });
 
-  const [settings, mpStatus, readiness] = await Promise.all([
+  const [products, settings, mpStatus, readiness] = await Promise.all([
+    withTenantTransaction(context, async (tx) => tx
+      .select({ id: catalogItems.id, name: catalogItems.name, price: catalogItems.price,
+        currency: catalogItems.currency, category: catalogCategories.name })
+      .from(catalogItems)
+      .innerJoin(catalogCategories, and(
+        eq(catalogCategories.id, catalogItems.categoryId),
+        eq(catalogCategories.tenantId, context.tenantId),
+        eq(catalogCategories.status, "active"),
+        isNull(catalogCategories.archivedAt),
+      ))
+      .where(and(eq(catalogItems.tenantId, context.tenantId),
+        eq(catalogItems.status, "active"), isNull(catalogItems.archivedAt)))
+      .orderBy(catalogCategories.sortOrder, catalogItems.sortOrder, catalogItems.name)),
     new TenantSettingsService().get(context),
     new MercadoPagoIntegrationService().getStatus(context),
     new TenantReadinessService().get(authority.session, authority.membership),
@@ -328,7 +344,7 @@ export default async function TenantSettingsPage({
             Información de contacto, mapa de la sede y horarios de apertura.
           </p>
         </div>
-        <SettingsShell initialSettings={settings} />
+        <SettingsShell initialSettings={{ ...settings, products }} />
       </section>
 
       <section
