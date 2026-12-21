@@ -513,7 +513,7 @@ describe("Story 2.1: Gating Estricto de Cocina en Capa de Repositorio y KDS", ()
       const printJobService = new PrintJobService();
       const order = {
         ...createMockOrder("verification_required"),
-        tender: "posnet" as const,
+        tender: "mercadopago" as const,
         source: "mercadopago_webhook" as const,
       };
 

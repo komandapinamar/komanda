@@ -28,7 +28,7 @@ export type OrderSource = "mercadopago_webhook" | "admin_direct" | "storefront_c
 
 type OrderPayment =
   | { source: "mercadopago_webhook"; tender: "mercadopago" }
-  | { source: "admin_direct"; tender: "cash" | "posnet" }
+  | { source: "admin_direct"; tender: "cash" }
   | { source: "storefront_cash"; tender: "cash" };
 
 export type OrderView = {

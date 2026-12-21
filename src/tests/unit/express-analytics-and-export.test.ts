@@ -55,6 +55,7 @@ describe("Epic 6: Express Analytics & CSV Export", () => {
     tenderBreakdown: [
       { tender: "cash", revenue: "85000.00", ordersCount: 25 },
       { tender: "mercadopago", revenue: "11310.00", ordersCount: 4 },
+      // A cached response may still include a legacy row.
       { tender: "posnet", revenue: "65000.00", ordersCount: 20 },
     ],
     currentCashShift: {
@@ -76,11 +77,11 @@ describe("Epic 6: Express Analytics & CSV Export", () => {
     expect(markup).toContain("Total en Caja Hoy");
     expect(markup).toContain("Turno Abierto");
     expect(markup).toContain("Cobros en Efectivo");
-    expect(markup).toContain("Posnet / Tarjeta");
+    expect(markup).not.toMatch(/posnet|tarjeta|terminal electrónica/i);
     expect(markup).toContain("Mercado Pago");
     expect(markup).toContain("4 pedidos");
     expect(markup).toContain("25 pedidos");
-    expect(markup).toContain("20 pedidos");
+    expect(markup).not.toContain("20 pedidos");
   });
 
   it("renders closed cash state when currentCashShift is null", () => {

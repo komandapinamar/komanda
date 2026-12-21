@@ -16,6 +16,8 @@ export const createKioskPaymentSessionSchema = z.object({
     .default({ name: "Cliente Autoservicio" }),
   notes: z.string().max(255).optional(),
   discountCode: z.string().trim().max(50).optional(),
+  // The QR session determines the payment provider. Reject client overrides.
+  tender: z.never().optional(),
 });
 
 export type CreateKioskPaymentSessionRequest = z.infer<
@@ -25,7 +27,7 @@ export type CreateKioskPaymentSessionRequest = z.infer<
 export const kioskDiscountPreviewSchema = z.object({
   items: z.array(kioskPaymentItemSchema).min(1),
   discountCode: z.string().trim().min(1).max(50),
-  tender: z.enum(["cash", "posnet", "mercadopago"]).optional(),
+  tender: z.enum(["cash", "mercadopago"]).optional(),
 });
 
 export type KioskDiscountPreviewRequest = z.infer<

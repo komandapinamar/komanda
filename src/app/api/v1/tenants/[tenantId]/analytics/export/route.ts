@@ -79,7 +79,7 @@ export async function GET(request: Request, route: RouteContext) {
         const dateStr = o.createdAt.toISOString().replace("T", " ").substring(0, 19);
         const tenderLabel = {
           cash: "Efectivo",
-          posnet: "Posnet / Tarjeta",
+          posnet: "Posnet (histórico)",
           mercadopago: "Mercado Pago",
         }[o.tender];
         const itemsStr = (linesByOrder.get(o.id) ?? []).join("; ");

@@ -350,7 +350,8 @@ export class AnalyticsRepository {
         ordersCount: sql<number>`count(*)::int`,
       })
       .from(tenantOrders)
-      .where(and(...orderConditions))
+      // Legacy tenders stay in sales totals and exports, outside the active payment channels.
+      .where(and(...orderConditions, inArray(tenantOrders.tender, ["cash", "mercadopago"])))
       .groupBy(tenantOrders.tender);
 
     const cashLedger = await this.getCashLedgerSummary(

@@ -14,7 +14,6 @@ export default function ExpressRetailPanel({ data }: { data: DashboardAnalyticsD
 
   const channels = [
     { tender: "cash", title: "Cobros en Efectivo", detail: "Pedidos cobrados en efectivo durante el período." },
-    { tender: "posnet", title: "Posnet / Tarjeta", detail: "Cobros procesados por terminal electrónica." },
     { tender: "mercadopago", title: "Mercado Pago", detail: "Pedidos pagados por QR o en línea." },
   ];
 
@@ -34,7 +33,7 @@ export default function ExpressRetailPanel({ data }: { data: DashboardAnalyticsD
         </div>
       </div>
 
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
         {/* Card 1: Total en Caja Fisica */}
         <div className="rounded-2xl border border-white/12 bg-[#101013]/90 p-5">
           <div className="flex items-center justify-between">
