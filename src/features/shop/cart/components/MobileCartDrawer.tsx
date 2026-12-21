@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import CartCheckoutPill from "@/features/shop/cart/components/CartCheckoutPill";
 import CartPanel from "@/features/shop/cart/components/CartPanel";
 import { useCart } from "@/features/shop/cart/context/cart.context";
 import { useStartCheckout } from "@/features/shop/cart/hooks/useStartCheckout";
 
 export default function MobileCartDrawer() {
   const [isOpen, setIsOpen] = useState(false);
-  const { beginCheckout, itemCount, subtotal } = useCart();
+  const { beginCheckout, itemCount, total } = useCart();
   const startCheckout = useStartCheckout(beginCheckout);
 
   return (
@@ -26,18 +27,14 @@ export default function MobileCartDrawer() {
           >
             Ver carrito ({itemCount} {itemCount === 1 ? "item" : "items"})
           </button>
-          <button
-            type="button"
-            data-testid="mobile-cart-checkout"
-            aria-label={`Ir al checkout, total $${subtotal}`}
+          <CartCheckoutPill
+            testId="mobile-cart-checkout"
+            formattedTotal={total.toLocaleString("es-AR")}
             onClick={(event) => {
               event.stopPropagation();
               void startCheckout();
             }}
-            className="cursor-pointer rounded-full bg-[#f4f3f1] px-4 py-2 text-xs font-semibold tabular-nums text-[#141416] transition active:scale-[0.98]"
-          >
-            ${subtotal}
-          </button>
+          />
         </div>
       </div>
 

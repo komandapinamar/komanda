@@ -322,7 +322,7 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
       const html = renderToStaticMarkup(
         React.createElement(FloatingCartBar, {
           itemCount: 0,
-          subtotal: 0,
+          total: 0,
         })
       );
 
@@ -332,11 +332,11 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
       expect(html).toContain("pointer-events-none");
     });
 
-    it("is visible with slide-up when itemCount >= 1, showing count and subtotal", () => {
+    it("shows the item count and a checkout pill with only the total and arrow", () => {
       const html = renderToStaticMarkup(
         React.createElement(FloatingCartBar, {
           itemCount: 2,
-          subtotal: 20000,
+          total: 20000,
         })
       );
 
@@ -347,9 +347,9 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
       expect(html).toContain("2");
       expect(html).toContain('data-testid="floating-cart-open"');
       expect(html).toContain('data-testid="floating-cart-checkout"');
-      expect(html).toContain("Ir a pagar");
-      expect(html).toContain('data-testid="floating-cart-subtotal"');
-      expect(html).toContain("$20.000");
+      expect(html).toContain('aria-label="Ir al checkout, total $20.000"');
+      expect(html).toMatch(/>\$20\.000<svg[^>]*aria-hidden="true"/);
+      expect(html).not.toContain("Ir a pagar");
       expect(html).toContain("rounded-full");
       expect(html).toContain("#ff4d2d");
     });
@@ -361,7 +361,7 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
       function TestHarness() {
         capturedBar = FloatingCartBar({
           itemCount: 1,
-          subtotal: 14500,
+          total: 14500,
           onOpenCart,
         }) as TestElement;
         return capturedBar;
@@ -384,7 +384,7 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
       function TestHarness() {
         const bar = FloatingCartBar({
           itemCount: 1,
-          subtotal: 14500,
+          total: 14500,
           onOpenCart,
           onCheckout,
         }) as TestElement;

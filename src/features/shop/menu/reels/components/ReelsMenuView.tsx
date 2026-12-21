@@ -33,7 +33,7 @@ export default function ReelsMenuView({
 }: ReelsMenuViewProps) {
   const cartContext = useOptionalCart();
   const itemCount = cartContext?.itemCount ?? 0;
-  const subtotal = cartContext?.subtotal ?? 0;
+  const total = cartContext?.total ?? 0;
   const addItem = cartContext?.addItem;
   const startCheckout = useStartCheckout(cartContext?.beginCheckout);
   const chromeOffset = useBrowserChromeOffset();
@@ -266,7 +266,7 @@ export default function ReelsMenuView({
       {/* Floating contextual checkout bar */}
       <FloatingCartBar
         itemCount={itemCount}
-        subtotal={subtotal}
+        total={total}
         onOpenCart={handleOpenCart}
         onCheckout={handleCheckout}
       />

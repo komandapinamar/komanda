@@ -42,14 +42,13 @@ vi.mock("next/navigation", () => ({
 // Mock cart context for components that consume it
 const mockAddItem = vi.fn();
 const mockBeginCheckout = vi.fn();
+const mockCartTotals = vi.fn(() => ({ subtotal: 0, total: 0, discountTotal: 0 }));
 vi.mock("@/features/shop/cart/context/cart.context", () => ({
   useCart: () => ({
     tenantSlug: "test-store",
     items: [],
     itemCount: 0,
-    subtotal: 0,
-    total: 0,
-    discountTotal: 0,
+    ...mockCartTotals(),
     addItem: mockAddItem,
     beginCheckout: mockBeginCheckout,
     removeItem: vi.fn(),
@@ -128,7 +127,8 @@ describe("Story 7.1: Storefront Web Express en Modo Vidriera y Verificador de Pr
       onClick?: (event: { stopPropagation?: () => void }) => void;
     }>;
 
-    it("shows the ticket summary button alongside the checkout CTA", () => {
+    it("shows the ticket button and a checkout pill with the discounted total and arrow", () => {
+      mockCartTotals.mockReturnValueOnce({ subtotal: 25000, total: 20000, discountTotal: 5000 });
       const markup = renderToStaticMarkup(
         React.createElement(MobileCartDrawer),
       );
@@ -137,6 +137,8 @@ describe("Story 7.1: Storefront Web Express en Modo Vidriera y Verificador de Pr
       expect(markup).toContain('data-testid="mobile-cart-open"');
       expect(markup).toContain("Ver carrito");
       expect(markup).toContain('data-testid="mobile-cart-checkout"');
+      expect(markup).toContain('aria-label="Ir al checkout, total $20.000"');
+      expect(markup).toMatch(/>\$20\.000<svg[^>]*aria-hidden="true"/);
     });
 
     it("goes straight to checkout when the CTA pill is clicked", async () => {

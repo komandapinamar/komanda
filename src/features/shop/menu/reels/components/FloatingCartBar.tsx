@@ -1,26 +1,24 @@
 "use client";
 
 import { useCallback, type MouseEvent } from "react";
-import { formatReelPrice } from "./ReelOverlay";
+import CartCheckoutPill from "@/features/shop/cart/components/CartCheckoutPill";
 import { useBrowserChromeOffset } from "../hooks/useBrowserChromeOffset";
 
 export interface FloatingCartBarProps {
   itemCount: number;
-  subtotal: number;
-  currency?: string;
+  total: number;
   onOpenCart?: () => void;
   onCheckout?: () => void;
 }
 
 export default function FloatingCartBar({
   itemCount,
-  subtotal,
-  currency = "ARS",
+  total,
   onOpenCart,
   onCheckout,
 }: FloatingCartBarProps) {
   const isVisible = itemCount > 0;
-  const formattedSubtotal = formatReelPrice(subtotal, currency);
+  const formattedTotal = total.toLocaleString("es-AR");
   const chromeOffset = useBrowserChromeOffset();
 
   const handleOpenCart = useCallback(
@@ -62,7 +60,7 @@ export default function FloatingCartBar({
         data-testid="floating-cart-open"
         aria-label={`Ver carrito, ${itemCount} ${
           itemCount === 1 ? "producto" : "productos"
-        }, total $${formattedSubtotal}`}
+        }, total $${formattedTotal}`}
         onClick={isVisible ? handleOpenCart : undefined}
         className="flex min-w-0 flex-1 cursor-pointer items-center gap-2.5 rounded-full text-left"
       >
@@ -88,35 +86,11 @@ export default function FloatingCartBar({
         </div>
       </button>
 
-      {/* Right: Warm Alabaster Pill CTA. One tap goes straight to checkout. */}
-      <button
-        type="button"
-        data-testid="floating-cart-checkout"
-        aria-label={`Ir al checkout, total $${formattedSubtotal}`}
+      <CartCheckoutPill
+        testId="floating-cart-checkout"
+        formattedTotal={formattedTotal}
         onClick={isVisible ? handleCheckout : undefined}
-        className="flex shrink-0 cursor-pointer items-center gap-2 rounded-full bg-[#f4f3f1] px-4 py-2 text-[#141416] shadow-sm transition duration-200 group-hover:bg-white active:scale-[0.98]"
-      >
-        <span
-          data-testid="floating-cart-subtotal"
-          className="text-sm font-semibold tracking-tight tabular-nums text-[#141416]"
-        >
-          ${formattedSubtotal}
-        </span>
-        <span className="text-xs text-[#141416]/40">·</span>
-        <span className="text-xs font-medium text-[#141416]">Ir a pagar</span>
-        <svg
-          className="size-3.5 text-[#141416] transition-transform duration-200 group-hover:translate-x-0.5"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="2.2"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M5 12h14M12 5l7 7-7 7" />
-        </svg>
-      </button>
+      />
     </div>
   );
 }
