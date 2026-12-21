@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { withTenantTransaction } from "@/db/tenant-transaction";
 import {
   createKioskPaymentSessionSchema,
+  kioskDiscountPreviewSchema,
   type KioskPaymentSessionResponse,
 } from "@/features/payments/domain/kiosk-payment.schemas";
 import {
@@ -100,6 +101,28 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
       const parsed = createKioskPaymentSessionSchema.parse(valid);
       expect(parsed.items).toHaveLength(1);
       expect(parsed.customer.name).toBe("Martín Autoservicio");
+    });
+
+    it("rejects Posnet in both QR sessions and discount previews", () => {
+      const body = {
+        items: [{ catalogItemId: "11111111-1111-4111-8111-111111111111", quantity: 1 }],
+        discountCode: "PROMO10",
+        tender: "posnet",
+      };
+      for (const schema of [createKioskPaymentSessionSchema, kioskDiscountPreviewSchema]) {
+        const result = schema.safeParse(body);
+        expect(result.success).toBe(false);
+        if (!result.success) expect(kioskPaymentErrorResponse(result.error, "corr-test").status).toBe(422);
+      }
+    });
+
+    it.each(["cash", "mercadopago", undefined])("accepts %s in a discount preview", (tender) => {
+      const parsed = kioskDiscountPreviewSchema.parse({
+        items: [{ catalogItemId: "11111111-1111-4111-8111-111111111111", quantity: 1 }],
+        discountCode: "PROMO10",
+        tender,
+      });
+      expect(parsed.tender).toBe(tender);
     });
 
     it("accepts an optional discount code", () => {

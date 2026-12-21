@@ -6,12 +6,19 @@ type AppliedMigration = {
   created_at: string;
 };
 
+// Production ran 0030_add_addon_option_image before it was removed from main.
+// Verify that immutable entry in place, without replaying it on new databases.
+const legacy0030 = {
+  folderMillis: 1794580314923,
+  hash: "28bc1b1d13b3a911556e6ab1f36aa7f460c52e5b123a0defe12087ed303e46c5",
+};
+
 export async function verifyMigrationJournal(input: {
   connectionString: string;
   migrationsFolder?: string;
   requireComplete?: boolean;
 }) {
-  const migrations = readMigrationFiles({
+  const migrations: Array<{ folderMillis: number; hash: string }> = readMigrationFiles({
     migrationsFolder: input.migrationsFolder ?? "./drizzle",
   });
   const pool = new Pool({ connectionString: input.connectionString, max: 1 });
@@ -27,6 +34,14 @@ export async function verifyMigrationJournal(input: {
            order by created_at`,
         )
       : { rows: [] as AppliedMigration[] };
+
+    if (
+      applied.rows[30]?.created_at === String(legacy0030.folderMillis) &&
+      migrations[29]?.folderMillis === 1793286400000 &&
+      migrations[30]?.folderMillis === 1794666714923
+    ) {
+      migrations.splice(30, 0, legacy0030);
+    }
 
     if (applied.rows.length > migrations.length) {
       throw new Error(

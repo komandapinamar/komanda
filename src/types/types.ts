@@ -170,7 +170,7 @@ export type AdminDashboardOrder = {
   discountTotal: string;
   total: string;
   currency: string;
-  tender?: "cash" | "posnet" | null;
+  tender?: "cash" | "posnet" | "mercadopago" | null;
   pickupPin?: string | null;
   scheduledFor?: string | null;
   paymentExpiresAt?: string | null;

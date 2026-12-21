@@ -138,7 +138,7 @@ type TenantOrderResponse = {
   discountTotal: string;
   total: string;
   currency: string;
-  tender?: "cash" | "posnet" | null;
+  tender?: AdminDashboardOrder["tender"];
   pickupPin?: string | null;
   scheduledFor?: string | null;
   paymentExpiresAt?: string | null;

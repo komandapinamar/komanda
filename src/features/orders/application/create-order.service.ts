@@ -83,7 +83,7 @@ export const createDirectOrderSchemaFromItems = z
   .object({
     items: z.array(directOrderItemSchema).min(1).max(100),
     customer: customerSchema.optional().default({ name: "NN" }),
-    tender: z.enum(["cash", "posnet"]).default("cash"),
+    tender: z.literal("cash").default("cash"),
     paymentStatus: z
       .enum(["paid", "pending", "verification_required"])
       .default("paid"),
@@ -298,7 +298,7 @@ export class CreateOrderService {
             lines: linesForDiscount,
             coupon: discount,
             now: new Date(),
-            tender: request.tender === "cash" ? "cash" : "posnet",
+            tender: request.tender,
           });
 
           if (calcResult.isEligible) {
@@ -463,6 +463,7 @@ export class CreateOrderService {
       const { order, created } = await repository.createFromCartSnapshot({
         cart,
         source: "mercadopago_webhook",
+        tender: "mercadopago",
         paymentStatus: "paid",
         customer: attempt.customerSnapshot,
         notes: attempt.notes ?? undefined,

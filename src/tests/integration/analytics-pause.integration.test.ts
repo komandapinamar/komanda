@@ -120,17 +120,37 @@ databaseTest("pauses exclude all channels, cash and menu activity only for this 
     expect(after.kitchenDelays.pendingOrders).toHaveLength(3);
     expect(after.topProducts.byQuantity).toHaveLength(3);
     expect(after.revenueTimeline.reduce((sum, row) => sum + row.ordersCount, 0)).toBe(3);
-    expect(after.tenderBreakdown[0].ordersCount).toBe(3);
+    expect(after.tenderBreakdown).toHaveLength(2);
+    expect(after.tenderBreakdown).toEqual(expect.arrayContaining([
+      expect.objectContaining({ tender: "cash", ordersCount: 2 }),
+      expect.objectContaining({ tender: "mercadopago", ordersCount: 1 }),
+    ]));
+    const online = await service.getDashboardMetrics({ context, filter: { source: "mercadopago_webhook" } });
+    expect(online.tenderBreakdown).toEqual([
+      expect.objectContaining({ tender: "mercadopago", ordersCount: 1 }),
+    ]);
+    expect(online.financial.paidOrdersCount).toBe(1);
     expect((await db.query("select * from orders where tenant_id=$1", [a])).rowCount).toBe(8);
     expect((await db.query("select * from v_analytics_order_items where tenant_id=$1", [a])).rowCount).toBe(3);
+    // Simulate a historical order without enabling this tender for new sales.
+    const legacy = await sale(a, 10, "admin_direct");
+    await db.query("update orders set tender='posnet' where tenant_id=$1 and id=$2", [a, legacy]);
+    const withLegacy = await service.getDashboardMetrics({ context });
+    expect(withLegacy.financial.paidOrdersCount).toBe(4);
+    expect(Number(withLegacy.financial.totalRevenue)).toBe(400);
+    expect(withLegacy.tenderBreakdown).toEqual(expect.arrayContaining(after.tenderBreakdown));
+    expect(withLegacy.tenderBreakdown).toHaveLength(2);
     vi.mocked(administrativeTenantContext).mockResolvedValueOnce(context);
     const csv = await exportOrders(new Request("https://kda.ar/export"), { params: Promise.resolve({ tenantId: a }) });
     expect(csv.status).toBe(200);
     const text = await csv.text();
     expect(text).toContain("item-1");
+    expect(text).toContain('"Mercado Pago"');
+    expect(text).toContain('"Efectivo"');
     expect(text).toContain("item-7");
     expect(text).not.toMatch(/item-[234689]/);
-    expect(text.split("\n")).toHaveLength(4);
+    expect(text).toContain('"10","Posnet (histórico)","paid","1x item-10"');
+    expect(text.split("\n")).toHaveLength(5);
   } finally {
     for (const table of ["storefront_sessions", "storefront_item_events", "cash_register_movements", "cash_shifts",
       "mp_financial_records", "order_lines", "orders", "carts", "tenant_locations"]) {
