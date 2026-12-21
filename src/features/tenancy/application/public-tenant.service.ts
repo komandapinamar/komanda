@@ -27,6 +27,7 @@ import {
   type OpeningHours,
 } from "@/features/tenancy/domain/opening-hours";
 import { fetchTenantReadiness } from "./tenant-readiness.service";
+import { publicOwnerNotice } from "./public-owner";
 
 export class PublicTenantNotFoundError extends Error {}
 
@@ -201,7 +202,7 @@ export class PublicTenantService {
     };
   }
 
-  async catalog(slug: string) {
+  async catalog(slug: string, { includeOwnerNotice = false }: { includeOwnerNotice?: boolean } = {}) {
     const tenant = await this.resolve(slug);
     const context = createVerifiedTenantContext({
       tenantId: tenant.id,
@@ -321,6 +322,7 @@ export class PublicTenantService {
         tenant: {
           name: tenant.name,
           slug: tenant.slug,
+          ...(includeOwnerNotice && { ownerNotice: publicOwnerNotice(tenant) }),
           currency: tenant.currency,
           menuTheme,
           orderingAvailable: eligibility.orderingAvailable,
