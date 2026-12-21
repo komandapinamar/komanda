@@ -21,6 +21,7 @@ export interface ReelsMenuViewProps {
   items: MenuItem[];
   tenantSlug?: string;
   tenantName?: string;
+  ownerNotice?: string;
   orderingAvailable?: boolean;
 }
 
@@ -29,6 +30,7 @@ export default function ReelsMenuView({
   items,
   tenantSlug,
   tenantName,
+  ownerNotice,
   orderingAvailable = true,
 }: ReelsMenuViewProps) {
   const cartContext = useOptionalCart();
@@ -218,6 +220,13 @@ export default function ReelsMenuView({
               Pronto podrás ver y pedir todos los platos de nuestra carta aquí.
             </p>
           </div>
+        )}
+        {ownerNotice && (
+          <footer className={`shrink-0 snap-end px-5 pt-5 text-center text-xs text-[#c2c2cc] ${
+            itemCount > 0 ? "pb-28" : "pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]"
+          }`}>
+            {ownerNotice}
+          </footer>
         )}
       </ReelFeedContainer>
 

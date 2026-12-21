@@ -467,6 +467,16 @@ describe("Menu Theme & Video Asset Foundation (Epic 1)", () => {
       expect(element.type).not.toBe(ReelsMenuView);
     });
 
+    it.each(["classic", "reels"] as const)("passes the public owner notice to the %s menu", async (menuTheme) => {
+      const catalog = createMockCatalog({ menuTheme });
+      catalog.tenant.ownerNotice = "Titular de Mi Resto: EMPRESA EJEMPLO";
+      const lookup = vi.spyOn(PublicTenantService.prototype, "catalog").mockResolvedValue(catalog);
+
+      const element = await Order();
+      expect(lookup).toHaveBeenCalledWith("mi-resto", { includeOwnerNotice: true });
+      expect(element.props.ownerNotice).toBe(catalog.tenant.ownerNotice);
+    });
+
     it("triggers notFound when tenant slug header is missing", async () => {
       mockHeaders.mockResolvedValue(new Headers());
 

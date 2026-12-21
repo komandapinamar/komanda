@@ -169,7 +169,7 @@ function mapCombo(
 }
 
 export async function getPublicCatalog(tenantSlug: string) {
-  return new PublicTenantService().catalog(tenantSlug);
+  return new PublicTenantService().catalog(tenantSlug, { includeOwnerNotice: true });
 }
 
 export async function getPublicTenantsDirectory() {
