@@ -53,7 +53,7 @@ export class BarcodeLookupService {
 
       // Scale EAN-13 (20..29 prefix): lookup weighted PLU in tenant and never call global/external APIs
       if (isScaleEan13Prefix(cleanBarcode)) {
-        const parsedScale = parseScaleEan13(cleanBarcode);
+        const parsedScale = parseScaleEan13(cleanBarcode, context.tenantPreset);
         if (!parsedScale) {
           return { source: "none", suggestion: null };
         }

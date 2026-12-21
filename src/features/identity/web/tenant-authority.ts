@@ -11,6 +11,7 @@ export async function administrativeTenantContext(
   const authority = await coreSessionService().authorizeTenant(token, tenantId);
   return createVerifiedTenantContext({
     tenantId,
+    tenantPreset: authority.membership.tenantPreset,
     correlationId,
     source: "administrative",
     actor: {
