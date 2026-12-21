@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { TenantPreset } from "@/db/schema/platform";
+import { centsToMoney } from "@/features/cart/domain/cart.rules";
 
 export class CatalogRuleViolationError extends Error {}
 
@@ -22,6 +24,7 @@ export function isScaleEan13Prefix(barcode: string): boolean {
 
 export function parseScaleEan13(
   barcode: string,
+  tenantPreset?: TenantPreset,
 ): { pluCode: string; calculatedSubtotal: string } | null {
   const clean = barcode.trim();
   if (!/^(2[0-9])\d{11}$/.test(clean)) return null;
@@ -32,9 +35,10 @@ export function parseScaleEan13(
   if ((10 - (sum % 10)) % 10 !== digits[12]) return null;
   const amountInt = Number.parseInt(clean.slice(7, 12), 10);
   if (amountInt <= 0) return null;
+  const encodedInCents = tenantPreset === "express_retail" && clean.startsWith("22");
   return {
     pluCode: clean.slice(2, 7),
-    calculatedSubtotal: `${amountInt}.00`,
+    calculatedSubtotal: centsToMoney(encodedInCents ? amountInt : amountInt * 100),
   };
 }
 
