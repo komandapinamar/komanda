@@ -1,5 +1,21 @@
 import { expect, it } from "vitest";
-import { summarizeCloudRun } from "../../scripts/cloud-run-metrics";
+import { cloudRunCostDifference, summarizeCloudRun } from "../../scripts/cloud-run-metrics";
+
+it("subtracts decimal billing totals exactly and preserves the direction of the change", () => {
+  expect(cloudRunCostDifference(["0.10", "0.30"])).toBe("0.2");
+  expect(cloudRunCostDifference(["3", "2.999999999"])).toBe("-0.000000001");
+  expect(cloudRunCostDifference(["9007199254740993.009", "9007199254740993.01"])).toBe("0.001");
+  expect(cloudRunCostDifference(["-1.2500", "+0.75"])).toBe("2");
+  expect(cloudRunCostDifference(["-0.00", "0"])).toBe("0");
+  expect(cloudRunCostDifference([])).toBeNull();
+});
+
+it("rejects incomplete, imprecise or malformed billing totals", () => {
+  expect(() => cloudRunCostDifference(["1"])).toThrow(/both/);
+  for (const cost of ["", "NaN", "Infinity", "1e3", "1,2", "0.0000000001"]) {
+    expect(() => cloudRunCostDifference(["2", cost])).toThrow(/decimal/);
+  }
+});
 
 it("compares origin latency without mixing SSE, RSC, unrelated instances or failed requests", () => {
   const request = (path: string, latency: string, status = 200, instanceId = "a") => ({

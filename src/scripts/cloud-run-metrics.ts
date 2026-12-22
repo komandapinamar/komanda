@@ -1,3 +1,24 @@
+// Keep billing amounts exact through subtraction and JSON serialization.
+const costScale = 9;
+
+function parseCost(value: string) {
+  const parts = /^([+-]?)(\d+)(?:\.(\d+))?$/.exec(value.trim());
+  if (!parts || (parts[3]?.length ?? 0) > costScale) {
+    throw new Error("Expected a decimal cost with up to nine fractional digits.");
+  }
+  return BigInt(parts[1] + parts[2] + (parts[3] ?? "").padEnd(costScale, "0"));
+}
+
+export function cloudRunCostDifference(costs: readonly string[]): string | null {
+  if (costs.length === 0) return null;
+  if (costs.length !== 2) throw new Error("Provide both billing totals or neither.");
+  const delta = parseCost(costs[1]) - parseCost(costs[0]);
+  const negative = delta < BigInt(0);
+  const digits = (negative ? -delta : delta).toString().padStart(costScale + 1, "0");
+  const fraction = digits.slice(-costScale).replace(/0+$/, "");
+  return (negative ? "-" : "") + digits.slice(0, -costScale) + (fraction ? "." + fraction : "");
+}
+
 type Log = {
   timestamp?: string;
   labels?: { instanceId?: string };
