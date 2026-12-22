@@ -118,6 +118,14 @@ databaseTest("pauses exclude all channels, cash and menu activity only for this 
     expect(Number(after.financial.mpWaterfall.grossAmount)).toBe(0);
     expect(after.financial.mpWaterfall.releaseSchedule).toHaveLength(0);
     expect(after.kitchenDelays.pendingOrders).toHaveLength(3);
+    const overview = await service.getOverviewMetrics({ context });
+    expect(overview.pendingCount).toBe(after.kitchenDelays.pendingOrders.length);
+    expect(overview.busiestHour).toBe(after.peakHoursHeatmap.busiestHour);
+    expect(overview.weekdayOrders.reduce((a, b) => a + b, 0)).toBe(3);
+    expect(overview.financial.totalRevenue).toBe(after.financial.totalRevenue);
+    expect(overview.financial.avgOrderValue).toBe(after.financial.avgOrderValue);
+    expect(overview.revenueTimeline).toEqual(after.revenueTimeline);
+    expect(overview).not.toHaveProperty("promotions");
     expect(after.topProducts.byQuantity).toHaveLength(3);
     expect(after.revenueTimeline.reduce((sum, row) => sum + row.ordersCount, 0)).toBe(3);
     expect(after.tenderBreakdown).toHaveLength(2);

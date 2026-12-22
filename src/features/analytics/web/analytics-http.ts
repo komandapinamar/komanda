@@ -1,14 +1,25 @@
 import type { DashboardAnalyticsData } from "./analytics-types";
 
-export async function fetchDashboardAnalytics(input: {
+type AnalyticsRequest = {
   tenantId: string;
   from?: string;
   to?: string;
   granularity?: "hour" | "day" | "week" | "month";
   categoryId?: string;
   source?: "all" | "mercadopago_webhook" | "admin_direct";
-}): Promise<DashboardAnalyticsData> {
+};
+
+export function fetchDashboardAnalytics(input: AnalyticsRequest): Promise<DashboardAnalyticsData> {
+  return fetchAnalytics(input);
+}
+
+export function fetchOverviewAnalytics(input: AnalyticsRequest): Promise<import("./overview/shared").OverviewData> {
+  return fetchAnalytics(input, "overview");
+}
+
+async function fetchAnalytics(input: AnalyticsRequest, view?: "overview") {
   const params = new URLSearchParams();
+  if (view) params.set("view", view);
   if (input.from) params.set("from", input.from);
   if (input.to) params.set("to", input.to);
   if (input.granularity) params.set("granularity", input.granularity);

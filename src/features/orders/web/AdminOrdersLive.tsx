@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { connectOrderFeed, type ConnectionState } from "./order-feed";
+import { mergeOrder, reconcileSnapshot, toDashboardOrder } from "./dashboard-order";
+import type { OrderView } from "../infrastructure/order.repository";
 import type {
   AdminDashboardOrder,
-  CustomerInfo,
   OrderStatus,
 } from "@/types/types";
 import {
@@ -17,8 +19,6 @@ const dateFormatter = new Intl.DateTimeFormat("es-AR", {
   dateStyle: "short",
   timeStyle: "short",
 });
-
-type ConnectionState = "connecting" | "live" | "reconnecting";
 
 function formatDate(value: string | null) {
   if (!value) {
@@ -106,52 +106,10 @@ function TenantTransitionButton({
 
 type AdminOrdersLiveProps = {
   initialOrders: AdminDashboardOrder[];
+  initialCursor: string;
   tenantId: string;
   onOrdersChange?: (orders: AdminDashboardOrder[]) => void;
   initialKitchenMode?: boolean;
-};
-
-type TenantOrderLineResponse = {
-  id: string;
-  name: string;
-  quantity: number;
-  unitPrice: string;
-  lineTotal: string;
-  note: string | null;
-  options: Array<{
-    name: string;
-    priceDelta: string;
-    quantity: number;
-  }>;
-};
-
-type TenantOrderResponse = {
-  id: string;
-  purchaseNumber: string | number;
-  fulfillmentStatus: OrderStatus;
-  paymentStatus: "pending" | "paid" | "failed" | "refunded" | "verification_required";
-  customer?: Record<string, unknown>;
-  notes: string | null;
-  source: AdminDashboardOrder["source"];
-  lines: TenantOrderLineResponse[];
-  subtotal: string;
-  discountTotal: string;
-  total: string;
-  currency: string;
-  tender?: AdminDashboardOrder["tender"];
-  pickupPin?: string | null;
-  scheduledFor?: string | null;
-  paymentExpiresAt?: string | null;
-  approvedAt: string | null;
-  deliveredAt: string | null;
-  createdAt: string;
-  updatedAt: string;
-  version: number;
-};
-
-type TenantOrderEvent = {
-  orderId: string;
-  sequence: string;
 };
 
 function isCashPending(order: AdminDashboardOrder): boolean {
@@ -161,44 +119,6 @@ function isCashPending(order: AdminDashboardOrder): boolean {
     order.status !== "cancelled" &&
     order.status !== "delivered"
   );
-}
-
-function toDashboardOrder(order: TenantOrderResponse): AdminDashboardOrder {
-  return {
-    id: order.id,
-    purchaseNumber: String(order.purchaseNumber),
-    status: order.fulfillmentStatus,
-    paymentStatus: order.paymentStatus,
-    customer: (order.customer ?? { name: "Cliente" }) as CustomerInfo,
-    notes: order.notes,
-    source: order.source,
-    lines: order.lines.map((line) => ({
-      id: line.id,
-      name: line.name,
-      quantity: line.quantity,
-      unitPrice: line.unitPrice,
-      lineTotal: line.lineTotal,
-      note: line.note,
-      options: line.options.map((opt) => ({
-        name: opt.name,
-        priceDelta: opt.priceDelta,
-        quantity: opt.quantity,
-      })),
-    })),
-    subtotal: order.subtotal,
-    discountTotal: order.discountTotal,
-    total: order.total,
-    currency: order.currency,
-    tender: order.tender ?? null,
-    pickupPin: order.pickupPin ?? null,
-    scheduledFor: order.scheduledFor ?? null,
-    paymentExpiresAt: order.paymentExpiresAt ?? null,
-    approvedAt: order.approvedAt,
-    deliveredAt: order.deliveredAt,
-    createdAt: order.createdAt,
-    updatedAt: order.updatedAt,
-    version: order.version,
-  };
 }
 
 type CollectCashResult = {
@@ -368,11 +288,14 @@ function CollectCashDialog({
 
 export default function AdminOrdersLive({
   initialOrders,
+  initialCursor,
   tenantId,
   onOrdersChange,
   initialKitchenMode = false,
 }: AdminOrdersLiveProps) {
   const [orders, setOrders] = useState(initialOrders);
+  const [startingCursor] = useState(initialCursor);
+  const feed = useRef<ReturnType<typeof connectOrderFeed> | null>(null);
   const [stageFilter, setStageFilter] = useState<"all" | Exclude<OrderStage, "finished">>("all");
   const [kitchenMode, setKitchenMode] = useState<boolean>(initialKitchenMode);
   const [transitionError, setTransitionError] = useState<string | null>(null);
@@ -393,13 +316,17 @@ export default function AdminOrdersLive({
     useState<AdminDashboardOrder | null>(null);
 
   const handleCollected = (orderId: string, version?: number) => {
+    if (version === undefined) {
+      feed.current?.refresh(orderId);
+      return;
+    }
     setOrders((current) =>
       current.map((candidate) =>
-        candidate.id === orderId
+        candidate.id === orderId && version > (candidate.version ?? 0)
           ? {
               ...candidate,
               paymentStatus: "paid" as const,
-              version: version ?? candidate.version,
+              version,
             }
           : candidate,
       ),
@@ -408,77 +335,34 @@ export default function AdminOrdersLive({
   };
 
   useEffect(() => {
-    setOrders(initialOrders);
-  }, [initialOrders]);
-
-  useEffect(() => {
     onOrdersChange?.(orders);
   }, [orders, onOrdersChange]);
 
   useEffect(() => {
-    let isActive = true;
-    const eventSource = new EventSource(
-      `/api/v1/tenants/${tenantId}/orders/events`,
-    );
-
-    eventSource.onopen = () => {
-      if (!isActive) {
-        return;
-      }
-
-      setConnectionState("live");
-    };
-
-    const handleOrderEvent = (event: MessageEvent<string>) => {
-      if (!isActive) {
-        return;
-      }
-
-      try {
-        const payload = JSON.parse(event.data) as TenantOrderEvent;
-        void fetch(`/api/v1/tenants/${tenantId}/orders/${payload.orderId}`, {
-            cache: "no-store",
-          })
-            .then((response) => {
-              if (!response.ok) throw new Error("Failed to refresh order.");
-              return response.json() as Promise<TenantOrderResponse>;
-            })
-            .then((order) => {
-              if (!isActive) return;
-              const dashboardOrder = toDashboardOrder(order);
-              setOrders((current) => {
-                const rest = current.filter(({ id }) => id !== dashboardOrder.id);
-                return [dashboardOrder, ...rest].sort((left, right) =>
-                  right.updatedAt.localeCompare(left.updatedAt),
-                );
-              });
-              setLastUpdatedAt(new Date().toISOString());
-            })
-            .catch((error) => {
-              console.error("[admin-dashboard] Failed to refresh order.", error);
-            });
-        setConnectionState("live");
-      } catch (error) {
-        console.error("[admin-dashboard] Failed to parse orders stream payload.", error);
-      }
-    };
-    eventSource.onmessage = handleOrderEvent;
-    eventSource.addEventListener("order", handleOrderEvent);
-
-    eventSource.onerror = () => {
-      if (!isActive) {
-        return;
-      }
-
-      setConnectionState("reconnecting");
-    };
-
+    const subscription = connectOrderFeed({
+      eventsUrl: `/api/v1/tenants/${tenantId}/orders/events`,
+      ordersUrl: `/api/v1/tenants/${tenantId}/orders`,
+      initialCursor: startingCursor,
+      connection: setConnectionState,
+      detail: (order) => {
+        setOrders((current) => mergeOrder(current, order));
+        setLastUpdatedAt(new Date().toISOString());
+      },
+      snapshot: (page) => {
+        setOrders((current) => reconcileSnapshot(current, page));
+        setLastUpdatedAt(new Date().toISOString());
+      },
+    });
+    feed.current = subscription;
     return () => {
-      isActive = false;
-      eventSource.removeEventListener("order", handleOrderEvent);
-      eventSource.close();
+      feed.current = null;
+      subscription.close();
     };
-  }, [tenantId]);
+  }, [tenantId, startingCursor]);
+
+  useEffect(() => {
+    feed.current?.acceptSnapshot(initialOrders, initialCursor);
+  }, [initialOrders, initialCursor]);
 
   const transitionTenantOrder = async (order: AdminDashboardOrder) => {
     if (!order.version) return;
@@ -501,20 +385,12 @@ export default function AdminOrdersLive({
       if (!response.ok) {
         const problem = await response.json().catch(() => null) as { detail?: string } | null;
         if (response.status === 409) {
-          const refresh = await fetch(`/api/v1/tenants/${tenantId}/orders/${order.id}`, { cache: "no-store" });
-          if (refresh.ok) {
-            const latest = toDashboardOrder(await refresh.json() as TenantOrderResponse);
-            setOrders((current) => current.map((candidate) => candidate.id === latest.id ? latest : candidate));
-          }
+          feed.current?.refresh(order.id);
         }
         throw new Error(problem?.detail || "No se pudo actualizar el pedido. Revisá su estado e intentá nuevamente.");
       }
-      const updated = toDashboardOrder((await response.json()) as TenantOrderResponse);
-      setOrders((current) =>
-        current.map((candidate) =>
-          candidate.id === updated.id ? updated : candidate,
-        ),
-      );
+      const updated = toDashboardOrder((await response.json()) as OrderView);
+      setOrders((current) => mergeOrder(current, updated));
       setLastUpdatedAt(new Date().toISOString());
     } catch (error) {
       setTransitionError(error instanceof Error ? error.message : "Error de conexión al actualizar el pedido.");

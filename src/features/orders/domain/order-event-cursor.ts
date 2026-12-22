@@ -23,7 +23,7 @@ export function resolveEventCursor(input: {
 }
 
 export function formatResetEvent(input: {
-  reason: "malformed" | "ahead";
+  reason: "malformed" | "ahead" | "gap";
   head: bigint | string;
 }) {
   const head =

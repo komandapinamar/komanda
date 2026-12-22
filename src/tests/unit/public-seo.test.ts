@@ -4,7 +4,10 @@ import { getPublicCatalog } from "@/features/shop/menu/services/menu.service";
 import { PublicTenantNotFoundError } from "@/features/tenancy/application/public-tenant.service";
 import robots from "@/app/robots";
 import sitemap from "@/app/sitemap";
-import Home from "@/app/page";
+import { NextRequest } from "next/server";
+import { proxy } from "@/proxy";
+import { storefrontEntryUrl } from "@/features/tenancy/utils/storefront-url";
+import { storefrontSeoUrl } from "@/lib/config/public-seo";
 import { generateMetadata as menuMetadata } from "@/app/(shop)/order/page";
 
 vi.mock("next/headers", () => ({ headers: vi.fn() }));
@@ -46,6 +49,12 @@ describe("public search metadata", () => {
     return () => vi.unstubAllEnvs();
   });
 
+  it("sends new Business QR codes and directory links to the published menu", () => {
+    const root = storefrontSeoUrl("refill", "/");
+    expect(storefrontEntryUrl(root, true)).toBe("https://refill.kda.ar/order");
+    expect(storefrontEntryUrl(root, false)).toBe("https://refill.kda.ar/");
+  });
+
   it("advertises only canonical platform pages on the platform host", async () => {
     expect((await robots()).sitemap).toBe("https://kda.ar/sitemap.xml");
     expect(await sitemap()).toEqual([
@@ -73,7 +82,15 @@ describe("public search metadata", () => {
     useHost("refill");
     vi.mocked(getPublicCatalog).mockResolvedValue({ ...catalog, orderingAvailable: false });
 
-    await expect(Home()).rejects.toMatchObject({ digest: expect.stringContaining(";/order;") });
+    const request = new NextRequest("https://refill.kda.ar/?view=list", {
+      headers: { host: "refill.kda.ar" },
+    });
+    const response = proxy(request);
+    expect(response.headers.get("x-middleware-rewrite")).toBe("https://refill.kda.ar/order?view=list&entry=printed");
+    expect(response.headers.has("location")).toBe(false);
+    expect(response.headers.has("cache-control")).toBe(false);
+    expect(getPublicCatalog).not.toHaveBeenCalled();
+    expect((await menuMetadata()).description).toContain("Consultá la carta");
   });
 
   it("keeps unknown and empty storefronts out of the sitemap", async () => {

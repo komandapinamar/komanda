@@ -16,7 +16,7 @@ import styles from "./TenantAdminNav.module.css";
 import { MenuQr } from "@/features/catalog/web/MenuQr";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 export type TenantAdminNavItem = {
   href: string;
@@ -49,6 +49,7 @@ export function TenantAdminNav({
   email: string;
 }) {
   const rail = useRef<HTMLElement>(null);
+  const [intent, setIntent] = useState<string | null>(null);
   function closeMenus() {
     rail.current?.querySelectorAll("details[open]").forEach(details => details.removeAttribute("open"));
   }
@@ -107,6 +108,9 @@ export function TenantAdminNav({
                 ? pathname === path
                 : matchesCurrentPath(pathname, path),
             );
+            // Opt into Next's partial prefetch up to loading.tsx only on intent.
+            const frequent = item.exact || /\/(orders|catalog)$/.test(item.href);
+            const prepare = () => { if (frequent && !active) setIntent(item.href); };
             const Icon = item.exact
               ? RiHome5Line
               : (icons[item.href.split("/").pop() as keyof typeof icons] ??
@@ -115,7 +119,9 @@ export function TenantAdminNav({
               <Link
                 key={item.href}
                 href={item.href}
-                prefetch={false}
+                prefetch={intent === item.href && !active ? null : false}
+                onMouseEnter={prepare}
+                onFocus={prepare}
                 title={item.label}
                 aria-label={item.label}
                 aria-current={active ? "page" : undefined}

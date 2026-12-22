@@ -267,6 +267,20 @@
       "when": 1797559200000,
       "tag": "0038_mercadopago_tender",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797897600000,
+      "tag": "0039_storefront_publication",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797897601000,
+      "tag": "0040_storefront_purge",
+      "breakpoints": true
     }
   ]
 }

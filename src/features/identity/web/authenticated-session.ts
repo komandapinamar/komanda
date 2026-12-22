@@ -1,4 +1,3 @@
-import { cookies } from "next/headers";
 import { SessionService } from "@/features/identity/application/session.service";
 import { DatabaseSessionRepository } from "@/features/identity/infrastructure/session.repository";
 import {
@@ -7,10 +6,10 @@ import {
 } from "@/features/identity/web/session-cookie";
 
 export async function sessionTokenFromRequest(request: Request) {
-  const cookieStore = await cookies();
-  return (
-    bearerToken(request) ?? cookieStore.get(SESSION_COOKIE_NAME)?.value ?? null
-  );
+  const token = bearerToken(request);
+  if (token) return token;
+  const { cookies } = await import("next/headers");
+  return (await cookies()).get(SESSION_COOKIE_NAME)?.value ?? null;
 }
 
 export function coreSessionService() {

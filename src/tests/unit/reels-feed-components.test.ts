@@ -260,6 +260,20 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
   });
 
   describe("ReelsMenuView Full Assembly", () => {
+    it("prioritizes just the first foreground photo, leaving backdrops and later cards lazy", () => {
+      const html = renderToStaticMarkup(React.createElement(ReelsMenuView, {
+        categories: [mockCategory1],
+        items: [mockItemWithoutVideo, { ...mockItemWithoutVideo, documentId: "next", name: "Siguiente" }],
+        tenantSlug: "mi-resto",
+      }));
+      const photos = html.match(/<img[^>]+>/gi) ?? [];
+      expect(photos).toHaveLength(4);
+      const prioritized = photos.filter((photo) => /fetchpriority="high"/i.test(photo));
+      expect(prioritized).toHaveLength(1);
+      expect(prioritized[0]).toContain('alt="' + mockItemWithoutVideo.name + '"');
+      expect(photos.filter((photo) => photo.includes('loading="lazy"'))).toHaveLength(3);
+    });
+
     it("assembles ReelFeedContainer, ReelsCategoryNav, and ReelItems", () => {
       const categories = [mockCategory1, mockCategory2];
       const items = [mockItemWithVideo, mockItemWithoutVideo];

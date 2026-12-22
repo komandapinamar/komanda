@@ -1,6 +1,8 @@
 import { defineConfig, devices } from "@playwright/test";
 
 const baseURL = process.env.PLAYWRIGHT_BASE_URL ?? "http://localhost:3000";
+const isolatedStorage = process.env.KOMANDA_ENV === "test" &&
+  process.env.DATABASE_TEST_INTEGRATION === "1" && !process.env.OBJECT_STORAGE_BUCKET;
 const webServerReadyURL = new URL("/login", baseURL).toString();
 
 export default defineConfig({
@@ -46,6 +48,16 @@ export default defineConfig({
         env: {
           ...process.env,
           KOMANDA_TEST_MODE: "1",
+          // Only the isolated browser suite uses the loopback object fixture.
+          ...(isolatedStorage ? {
+            OBJECT_STORAGE_PROVIDER: "s3",
+            OBJECT_STORAGE_BUCKET: "private-fixture",
+            OBJECT_STORAGE_REGION: "us-east-1",
+            OBJECT_STORAGE_ENDPOINT: "http://127.0.0.1:39284",
+            OBJECT_STORAGE_FORCE_PATH_STYLE: "true",
+            OBJECT_STORAGE_ACCESS_KEY_ID: "test-only",
+            OBJECT_STORAGE_SECRET_ACCESS_KEY: "test-only",
+          } : {}),
         },
       },
 });

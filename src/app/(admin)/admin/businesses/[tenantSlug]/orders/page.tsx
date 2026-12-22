@@ -5,46 +5,8 @@ import { requireBackofficeTenant } from "@/features/identity/web/admin-render-se
 import { backofficePath } from "@/features/tenancy/web/backoffice-path";
 import { canAccess } from "@/lib/authorization/permissions";
 import { OrderQueryService } from "@/features/orders/application/order-query.service";
-import type { OrderView } from "@/features/orders/infrastructure/order.repository";
+import { toDashboardOrder } from "@/features/orders/web/dashboard-order";
 import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
-import type { AdminDashboardOrder, CustomerInfo } from "@/types/types";
-
-function toDashboardOrder(order: OrderView): AdminDashboardOrder {
-  return {
-    id: order.id,
-    purchaseNumber: order.purchaseNumber,
-    status: order.fulfillmentStatus,
-    paymentStatus: order.paymentStatus,
-    customer: order.customer as CustomerInfo,
-    notes: order.notes,
-    source: order.source,
-    lines: order.lines.map((line) => ({
-      id: line.id,
-      name: line.name,
-      quantity: line.quantity,
-      unitPrice: line.unitPrice,
-      lineTotal: line.lineTotal,
-      note: line.note,
-      options: line.options.map((opt) => ({
-        name: opt.name,
-        priceDelta: opt.priceDelta,
-        quantity: opt.quantity,
-      })),
-    })),
-    subtotal: order.subtotal,
-    discountTotal: order.discountTotal,
-    total: order.total,
-    currency: order.currency,
-    tender: order.tender ?? null,
-    pickupPin: order.pickupPin ?? null,
-    paymentExpiresAt: order.paymentExpiresAt ?? null,
-    approvedAt: order.approvedAt,
-    deliveredAt: order.deliveredAt,
-    createdAt: order.createdAt,
-    updatedAt: order.updatedAt,
-    version: order.version,
-  };
-}
 
 export default async function TenantOrdersPage({
   params,
@@ -75,7 +37,7 @@ export default async function TenantOrdersPage({
       role: authority.membership.role,
     },
   });
-  const page = await new OrderQueryService().list({ context });
+  const page = await new OrderQueryService().snapshot(context);
 
   return (
     <main className="mx-auto max-w-6xl space-y-6 px-4 py-8 sm:px-6">
@@ -104,6 +66,7 @@ export default async function TenantOrdersPage({
       <OrdersShell
         tenantId={tenantId}
         initialOrders={page.data.map(toDashboardOrder)}
+        initialCursor={page.eventCursor}
       />
     </main>
   );

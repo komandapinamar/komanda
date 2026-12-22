@@ -4,8 +4,19 @@ import {
   formatResetEvent,
   resolveEventCursor,
 } from "@/features/orders/domain/order-event-cursor";
-import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
+import { authorizeTenantSession } from "@/features/identity/web/tenant-authority";
+import { SESSION_COOKIE_NAME } from "@/features/identity/web/session-cookie";
+import { orderErrorResponse } from "@/features/orders/web/order-http";
 import { shutdownManager } from "@/lib/runtime/shutdown";
+
+// POS sends the Core session as a bearer token. Browser EventSource uses the
+// same session in an HTTP-only cookie, whose value is unescaped base64url.
+function streamToken(headers: { authorization?: string; cookie?: string }) {
+  if (headers.authorization) return /^Bearer\s+([^\s]+)$/i.exec(headers.authorization)?.[1] ?? null;
+  const prefix = SESSION_COOKIE_NAME + "=";
+  return headers.cookie?.split(";").map((value) => value.trim())
+    .find((value) => value.startsWith(prefix))?.slice(prefix.length) ?? null;
+}
 
 export const orderEventsRoutes: FastifyPluginAsync = async (fastify) => {
   fastify.get<{
@@ -15,12 +26,14 @@ export const orderEventsRoutes: FastifyPluginAsync = async (fastify) => {
     const { tenantId } = request.params;
     const correlationId = request.correlationId;
 
-    const context = createVerifiedTenantContext({
-      tenantId,
-      correlationId,
-      source: "administrative",
-      actor: { kind: "service", serviceId: "fastify:orders-sse" },
-    });
+    let context;
+    try {
+      context = await authorizeTenantSession(streamToken(request.headers), tenantId, correlationId);
+    } catch (error) {
+      const response = orderErrorResponse(error, correlationId);
+      return reply.status(response.status).header("Cache-Control", "private, no-store")
+        .type("application/problem+json").send(await response.json());
+    }
 
     let lastEventId: string | null =
       (request.headers["last-event-id"] as string | undefined) ??
@@ -29,7 +42,7 @@ export const orderEventsRoutes: FastifyPluginAsync = async (fastify) => {
 
     reply.raw.writeHead(200, {
       "Content-Type": "text/event-stream; charset=utf-8",
-      "Cache-Control": "no-cache, no-transform",
+      "Cache-Control": "private, no-store, no-transform",
       Connection: "keep-alive",
       "X-Accel-Buffering": "no",
       "X-Correlation-Id": correlationId,
@@ -65,12 +78,16 @@ export const orderEventsRoutes: FastifyPluginAsync = async (fastify) => {
 
     const service = new OrderQueryService();
 
-    const runPoll = async () => {
+    const runPoll = async (initialHead?: bigint) => {
       if (closed || isPolling) return;
       isPolling = true;
       try {
         const events = await service.eventsAfter({ context, lastEventId });
         if (closed) return;
+        if (!events.length && initialHead !== undefined && BigInt(lastEventId || "0") < initialHead) {
+          lastEventId = initialHead.toString();
+          reply.raw.write(formatResetEvent({ reason: "gap", head: initialHead }));
+        }
         for (const event of events) {
           lastEventId = event.sequence;
           reply.raw.write(
@@ -99,8 +116,9 @@ export const orderEventsRoutes: FastifyPluginAsync = async (fastify) => {
 
     // A malformed or ahead-of-log cursor opens a valid stream but can never
     // deliver events. Signal the client to resync and continue from head.
+    let head: bigint;
     try {
-      const head = await service.eventsHead({ context });
+      head = await service.eventsHead({ context });
       if (closed) return;
       const resolution = resolveEventCursor({ raw: lastEventId, head });
       if (resolution.kind === "reset") {
@@ -121,7 +139,7 @@ export const orderEventsRoutes: FastifyPluginAsync = async (fastify) => {
       return;
     }
 
-    await runPoll();
+    await runPoll(head);
 
     if (!closed) {
       scheduleNextPoll(2000);

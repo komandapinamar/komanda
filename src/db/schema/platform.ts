@@ -44,6 +44,15 @@ export const tenants = pgTable(
     name: text("name").notNull(),
     slug: text("slug").notNull(),
     normalizedSlug: text("normalized_slug").notNull(),
+    catalogRevision: bigint("catalog_revision", { mode: "number" }).default(1).notNull(),
+    storefrontPurgeToken: uuid("storefront_purge_token"),
+    publicDirectoryEntry: jsonb("public_directory_entry").$type<{
+      locationName: string;
+      address: unknown;
+      openingHours: unknown;
+      contactPhone: string | null;
+      categoriesCount: number;
+    }>(),
     analyticsExclusions: timestampRanges("analytics_exclusions")
       .default(sql`'{}'::tstzmultirange`)
       .notNull(),

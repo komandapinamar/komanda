@@ -6,19 +6,14 @@ import { withTenantTransaction } from "@/db/tenant-transaction";
 import { CartRepository } from "@/features/cart/infrastructure/cart.repository";
 import {
   CartRevalidationError,
-  centsToMoney,
   moneyToCents,
-  revalidateCartSelection,
 } from "@/features/cart/domain/cart.rules";
 import {
   IntegrationRepository,
   PaymentAttemptIdempotencyConflictError,
 } from "@/features/payments/infrastructure/integration.repository";
-import {
-  CouponTenderMismatchError,
-  evaluateCouponEligibility,
-} from "@/features/discounts/domain/discount.rules";
-import { DiscountRepository } from "@/features/discounts/infrastructure/discount.repository";
+import { currentOrderingState } from "@/features/tenancy/application/ordering-state";
+import { revalidateCheckout } from "@/features/cart/application/revalidate-checkout";
 import {
   PublicTenantService,
   type PublicTenant,
@@ -27,7 +22,6 @@ import { IdempotencyService } from "@/lib/idempotency/idempotency.service";
 import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
 import { normalizeWhatsAppRecipient } from "@/features/orders/domain/whatsapp-consent";
 import {
-  OrderSchedulingError,
   validateScheduledPickupTime,
 } from "@/features/orders/domain/order-scheduling";
 import type { MercadoPagoTokens } from "@/features/payments/infrastructure/mercadopago-oauth.client";
@@ -503,10 +497,10 @@ export class PaymentSessionService {
           };
         }
 
-        const cart = await new CartRepository(
-          transaction,
-          input.tenant.id,
-        ).find(input.cartId);
+        const schedule = await currentOrderingState(transaction, input.tenant);
+        if (!schedule) throw new PaymentSessionConflictError("Online ordering is unavailable.");
+        const repository = new CartRepository(transaction, input.tenant.id);
+        const cart = await repository.find(input.cartId);
 
         if (
           !cart ||
@@ -528,72 +522,15 @@ export class PaymentSessionService {
           throw new PaymentSessionConflictError("Cart is not payable.");
         }
 
-        if (cart.appliedDiscountCodeId) {
-          const discount = await new DiscountRepository(
-            transaction,
-            input.tenant.id,
-          ).findById(cart.appliedDiscountCodeId);
-
-          if (discount) {
-            const applicableSubtotalCents = cart.lines.reduce(
-              (sum, line) => sum + moneyToCents(line.lineTotal),
-              0,
-            );
-            const eligibility = evaluateCouponEligibility(
-              discount,
-              applicableSubtotalCents,
-              this.now(),
-              "mercadopago",
-            );
-            if (!eligibility.isEligible) {
-              if (eligibility.ineligibilityReason === "COUPON_TENDER_MISMATCH") {
-                throw new CouponTenderMismatchError();
-              }
-              throw new PaymentSessionConflictError(
-                `El cupón aplicado ya no es válido (${eligibility.ineligibilityReason}). Quitá el cupón y reintentá.`,
-              );
-            }
+        const now = this.now();
+        const scheduledDate = validateScheduledPickupTime(input.request.scheduledFor, { now, ...schedule });
+        try {
+          await revalidateCheckout(transaction, repository, input.tenant, cart, "mercadopago", now);
+        } catch (error) {
+          if (error instanceof CartRevalidationError) {
+            throw new PaymentSessionConflictError(error.message);
           }
-        }
-
-        for (const line of cart.lines) {
-          const kind = line.itemId ? "item" : "combo";
-          const resourceId = line.itemId ?? line.comboId;
-          if (!resourceId) {
-            throw new PaymentSessionConflictError(
-              "Cart line has no catalog resource.",
-            );
-          }
-          const catalog = await new CartRepository(
-            transaction,
-            input.tenant.id,
-          ).loadSelection(kind, resourceId);
-          if (!catalog || catalog.currency !== cart.currency) {
-            throw new PaymentSessionConflictError(
-              "Cart catalog resource is unavailable.",
-            );
-          }
-          try {
-            const current = revalidateCartSelection(
-              {
-                kind,
-                resourceId,
-                quantity: line.quantity,
-                optionIds: line.options.flatMap((option) =>
-                  option.addonOptionId ? [option.addonOptionId] : [],
-                ),
-              },
-              catalog,
-            );
-            if (centsToMoney(current.unitPriceCents) !== line.unitPriceSnapshot) {
-              throw new PaymentSessionConflictError("Cart price changed.");
-            }
-          } catch (error) {
-            if (error instanceof CartRevalidationError) {
-              throw new PaymentSessionConflictError(error.message);
-            }
-            throw error;
-          }
+          throw error;
         }
 
         const existingAttempt = await integrations.findActiveByCartId(cart.id);
@@ -602,15 +539,6 @@ export class PaymentSessionService {
             "A payment session already exists for this cart.",
           );
         }
-
-        const scheduledDate = validateScheduledPickupTime(
-          input.request.scheduledFor,
-          {
-            now: this.now(),
-            openingHours: input.tenant.openingHours,
-            timezone: input.tenant.timezone,
-          },
-        );
 
         let attempt;
         try {

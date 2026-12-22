@@ -4,7 +4,7 @@
 # Komanda Core — imagen unica, tres roles.
 #
 # El mismo artefacto corre como:
-#   web               -> npm run start          (Next.js, puerto 3000)
+#   web               -> next start             (Next.js, puerto 3000)
 #   fastify           -> npm run start:fastify  (SSE/print/health, puerto 3001)
 #   worker            -> npm run outbox:dispatch / payments:reconcile
 #
@@ -41,4 +41,5 @@ COPY --from=deps /app/node_modules ./node_modules
 COPY --from=build /app/.next ./.next
 COPY . .
 EXPOSE 3000 3001
-CMD ["npm", "run", "start"]
+# Start the installed Next CLI directly so Node receives signals as PID 1.
+CMD ["node", "./node_modules/.bin/next", "start"]

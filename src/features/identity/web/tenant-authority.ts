@@ -7,6 +7,14 @@ export async function administrativeTenantContext(
   correlationId: string,
 ) {
   const token = await sessionTokenFromRequest(request);
+  return authorizeTenantSession(token, tenantId, correlationId);
+}
+
+export async function authorizeTenantSession(
+  token: string | null,
+  tenantId: string,
+  correlationId: string,
+) {
   if (!token) throw new Error("INVALID_SESSION");
   const authority = await coreSessionService().authorizeTenant(token, tenantId);
   return createVerifiedTenantContext({

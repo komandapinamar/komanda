@@ -161,7 +161,7 @@ export async function POST(request: Request, context: RouteContext) {
 
     return Response.json(order, {
       status: 201,
-      headers: { "X-Correlation-Id": correlationId },
+      headers: { "Cache-Control": "private, no-store", "X-Correlation-Id": correlationId },
     });
   } catch (error) {
     return cashOrderErrorResponse(error, correlationId);

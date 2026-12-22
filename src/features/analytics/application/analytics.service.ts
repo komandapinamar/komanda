@@ -1,7 +1,7 @@
 import { parseConfirmedLocation } from "@/features/directory/utils/directory-maps";
 import { randomUUID } from "node:crypto";
 import { and, eq, sql } from "drizzle-orm";
-import { withTenantTransaction } from "@/db/tenant-transaction";
+import { withTenantTransaction, type TenantTransaction } from "@/db/tenant-transaction";
 import { cashShifts, tenantLocations, tenantOrders } from "@/db/schema";
 import {
   PublicTenantService,
@@ -55,6 +55,20 @@ function publicContext(tenant: PublicTenant) {
   });
 }
 
+type MetricsInput = {
+  context: TenantContext;
+  filter?: Partial<AnalyticsDateFilterInput>;
+};
+
+function metricsRange(input: MetricsInput) {
+  requireTenantRole(input.context, "owner");
+  const filter = analyticsDateFilterSchema.parse(input.filter ?? {});
+  const now = new Date();
+  const to = filter.to ? new Date(filter.to) : now;
+  const from = filter.from ? new Date(filter.from) : new Date(now.getTime() - 7 * 86_400_000);
+  return { filter, from, to };
+}
+
 export class AnalyticsService {
   constructor(private readonly tenants = new PublicTenantService()) {}
 
@@ -100,41 +114,59 @@ export class AnalyticsService {
     });
   }
 
-  async getDashboardMetrics(input: {
-    context: TenantContext;
-    filter?: Partial<AnalyticsDateFilterInput>;
-  }) {
-    requireTenantRole(input.context, "owner");
+  private async metricsContext(transaction: TenantTransaction, input: MetricsInput) {
+    let location: ReturnType<typeof parseConfirmedLocation> = null;
+    let locationId = input.context.locationId;
+    if (!locationId) {
+      const [loc] = await transaction
+        .select({ id: tenantLocations.id, address: tenantLocations.address })
+        .from(tenantLocations)
+        .where(
+          and(
+            eq(tenantLocations.tenantId, input.context.tenantId),
+            eq(tenantLocations.isPrimary, true),
+            eq(tenantLocations.status, "active"),
+          ),
+        )
+        .limit(1);
+      locationId = loc?.id;
+      location = parseConfirmedLocation(loc?.address);
+    }
 
-    const filter = analyticsDateFilterSchema.parse(input.filter ?? {});
-    const now = new Date();
-    const to = filter.to ? new Date(filter.to) : now;
-    // Default to last 7 days if not specified
-    const from = filter.from ? new Date(filter.from) : new Date(now.getTime() - 7 * 24 * 60 * 60 * 1000);
+    const { analyticsPaused, mpAnalyticsPaused } = await analyticsState(transaction, input.context.tenantId);
+    const analyticsRepo = new AnalyticsRepository(transaction, input.context.tenantId);
+    const billingRepo = new BillingRepository(transaction, input.context.tenantId);
 
+    return { location, locationId, analyticsPaused, mpAnalyticsPaused, analyticsRepo, billingRepo };
+  }
+
+  async getOverviewMetrics(input: MetricsInput) {
+    const { filter, from, to } = metricsRange(input);
     return withTenantTransaction(input.context, async (transaction) => {
-      let location: ReturnType<typeof parseConfirmedLocation> = null;
-      let locationId = input.context.locationId;
-      if (!locationId) {
-        const [loc] = await transaction
-          .select({ id: tenantLocations.id, address: tenantLocations.address })
-          .from(tenantLocations)
-          .where(
-            and(
-              eq(tenantLocations.tenantId, input.context.tenantId),
-              eq(tenantLocations.isPrimary, true),
-              eq(tenantLocations.status, "active"),
-            ),
-          )
-          .limit(1);
-        locationId = loc?.id;
-        location = parseConfirmedLocation(loc?.address);
-      }
+      const { location, locationId, analyticsPaused, analyticsRepo, billingRepo } =
+        await this.metricsContext(transaction, input);
+      const summary = await analyticsRepo.getOverviewStats({ from, to, locationId, source: filter.source });
+      const revenueTimeline = await billingRepo.getRevenueTimeline(
+        from,
+        to,
+        filter.granularity === "hour" ? "hour" : "day",
+        filter.source,
+      );
+      return {
+        ...summary,
+        location,
+        analyticsPaused,
+        dateRange: { from: from.toISOString(), to: to.toISOString(), granularity: filter.granularity },
+        revenueTimeline,
+      };
+    });
+  }
 
-      const { analyticsPaused, mpAnalyticsPaused } = await analyticsState(transaction, input.context.tenantId);
-      const analyticsRepo = new AnalyticsRepository(transaction, input.context.tenantId);
-      const billingRepo = new BillingRepository(transaction, input.context.tenantId);
-
+  async getDashboardMetrics(input: MetricsInput) {
+    const { filter, from, to } = metricsRange(input);
+    return withTenantTransaction(input.context, async (transaction) => {
+      const { location, locationId, analyticsPaused, mpAnalyticsPaused, analyticsRepo, billingRepo } =
+        await this.metricsContext(transaction, input);
       const dwellMetrics = await analyticsRepo.getDwellMetrics(from, to);
       const dwellTimeline = await analyticsRepo.getDwellTimeline(
         from,

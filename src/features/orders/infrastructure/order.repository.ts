@@ -1,7 +1,9 @@
+import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
 import {
   carts,
   catalogItems,
+  comboItems,
   orderEvents,
   orderLineOptions,
   orderLines,
@@ -110,7 +112,7 @@ function dateToIso(value: Date | null) {
 function serializeOrder(
   order: OrderRecord,
   lines: OrderLineRecord[],
-  options: OrderLineOptionRecord[],
+  optionsByLine: ReadonlyMap<string, OrderLineOptionRecord[]>,
 ): OrderView {
   return {
     id: order.id,
@@ -136,8 +138,7 @@ function serializeOrder(
       lineTotal: line.lineTotal,
       imageUrl: line.imageUrl,
       note: line.note,
-      options: options
-        .filter((option) => option.orderLineId === line.id)
+      options: (optionsByLine.get(line.id) ?? [])
         .map((option) => ({
           id: option.id,
           addonGroupId: option.addonGroupId,
@@ -304,7 +305,7 @@ export class OrderRepository {
       .orderBy(...orderByClause)
       .limit(limit + 1);
     const page = rows.slice(0, limit);
-    const orders = await Promise.all(page.map((order) => this.hydrate(order)));
+    const orders = await this.hydrateMany(page);
     const last = page.at(-1);
     return {
       data: orders,
@@ -332,13 +333,14 @@ export class OrderRepository {
     }
 
     const [cartCheck] = await this.transaction
-      .select({ status: carts.status })
+      .select({ status: carts.status, version: carts.version })
       .from(carts)
       .where(
         and(eq(carts.tenantId, this.tenantId), eq(carts.id, input.cart.id)),
       )
-      .limit(1);
-    if (!cartCheck || cartCheck.status === "converted") {
+      .limit(1)
+      .for("update");
+    if (!cartCheck || cartCheck.status === "converted" || cartCheck.version !== input.cart.version) {
       throw new OrderConflictError("Cart is already converted to an order.");
     }
 
@@ -416,72 +418,89 @@ export class OrderRepository {
 
     if (!order) throw new Error("Failed to create order.");
 
-    for (const cartLine of input.cart.lines) {
-      const lineItemType = (cartLine as { itemType?: "unit" | "weighted" }).itemType ?? "unit";
-      if (cartLine.itemId && lineItemType !== "weighted") {
-        const deducted = await this.transaction
-          .update(catalogItems)
-          .set({
-            stockQuantity: sql`${catalogItems.stockQuantity} - ${cartLine.quantity}`,
-            updatedAt: now,
-          })
-          .where(
-            and(
-              eq(catalogItems.tenantId, this.tenantId),
-              eq(catalogItems.id, cartLine.itemId),
-              eq(catalogItems.trackStock, true),
-              sql`${catalogItems.stockQuantity} >= ${cartLine.quantity}`,
-            ),
-          )
-          .returning({ id: catalogItems.id });
-
-        const [itemCheck] = await this.transaction
-          .select({ trackStock: catalogItems.trackStock })
-          .from(catalogItems)
-          .where(
-            and(
-              eq(catalogItems.tenantId, this.tenantId),
-              eq(catalogItems.id, cartLine.itemId),
-            ),
-          )
-          .limit(1);
-
-        if (itemCheck?.trackStock && deducted.length === 0) {
-          throw new OrderConflictError(`INSUFFICIENT_STOCK: ${cartLine.nameSnapshot}`);
-        }
-      }
-
-      const [line] = await this.transaction
-        .insert(orderLines)
-        .values({
-          tenantId: this.tenantId,
-          orderId: order.id,
-          sourceItemId: cartLine.itemId,
-          sourceComboId: cartLine.comboId,
-          itemType: lineItemType,
-          name: cartLine.nameSnapshot,
-          quantity: cartLine.quantity,
-          unitPrice: cartLine.unitPriceSnapshot,
-          lineTotal: cartLine.lineTotal,
-          imageUrl: cartLine.imageUrlSnapshot,
-          note: cartLine.note,
-        })
-        .returning({ id: orderLines.id });
-
-      if (cartLine.options.length > 0) {
-        await this.transaction.insert(orderLineOptions).values(
-          cartLine.options.map((option) => ({
-            tenantId: this.tenantId,
-            orderLineId: line!.id,
-            addonGroupId: option.addonGroupId,
-            addonOptionId: option.addonOptionId,
-            name: option.nameSnapshot,
-            priceDelta: option.priceDeltaSnapshot,
-            quantity: option.quantity,
-          })),
-        );
+    const quantities = new Map<string, { quantity: number; name: string }>();
+    const combos = new Map<string, number>();
+    const addUnits = (id: string, units: number, name: string) => {
+      quantities.set(id, { quantity: (quantities.get(id)?.quantity ?? 0) + units, name });
+    };
+    for (const line of input.cart.lines) {
+      if (line.itemId && line.itemType !== "weighted") addUnits(line.itemId, line.quantity, line.nameSnapshot);
+      if (line.comboId) combos.set(line.comboId, (combos.get(line.comboId) ?? 0) + line.quantity);
+    }
+    if (combos.size) {
+      const parts = await this.transaction.select({
+        comboId: comboItems.comboId,
+        itemId: comboItems.itemId,
+        units: comboItems.quantity,
+        name: catalogItems.name,
+      }).from(comboItems)
+        .innerJoin(catalogItems, and(
+          eq(catalogItems.tenantId, comboItems.tenantId),
+          eq(catalogItems.id, comboItems.itemId),
+        ))
+        .where(and(
+          eq(comboItems.tenantId, this.tenantId),
+          inArray(comboItems.comboId, [...combos.keys()]),
+          eq(catalogItems.itemType, "unit"),
+        ));
+      for (const part of parts) addUnits(part.itemId, combos.get(part.comboId)! * part.units, part.name);
+    }
+    // Lock tracked products in a stable order. Two lines may represent the
+    // same product with different add-ons and must consume the combined stock.
+    if (quantities.size) {
+      const tracked = await this.transaction
+        .select({ id: catalogItems.id, stock: catalogItems.stockQuantity })
+        .from(catalogItems)
+        .where(and(
+          eq(catalogItems.tenantId, this.tenantId),
+          inArray(catalogItems.id, [...quantities.keys()]),
+          eq(catalogItems.trackStock, true),
+        ))
+        .orderBy(asc(catalogItems.id))
+        .for("update");
+      if (tracked.length) {
+        const changes = tracked.map(({ id, stock }) => {
+          const { name, quantity } = quantities.get(id)!;
+          if (stock < quantity) throw new OrderConflictError(`INSUFFICIENT_STOCK: ${name}`);
+          return sql`when ${id}::uuid then ${quantity}::int`;
+        });
+        await this.transaction.update(catalogItems).set({
+          stockQuantity: sql`${catalogItems.stockQuantity} - (case ${catalogItems.id} ${sql.join(changes, sql` `)} end)`,
+          updatedAt: now,
+        }).where(and(
+          eq(catalogItems.tenantId, this.tenantId),
+          inArray(catalogItems.id, tracked.map(({ id }) => id)),
+        ));
       }
     }
+
+    const lines = input.cart.lines.map((line) => ({
+      id: randomUUID(),
+      tenantId: this.tenantId,
+      orderId: order.id,
+      sourceItemId: line.itemId,
+      sourceComboId: line.comboId,
+      itemType: line.itemType,
+      name: line.nameSnapshot,
+      quantity: line.quantity,
+      unitPrice: line.unitPriceSnapshot,
+      lineTotal: line.lineTotal,
+      imageUrl: line.imageUrlSnapshot,
+      note: line.note,
+    }));
+    if (lines.length) await this.transaction.insert(orderLines).values(lines);
+    const options = input.cart.lines.flatMap((line, index) =>
+      line.options.map((option) => ({
+        tenantId: this.tenantId,
+        orderLineId: lines[index].id,
+        addonGroupId: option.addonGroupId,
+        addonOptionId: option.addonOptionId,
+        name: option.nameSnapshot,
+        priceDelta: option.priceDeltaSnapshot,
+        quantity: option.quantity,
+      })),
+    );
+    if (options.length) await this.transaction.insert(orderLineOptions).values(options);
 
     await this.transaction
       .update(carts)
@@ -608,11 +627,20 @@ export class OrderRepository {
   }
 
   private async hydrate(order: OrderRecord) {
+    const [result] = await this.hydrateMany([order]);
+    return result;
+  }
+
+  private async hydrateMany(orders: OrderRecord[]) {
+    if (orders.length === 0) return [];
     const lines = await this.transaction
       .select()
       .from(orderLines)
       .where(
-        and(eq(orderLines.tenantId, this.tenantId), eq(orderLines.orderId, order.id)),
+        and(
+          eq(orderLines.tenantId, this.tenantId),
+          inArray(orderLines.orderId, orders.map(({ id }) => id)),
+        ),
       )
       .orderBy(asc(orderLines.createdAt));
     const lineIds = lines.map(({ id }) => id);
@@ -627,7 +655,11 @@ export class OrderRepository {
             ),
           )
       : [];
-    return serializeOrder(order, lines, options);
+    const linesByOrder = Map.groupBy(lines, (line) => line.orderId);
+    const optionsByLine = Map.groupBy(options, (option) => option.orderLineId);
+    return orders.map((order) =>
+      serializeOrder(order, linesByOrder.get(order.id) ?? [], optionsByLine),
+    );
   }
 
   private async appendEvent(input: {

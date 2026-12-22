@@ -39,6 +39,10 @@ vi.mock("@/features/cart/infrastructure/cart.repository", () => ({
   CartRepository: vi.fn().mockImplementation(function () {
     return {
       find: mockCartFind,
+      loadSelections: async () => [{
+        id: "item-1", kind: "item", status: "active", price: "3500.00",
+        itemType: "unit", currency: "ARS", addonGroups: [],
+      }],
     };
   }),
 }));
@@ -703,6 +707,11 @@ describe("Story 1.1: Storefront Cash Orders Endpoint & Persistence", () => {
         timezone: "America/Argentina/Buenos_Aires",
       });
 
+      mockLimit.mockResolvedValueOnce([{
+        salesEnabled: true,
+        openingHours: { monday: [{ open: "12:00", close: "16:00" }] },
+        timezone: "America/Argentina/Buenos_Aires",
+      }]);
       const outOfHoursIso = new Date(Date.now() + 2 * 60 * 60 * 1000);
       outOfHoursIso.setUTCHours(23, 0, 0, 0); // 20:00 ART -> outside 12:00..16:00
 

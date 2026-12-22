@@ -37,6 +37,8 @@
     "db:verify-roles:test": "tsx scripts/verify-database-roles.ts",
     "db:maintenance:retention": "tsx scripts/database-maintenance-retention.ts",
     "cron:expire-unpaid-cash-orders": "tsx scripts/expire-unpaid-cash-orders.ts",
+    "perf:cloud-run": "tsx scripts/compare-cloud-run.ts",
+    "media:backfill": "node --conditions=react-server --import tsx scripts/media-backfill.ts",
     "outbox:dispatch": "tsx scripts/outbox-dispatch.ts",
     "payments:reconcile": "tsx scripts/payments-reconcile.ts",
     "db:push": "drizzle-kit push",

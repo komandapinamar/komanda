@@ -3,6 +3,8 @@ import {
   PutObjectCommand,
   S3Client,
 } from "@aws-sdk/client-s3";
+import { buildTenantStorageKey, readBounded } from "./media-keys";
+export { buildTenantStorageKey } from "./media-keys";
 import { createHash } from "node:crypto";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
 
@@ -29,37 +31,9 @@ export interface ObjectStorage {
     key: string,
     expected: { byteSize: number; checksumSha256Base64: string },
   ): Promise<boolean>;
+  readObject(key: string, maxBytes: number): Promise<Buffer>;
+  writeWebp(key: string, data: Buffer): Promise<void>;
   createReadUrl(key: string, expiresInSeconds?: number): Promise<string>;
-}
-
-const extensions: Record<string, string> = {
-  "image/jpeg": "jpg",
-  "image/png": "png",
-  "image/webp": "webp",
-  "video/mp4": "mp4",
-  "video/webm": "webm",
-};
-
-export function buildTenantStorageKey(
-  tenantId: string,
-  assetId: string,
-  mimeType: string,
-) {
-  const extension = extensions[mimeType];
-  if (!extension) {
-    throw new Error("Unsupported media type.");
-  }
-
-  if (
-    !tenantId ||
-    !assetId ||
-    tenantId.includes("/") ||
-    assetId.includes("/")
-  ) {
-    throw new Error("Invalid tenant or asset identifier.");
-  }
-
-  return `tenants/${tenantId}/media/${assetId}.${extension}`;
 }
 
 export class S3ObjectStorage implements ObjectStorage {
@@ -114,12 +88,31 @@ export class S3ObjectStorage implements ObjectStorage {
     let byteSize = 0;
     for await (const chunk of Body as unknown as AsyncIterable<Uint8Array>) {
       byteSize += chunk.length;
+      if (byteSize > expected.byteSize) return false;
       hash.update(chunk);
     }
     return (
       byteSize === expected.byteSize &&
       hash.digest("base64") === expected.checksumSha256Base64
     );
+  }
+
+  async readObject(key: string, maxBytes: number) {
+    const { Body } = await this.client.send(
+      new GetObjectCommand({ Bucket: this.bucket, Key: key }),
+    );
+    if (!Body) throw new Error("Media object missing.");
+    return readBounded(Body as AsyncIterable<Uint8Array>, maxBytes);
+  }
+
+  async writeWebp(key: string, data: Buffer) {
+    await this.client.send(new PutObjectCommand({
+      Bucket: this.bucket,
+      Key: key,
+      ContentType: "image/webp",
+      Body: data,
+      CacheControl: "private, no-store",
+    }));
   }
 
   createReadUrl(key: string, expiresInSeconds = 300) {

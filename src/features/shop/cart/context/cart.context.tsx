@@ -6,6 +6,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from "react";
@@ -23,6 +24,8 @@ import type {
   MenuItem,
   OfficialCart,
 } from "@/types/types";
+
+import { freshCheckoutCart, type CheckoutHandoff } from "../services/checkout-handoff";
 
 type PersistedCartState = {
   cartId: string | null;
@@ -51,6 +54,7 @@ type CartContextValue = {
   removeAddonFromLine?: (lineId: string, optionId: string) => void;
   clearCart: () => void;
   syncCart: () => Promise<OfficialCart | null>;
+  recentCart: (id: string) => OfficialCart | null;
   beginCheckout: () => Promise<OfficialCart | null>;
   applyOfficialCart: (cart: OfficialCart) => void;
   applyDiscount: (code: string) => Promise<{ success: boolean; error?: string }>;
@@ -60,6 +64,11 @@ type CartContextValue = {
 };
 
 const CartContext = createContext<CartContextValue | null>(null);
+const CartActionsContext = createContext<Pick<CartContextValue, "addItem"> | null>(null);
+
+export function useCartActions() {
+  return useContext(CartActionsContext);
+}
 
 function optionSignature(optionIds?: string[]) {
   return [...(optionIds ?? [])].sort().join(",");
@@ -203,6 +212,8 @@ export function CartProvider({
   children: ReactNode;
   tenantSlug: string;
 }) {
+  const handoff = useRef<CheckoutHandoff | null>(null);
+  const recentCart = useCallback((id: string) => freshCheckoutCart(handoff.current, tenantSlug, id), [tenantSlug]);
   const [items, setItems] = useState<CartLine[]>([]);
   const [cartId, setCartId] = useState<string | null>(null);
   const [appliedDiscount, setAppliedDiscount] =
@@ -471,6 +482,7 @@ export function CartProvider({
   );
 
   const clearCart = useCallback(() => {
+    handoff.current = null;
     setItems([]);
     setCartId(null);
     setAppliedDiscount(null);
@@ -482,6 +494,7 @@ export function CartProvider({
   const snapshot = useMemo(() => cartLinesToSnapshots(items), [items]);
 
   const applyOfficialCart = useCallback((cart: OfficialCart) => {
+    handoff.current = { slug: tenantSlug, cart, receivedAt: Date.now() };
     setItems((currentItems) =>
       officialCartToLines(cart).map((line) => {
         const existing = currentItems.find(
@@ -504,7 +517,7 @@ export function CartProvider({
     setAppliedDiscount(cart.appliedDiscount ?? null);
     setSyncStatus("ready");
     setSyncError(null);
-  }, []);
+  }, [tenantSlug]);
 
   const itemCount = useMemo(
     () =>
@@ -529,6 +542,7 @@ export function CartProvider({
     [subtotal, discountTotal],
   );
 
+  const appliedCode = appliedDiscount?.code;
   const syncCart = useCallback(async () => {
     if (items.length === 0) {
       setCartId(null);
@@ -546,7 +560,7 @@ export function CartProvider({
       const syncedCart = await createCart(
         tenantSlug,
         cartLinesToSnapshots(items),
-        appliedDiscount?.code,
+        appliedCode,
       );
       applyOfficialCart(syncedCart);
       return syncedCart;
@@ -559,7 +573,7 @@ export function CartProvider({
       );
       return null;
     }
-  }, [appliedDiscount?.code, applyOfficialCart, items, tenantSlug]);
+  }, [appliedCode, applyOfficialCart, items, tenantSlug]);
 
   const applyDiscount = useCallback(
     async (code: string) => {
@@ -659,6 +673,7 @@ export function CartProvider({
       clearCart,
       syncCart,
       beginCheckout,
+      recentCart,
       applyOfficialCart,
       applyDiscount,
       removeDiscount,
@@ -672,6 +687,7 @@ export function CartProvider({
       applyOfficialCart,
       backupCart,
       beginCheckout,
+      recentCart,
       cartId,
       clearCart,
       decrementItem,
@@ -693,7 +709,12 @@ export function CartProvider({
     ],
   );
 
-  return <CartContext.Provider value={value}>{children}</CartContext.Provider>;
+  const actions = useMemo(() => ({ addItem }), [addItem]);
+  return (
+    <CartActionsContext.Provider value={actions}>
+      <CartContext.Provider value={value}>{children}</CartContext.Provider>
+    </CartActionsContext.Provider>
+  );
 }
 
 const BACKUP_TTL_MS = 60 * 60 * 1000;

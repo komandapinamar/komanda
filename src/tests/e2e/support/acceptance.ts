@@ -206,6 +206,20 @@ export function setTenantOperational(
   });
 }
 
+// This fixture can pass the connection check but cannot issue a real payment.
+// The price conflict must be returned before credentials or a provider are used.
+export function attachTestPaymentAccount(tenantId: string) {
+  if (!acceptanceEnabled || process.env.KOMANDA_ENV !== "test") {
+    throw new Error("An isolated payment fixture requires the test environment.");
+  }
+  return withOwnerClient((client) =>
+    client.query(`insert into integration_accounts
+      (tenant_id, provider, provider_account_id, status, encrypted_payload, encryption_iv, auth_tag, key_version)
+      values ($1, 'mercadopago', $2, 'active', ''::bytea, ''::bytea, ''::bytea, 1)`,
+    [tenantId, "local-stale-cart-" + randomUUID()]),
+  );
+}
+
 export function setTenantPreset(tenantId: string, preset: "gastronomy" | "express_retail") {
   return withOwnerClient(async (client) => {
     await client.query("update tenants set preset = $2 where id = $1", [tenantId, preset]);
