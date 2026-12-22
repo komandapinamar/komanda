@@ -20,10 +20,11 @@ La creación vuelve a leer ventas, local, horarios, productos, opciones, stock y
 | Crear un carrito con datos que incumplen el esquema, como una cantidad de cero | 422 `VALIDATION_FAILED` |
 | Crear un carrito con productos u opciones que ya no están disponibles o con stock insuficiente | 409 `CART_CONFLICT` |
 | Recuperar carrito vencido o ajeno al comercio | 404 |
-| Confirmar efectivo con líneas desactualizadas | 409 `ORDER_CONFLICT` |
-| Iniciar un pago sin la habilitación `online_payments` | 409 `PAYMENT_SESSION_CONFLICT` antes de consultar la cuenta |
-| Iniciar un pago con `online_payments` habilitado y sin cuenta activa de Mercado Pago | 503 `PAYMENT_PROVIDER_UNAVAILABLE` |
-| Iniciar pago con cuenta conectada y líneas desactualizadas | 409 `PAYMENT_SESSION_CONFLICT` |
+| Confirmar efectivo o iniciar un pago con una solicitud válida en un comercio `express_retail` | 422 `ORDERING_NOT_SUPPORTED` antes de consultar la habilitación y la cuenta de pago |
+| Confirmar efectivo con líneas desactualizadas en un comercio que admite pedidos web | 409 `ORDER_CONFLICT` |
+| Iniciar un pago en un comercio que admite pedidos web pero carece de `online_payments` | 409 `PAYMENT_SESSION_CONFLICT` antes de consultar la cuenta |
+| Iniciar un pago donde se admiten pedidos web y `online_payments`, sin cuenta activa de Mercado Pago | 503 `PAYMENT_PROVIDER_UNAVAILABLE` |
+| Iniciar un pago habilitado con cuenta activa y líneas desactualizadas | 409 `PAYMENT_SESSION_CONFLICT` |
 | Enviar un valor de texto en `scheduledFor` que no cumple el formato ISO 8601 con zona horaria | 422 `VALIDATION_FAILED` |
 | Elegir una fecha válida fuera del horario del local o sin la anticipación requerida | 422 `INVALID_SCHEDULED_TIME` |
 | Usar un cupón incompatible con el medio de pago | 422 `COUPON_TENDER_MISMATCH` |

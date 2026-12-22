@@ -6,11 +6,13 @@
 2. La migración `0039_storefront_publication` agrega `tenants.catalog_revision` y la proyección del directorio. Inicializa esa proyección para los comercios existentes. Los disparadores versionan los cambios de identidad, local, configuración, categorías, productos, combos y componentes, opciones y medios en la misma transacción. `0040_storefront_purge` agrega un token pendiente por comercio y un índice parcial. Ambos cambios son aditivos. Medir la espera de escritura al importar lotes grandes porque los cambios del mismo comercio actualizan la misma fila.
 3. Desplegar web y worker con la misma configuración de origen público. La imagen web inicia el ejecutable local de Next directamente con Node y toma el puerto de `PORT`. Los workers conservan sus comandos específicos. Los módulos de Next comparten un pool de PostgreSQL por proceso, limitado por `DATABASE_POOL_MAX` con valor predeterminado 10. La API y la página comprueban el comercio, la versión compartida, el local y las ventas en cada lectura. El proceso guarda las publicaciones durante 45 segundos con un límite de 64 entradas y 16 MiB de JSON estimado. La clave distingue el ID, la revisión y la vista web o API. Los lectores simultáneos se unen a la primera carga. Una revisión diferente fuerza la lectura de datos nuevos incluso en otra instancia.
 4. Probar un cambio de precio, la despublicación de un ítem, una suspensión y la reasignación de un slug alternando entre dos instancias. Comprobar también el rollback de una edición. El directorio debe respetar las reglas anteriores de comercio activo, ventas habilitadas, producto publicado y local principal con coordenadas confirmadas.
-5. Si hay que volver atrás, devolver el tráfico a la revisión anterior y restaurar la configuración previa del servicio. Conservar las columnas, los originales y las variantes. Antes de revertir el tráfico, comprobar que la revisión anterior pueda servir los enlaces migrados. Si no ofrece las imágenes WebP, mantener `/api/media/published/` en la revisión compatible. Hacer lo mismo con `/api/media/tenants/` para videos, en particular con S3 si la revisión anterior solo admite GCS. Mantener esas rutas hasta verificar ambas clases de enlaces en la revisión de destino.
+5. Antes de revertir el tráfico, probar con la revisión de destino las fotos, los videos y el rechazo de recursos retirados. Conservar las columnas, los originales y las variantes. Si la revisión anterior carece de las rutas o de sus controles de publicación, mantener `/api/media/published/` y `/api/media/tenants/` en la revisión compatible. Esto incluye videos en S3 cuando la revisión anterior solo admite GCS. Revertir el resto del tráfico y la configuración del servicio sin volver a habilitar lecturas anónimas del bucket.
 
 ## Fotos privadas y caché
 
-El bucket GCS o S3 debe impedir la lectura anónima. La identidad del proceso debe poder leer los originales, escribir y leer las variantes privadas, y firmar las cargas y las lecturas de video que correspondan. En MinIO local, `docker compose up minio-init` vuelve a aplicar la política privada sobre un volumen existente. Configurar `KOMANDA_PUBLIC_BASE_URL` con el origen canónico de la aplicación delante de Cloudflare. El campo guardado de cada foto pasa a contener la URL de detalle de ese origen.
+Usar un destino GCS o S3 privado desde el inicio. Mantener privados los buckets que ya lo sean. La identidad del proceso debe poder leer los originales, escribir y leer las variantes privadas, y firmar las cargas y las lecturas de video que correspondan. Configurar `KOMANDA_PUBLIC_BASE_URL` con el origen canónico de la aplicación delante de Cloudflare. El campo guardado de cada foto pasa a contener la URL de detalle de ese origen.
+
+Si la instalación anterior permitía lecturas anónimas, identificar primero los enlaces directos a ese almacenamiento. La carta nueva arma la URL de la aplicación al leer. Business, índices y clientes antiguos pueden conservar la URL anterior. Antes de migrar, detener las escrituras de la versión antigua y comprobar que todos los originales estén disponibles en el destino privado con la misma clave y suma de control. Dirigir las cargas nuevas al destino privado.
 
 Desde `src`, con las credenciales de ejecución y el entorno de destino verificados, el primer comando solo cuenta. El segundo migra un comercio. El tercero repite el conteo para confirmar el resultado.
 
@@ -20,7 +22,15 @@ npm run media:backfill -- --tenant="$TENANT_ID" --apply
 npm run media:backfill -- --tenant="$TENANT_ID"
 ```
 
-El recorrido lee páginas de 50 recursos listos y procesa un recurso a la vez. Genera las tres variantes antes de cambiar la URL y actualizar el índice de búsqueda. No se borra el original. El proceso termina con error si `failed` es mayor que cero. Tras revisar permisos, tamaños, formato y sumas de control, se puede repetir. Para migrar los comercios restantes del entorno elegido se usa `npm run media:backfill -- --apply`. Durante la transición, la primera lectura autorizada de una foto antigua también puede generar sus variantes.
+El recorrido lee páginas de 50 recursos listos y procesa un recurso a la vez. Para cada foto genera las tres variantes antes de cambiar la URL y actualizar el índice de búsqueda. Para cada video verifica el archivo y actualiza su URL. Conserva los originales. Durante la transición, la primera lectura autorizada de una foto antigua también puede generar sus variantes.
+
+Una vez verificado el piloto, completar la migración de todos los comercios y volver a contar sin escribir.
+
+```sh
+npm run media:backfill -- --apply && npm run media:backfill
+```
+
+Antes de retirar el acceso anónimo al almacenamiento anterior, exigir `failed = 0` en la aplicación de los cambios y `outdated = 0` y `failed = 0` en el recuento global posterior. Revisar que `checked` cubra los recursos esperados de todos los comercios. El campo `pendingCount` corresponde al historial de migraciones SQL. Si falla un recurso, revisar permisos, tamaño, formato y suma de control y repetir el proceso. Probar una foto y un video publicados y revisar los enlaces guardados en Business y búsqueda. Los enlaces directos que subsistan dejarán de responder al cerrar el acceso anterior, aunque se mantengan las rutas de la aplicación. En MinIO local, `docker compose up minio-init` aplica la política privada a un volumen existente.
 
 Permitir caché compartida de imágenes únicamente para `GET` y `HEAD` del prefijo `/api/media/published/` con respuesta WebP válida. Respetar el máximo del origen de 60 segundos en navegador y CDN. Evitar servir copias vencidas. Excluir las vistas previas, errores, medios anteriores, carritos, pagos, pedidos, SSE, Business, HTML de comercios y tráfico RSC. Conservar el host, la ruta completa y la versión en la clave. La regla existente del directorio se limita al HTML de la raíz del dominio principal. Excluir solicitudes con `RSC` o `_rsc`, sin eliminar parámetros ni cabeceras de Next.
 
@@ -43,12 +53,29 @@ Usar franjas de igual duración, día y demanda comparables. Mantener región, i
 1. Obtener una línea de base con mínimo cero y exportar los registros de esa franja.
 2. Si el mínimo previo del servicio era cero, probar `gcloud run services update "$SERVICE" --project "$PROJECT" --region us-central1 --min 1` y volver a `--min 0` al finalizar. Si había otro valor, restaurarlo. Consultar la [configuración de instancias mínimas](https://docs.cloud.google.com/run/docs/configuring/min-instances).
 3. En otra comparación, manteniendo fijo el mínimo, usar `--cpu-boost` y restaurar el estado anterior con `--no-cpu-boost` si correspondía. Este ajuste de revisión tiene costo durante el arranque. Consultar la [configuración de CPU](https://docs.cloud.google.com/run/docs/configuring/services/cpu).
-4. Para cada ventana, definir `FROM` y `TO` en RFC 3339, `PROJECT`, `SERVICE` y `OUTPUT` fuera del repositorio. Los registros pueden incluir URLs privadas. Restringir el acceso y eliminar los archivos según la política de retención. Ver [registros de Cloud Run](https://docs.cloud.google.com/run/docs/logging) y [gcloud logging read](https://docs.cloud.google.com/sdk/gcloud/reference/logging/read).
+4. Definir `PROJECT` y `SERVICE`. Indicar los límites en RFC 3339 de la referencia en `BASELINE_FROM` y `BASELINE_TO`, y los de la prueba en `TRIAL_FROM` y `TRIAL_TO`. Las URLs de los registros pueden ser privadas. Restringir el acceso y eliminar los archivos según la política de retención. Ver [registros de Cloud Run](https://docs.cloud.google.com/run/docs/logging) y [gcloud logging read](https://docs.cloud.google.com/sdk/gcloud/reference/logging/read).
+
+Ejecutar en la misma terminal desde `src`. El siguiente bloque guarda una exportación por ventana en un directorio privado fuera del repositorio y compara ambas sin datos de facturación.
 
 ```sh
 umask 077
-gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"$SERVICE\" AND resource.labels.location=\"us-central1\" AND timestamp>=\"$FROM\" AND timestamp<\"$TO\" AND (httpRequest.requestMethod=\"GET\" OR textPayload:\"Starting new instance.\")" \
-  --project "$PROJECT" --format=json > "$OUTPUT"
+EXPORT_DIR=$(mktemp -d /tmp/komanda-cloud-run.XXXXXXXX) || exit 1
+BASELINE_JSON="$EXPORT_DIR/referencia.json"
+TRIAL_JSON="$EXPORT_DIR/prueba.json"
+
+exportar_ventana_cloud_run() {
+  gcloud logging read "resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"$SERVICE\" AND resource.labels.location=\"us-central1\" AND timestamp>=\"$1\" AND timestamp<\"$2\" AND (httpRequest.requestMethod=\"GET\" OR textPayload:\"Starting new instance.\")" \
+    --project "$PROJECT" --format=json > "$3"
+}
+
+exportar_ventana_cloud_run "$BASELINE_FROM" "$BASELINE_TO" "$BASELINE_JSON" &&
+  exportar_ventana_cloud_run "$TRIAL_FROM" "$TRIAL_TO" "$TRIAL_JSON" &&
+  npm run --silent perf:cloud-run -- "$BASELINE_JSON" "$TRIAL_JSON"
+```
+
+Cuando se conozcan los dos importes, definir `BASELINE_COST` para la referencia y `TRIAL_COST` para la prueba. Reutilizar los mismos archivos.
+
+```sh
 npm run --silent perf:cloud-run -- "$BASELINE_JSON" "$TRIAL_JSON" "$BASELINE_COST" "$TRIAL_COST"
 ```
 
