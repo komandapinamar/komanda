@@ -34,11 +34,13 @@ export function parseScaleEan13(
     .reduce((acc, d, idx) => acc + d * (idx % 2 === 0 ? 1 : 3), 0);
   if ((10 - (sum % 10)) % 10 !== digits[12]) return null;
   const amountInt = Number.parseInt(clean.slice(7, 12), 10);
-  if (amountInt <= 0) return null;
-  const encodedInCents = tenantPreset === "express_retail" && clean.startsWith("22");
+  const pluCode = clean.slice(2, 7);
+  if (amountInt <= 0 || pluCode === "00000") return null;
+  // D8–D12 encode the final amount. Express 22 uses tenths of a peso.
+  const centsPerUnit = tenantPreset === "express_retail" && clean.startsWith("22") ? 10 : 100;
   return {
-    pluCode: clean.slice(2, 7),
-    calculatedSubtotal: centsToMoney(encodedInCents ? amountInt : amountInt * 100),
+    pluCode,
+    calculatedSubtotal: centsToMoney(amountInt * centsPerUnit),
   };
 }
 
@@ -56,28 +58,39 @@ export const categoryPatchSchema = categoryInputSchema
   .extend({ version: z.number().int().positive() })
   .strict();
 
-export const catalogItemInputSchema = z
+const catalogItemFields = z
   .object({
     categoryId: z.uuid(),
     name: z.string().trim().min(1).max(160),
     description: z.string().trim().max(2000).nullable().optional(),
     price: moneySchema,
     currency: z.string().regex(/^[A-Z]{3}$/),
-    itemType: catalogItemTypeSchema.default("unit"),
+    itemType: catalogItemTypeSchema,
     imageAssetId: z.uuid().nullable().optional(),
     videoAssetId: z.uuid().nullable().optional(),
     barcode: z.string().trim().min(1).max(64).nullable().optional(),
-    isGeneric: z.boolean().default(false),
+    isGeneric: z.boolean(),
     genericIcon: z.string().trim().max(32).nullable().optional(),
-    trackStock: z.boolean().default(false),
-    stockQuantity: z.number().int().nonnegative().default(0),
-    status: catalogStatusSchema.default("draft"),
-    sortOrder: z.number().int().nonnegative().default(0),
-    addonGroupIds: z.array(z.uuid()).max(20).default([]),
+    trackStock: z.boolean(),
+    stockQuantity: z.number().int().nonnegative(),
+    status: catalogStatusSchema,
+    sortOrder: z.number().int().nonnegative(),
+    addonGroupIds: z.array(z.uuid()).max(20),
   })
   .strict();
 
-export const catalogItemPatchSchema = catalogItemInputSchema
+// Zod applies defaults even inside partial(). Only creation should fill omitted fields.
+export const catalogItemInputSchema = catalogItemFields.extend({
+  itemType: catalogItemFields.shape.itemType.default("unit"),
+  isGeneric: catalogItemFields.shape.isGeneric.default(false),
+  trackStock: catalogItemFields.shape.trackStock.default(false),
+  stockQuantity: catalogItemFields.shape.stockQuantity.default(0),
+  status: catalogItemFields.shape.status.default("draft"),
+  sortOrder: catalogItemFields.shape.sortOrder.default(0),
+  addonGroupIds: catalogItemFields.shape.addonGroupIds.default([]),
+});
+
+export const catalogItemPatchSchema = catalogItemFields
   .partial()
   .extend({
     status: z.enum(["draft", "active", "unavailable", "archived"]).optional(),

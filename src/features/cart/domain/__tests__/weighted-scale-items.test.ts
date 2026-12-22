@@ -59,17 +59,20 @@ describe("Weighted scale items — EAN-13 parser, PLU normalization, HTTP, Looku
   });
 
   describe("parseScaleEan13", () => {
-    it("decodes cents only for express retail labels with prefix 22", () => {
+    it("decodes tenths of a peso only for express retail labels with prefix 22", () => {
       expect(parseScaleEan13("2299954420004", "express_retail")).toEqual({
         pluCode: "99954",
-        calculatedSubtotal: "420.00",
+        calculatedSubtotal: "4200.00",
       });
-      expect(parseScaleEan13("2299954420370", "express_retail")?.calculatedSubtotal).toBe("420.37");
-      expect(parseScaleEan13("2299954000015", "express_retail")?.calculatedSubtotal).toBe("0.01");
+      expect(parseScaleEan13("2299954400006", "express_retail")?.calculatedSubtotal).toBe("4000.00");
+      expect(parseScaleEan13("2299954420370", "express_retail")?.calculatedSubtotal).toBe("4203.70");
+      expect(parseScaleEan13("2299954000015", "express_retail")?.calculatedSubtotal).toBe("0.10");
+      expect(parseScaleEan13("2299954999999", "express_retail")?.calculatedSubtotal).toBe("9999.90");
       expect(parseScaleEan13("2299954420004", "gastronomy")?.calculatedSubtotal).toBe("42000.00");
       expect(parseScaleEan13("2099954420000", "express_retail")?.calculatedSubtotal).toBe("42000.00");
       expect(parseScaleEan13("2299954420005", "express_retail")).toBeNull();
       expect(parseScaleEan13("2299954000008", "express_retail")).toBeNull();
+      expect(parseScaleEan13("2200000001009", "express_retail")).toBeNull();
     });
 
     it("parses valid EAN-13 scale barcode (2000123024509 -> PLU 00123, subtotal 2450.00)", () => {
@@ -131,9 +134,9 @@ describe("Weighted scale items — EAN-13 parser, PLU normalization, HTTP, Looku
           optionIds: [],
           calculatedSubtotal: label?.calculatedSubtotal,
         },
-        { ...weightedCatalog, price: "4000.00" },
+        { ...weightedCatalog, price: "40000.00" },
       );
-      expect(result.unitPriceCents).toBe(42000);
+      expect(result.unitPriceCents).toBe(420000);
     });
 
     const unitCatalog: RevalidationCatalog = {

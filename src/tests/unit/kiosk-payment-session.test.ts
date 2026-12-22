@@ -563,7 +563,7 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
       expect(result.paymentId).toBe("mp-pay-9988");
     });
 
-    it.each(["2450.00", "420.00", "420.37"])("preserves a weighted subtotal of %s in QR and discount preview", async (amount) => {
+    it.each(["2450.00", "4200.00", "4203.70", "420.37"])("preserves a weighted subtotal of %s in QR and discount preview", async (amount) => {
       mockCurrentMercadoPago.mockResolvedValueOnce({
         id: "acc-1",
         status: "active",

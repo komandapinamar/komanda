@@ -116,6 +116,35 @@ describe("catalog tenant isolation", () => {
         expect(retail.addonGroups).toEqual([]);
         expect(retail.combos).toEqual([]);
 
+        const meat = await service.createItem(contextA, {
+          categoryId: categoryA.id, name: "Colita", barcode: "40007", price: "35000.00", currency: "ARS",
+        });
+        const converted = await service.updateItem(contextA, meat.id, {
+          version: meat.version, itemType: "weighted", barcode: "54322",
+        });
+        const published = await service.updateItem(contextA, meat.id, {
+          version: converted.version, status: "active",
+        });
+        const edited = await service.updateItem(contextA, meat.id, {
+          version: published.version, price: "35500.00", name: "Colita de cuadril",
+        });
+        expect(edited).toMatchObject({
+          id: meat.id, itemType: "weighted", barcode: "54322", status: "active", price: "35500.00",
+        });
+        await expect(service.updateItem(contextB, meat.id, {
+          version: edited.version, price: "100.00",
+        })).rejects.toBeInstanceOf(CatalogNotFoundError);
+        await expect(service.updateItem(contextA, meat.id, {
+          version: published.version, itemType: "unit",
+        })).rejects.toBeInstanceOf(CatalogConflictError);
+
+        const { catalogErrorResponse } = await import("@/features/catalog/web/catalog-http");
+        const duplicate = await service.updateItem(contextA, product.id, {
+          version: product.version, barcode: "54322",
+        }).then(() => null, (error) => catalogErrorResponse(error, "duplicate-plu"));
+        expect(duplicate?.status).toBe(409);
+        expect(await duplicate?.json()).toMatchObject({ detail: "Duplicate barcode." });
+
         await expect(
           service.updateCategory(contextA, categoryB.id, {
             name: "foreign",
