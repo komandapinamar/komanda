@@ -80,8 +80,11 @@ test("printed QR, direct QR and checkout share a cart without loading the menu a
     expect(requests.filter((request) => request === "POST carts")).toHaveLength(1);
     await db.query("update catalog_categories set status='archived' where tenant_id=$1", [id]);
     await page.goto(host);
-    await expect(page.getByText("El menú todavía se está preparando.")).toBeVisible();
-    expect(await page.getByTestId("menu-item-card").count()).toBe(0);
+    // Streaming HTML can still contain a hidden copy while React hydrates.
+    const emptyNotice = "El menú todavía se está preparando.";
+    await expect(page.getByText(emptyNotice, { exact: true }).filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByRole("main")).toContainText(emptyNotice);
+    await expect(page.getByTestId("menu-item-card")).toHaveCount(0);
     await db.query("update tenants set status='suspended' where id=$1", [id]);
     for (const path of ["/", "/order"]) {
       for (const target of [host, origin("missing-" + slug, baseURL!)]) {
