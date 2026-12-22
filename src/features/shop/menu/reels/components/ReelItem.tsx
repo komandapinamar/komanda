@@ -11,6 +11,7 @@ import { useOptionalCart } from "@/features/shop/cart/context/cart.context";
 
 export interface ReelItemProps {
   item: MenuItem;
+  priority?: boolean;
   categoryId?: string;
   hasCartItems?: boolean;
   withCart?: boolean;
@@ -24,6 +25,7 @@ export interface ReelItemProps {
 
 export default function ReelItem({
   item,
+  priority,
   categoryId,
   hasCartItems = false,
   withCart = false,
@@ -116,6 +118,7 @@ export default function ReelItem({
       >
         <ReelMedia
           image={item.image}
+          priority={priority}
           videoUrl={item.videoUrl}
           comboMedia={item.comboMedia}
           alt={item.name}

@@ -55,6 +55,7 @@ vi.mock("@/features/shop/cart/context/cart.context", () => ({
     updateQuantity: vi.fn(),
     clearCart: vi.fn(),
   }),
+  useCartActions: () => ({ addItem: vi.fn() }),
   useOptionalCart: () => ({
     items: [],
     itemCount: 0,

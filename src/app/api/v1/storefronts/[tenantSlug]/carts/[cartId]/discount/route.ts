@@ -34,7 +34,7 @@ export async function POST(request: Request, route: RouteContext) {
     );
 
     return Response.json(cart, {
-      headers: { "X-Correlation-Id": correlationId },
+      headers: { "Cache-Control": "private, no-store", "X-Correlation-Id": correlationId },
     });
   } catch (error) {
     return cartErrorResponse(error, correlationId);
@@ -48,7 +48,7 @@ export async function DELETE(request: Request, route: RouteContext) {
     const cart = await new CartService().removeDiscount(tenantSlug, cartId);
 
     return Response.json(cart, {
-      headers: { "X-Correlation-Id": correlationId },
+      headers: { "Cache-Control": "private, no-store", "X-Correlation-Id": correlationId },
     });
   } catch (error) {
     return cartErrorResponse(error, correlationId);

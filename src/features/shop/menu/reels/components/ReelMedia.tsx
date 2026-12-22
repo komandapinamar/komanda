@@ -5,6 +5,7 @@ import type { ComboMediaSlot } from "@/types/types";
 
 export interface ReelMediaProps {
   image: string;
+  priority?: boolean;
   videoUrl?: string | null;
   comboMedia?: ComboMediaSlot[];
   alt: string;
@@ -13,6 +14,7 @@ export interface ReelMediaProps {
 
 export default function ReelMedia({
   image,
+  priority = false,
   videoUrl,
   comboMedia,
   alt,
@@ -33,6 +35,9 @@ export default function ReelMedia({
       slots.length === 2
         ? "grid-rows-2"
         : "grid-cols-2 grid-rows-2";
+    const firstImageIndex = slots.findIndex(
+      (slot) => slot.image && (!slot.videoUrl || failedSlotVideos[slot.itemId]),
+    );
     const firstVideoIndex = slots.findIndex(
       (slot) => Boolean(slot.videoUrl) && !failedSlotVideos[slot.itemId],
     );
@@ -81,6 +86,8 @@ export default function ReelMedia({
               ) : slot.image ? (
                 <img
                   src={slot.image}
+                  loading={priority && idx === firstImageIndex ? "eager" : "lazy"}
+                  fetchPriority={priority && idx === firstImageIndex ? "high" : "auto"}
                   alt={slot.name}
                   className="h-full w-full object-cover"
                 />
@@ -134,6 +141,8 @@ export default function ReelMedia({
           <img
             src={image}
             alt=""
+            loading="lazy"
+            decoding="async"
             aria-hidden="true"
             className="pointer-events-none absolute -inset-5 h-[calc(100%+40px)] w-[calc(100%+40px)] scale-110 object-cover blur-[24px] brightness-[45%]"
             style={{ filter: "blur(24px) brightness(0.45)" }}
@@ -142,6 +151,8 @@ export default function ReelMedia({
           <img
             src={image}
             alt={alt}
+            loading={priority ? "eager" : "lazy"}
+            fetchPriority={priority ? "high" : "auto"}
             className="relative z-[2] h-full w-full object-contain"
           />
         </>

@@ -1,3 +1,4 @@
+import { previewUrl } from "@/features/catalog/domain/published-media";
 import { and, asc, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -509,7 +510,14 @@ export class CatalogRepository {
       .where(eq(catalogItems.tenantId, this.tenantId))
       .orderBy(asc(catalogItems.sortOrder), asc(catalogItems.name));
 
-    return rows.map(({ item, ...details }) => ({ ...item, ...details }));
+    return rows.map(({ item, ...details }) => ({
+      ...item,
+      ...details,
+      ...(item.status !== "active" && item.imageAssetId && details.imageUrl
+        ? { imageUrl: previewUrl(this.tenantId, item.imageAssetId) } : {}),
+      ...(item.status !== "active" && item.videoAssetId && details.videoUrl
+        ? { videoUrl: previewUrl(this.tenantId, item.videoAssetId) } : {}),
+    }));
   }
 
   async listAddonGroupsWithOptions() {
@@ -574,7 +582,12 @@ export class CatalogRepository {
       items: Array<{ itemId: string; itemName: string; quantity: number; sortOrder: number }>;
     }>();
     for (const { combo, imageUrl, line, itemName } of rows) {
-      const entry = combos.get(combo.id) ?? { ...combo, imageUrl, items: [] };
+      const entry = combos.get(combo.id) ?? {
+        ...combo,
+        imageUrl: combo.status !== "active" && combo.imageAssetId && imageUrl
+          ? previewUrl(this.tenantId, combo.imageAssetId) : imageUrl,
+        items: [],
+      };
       if (line && itemName !== null) {
         entry.items.push({
           itemId: line.itemId,

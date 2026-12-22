@@ -1,3 +1,4 @@
+import { storefrontEntryUrl } from "@/features/tenancy/utils/storefront-url";
 import { storefrontSeoUrl } from "@/lib/config/public-seo";
 import { BusinessWelcome } from "@/features/tenancy/web/BusinessWelcome";
 import fitStyles from "@/features/analytics/web/DashboardViewport.module.css";
@@ -26,9 +27,8 @@ export default async function TenantAdminLayout({
   );
   const { tenantId, tenantSlug } = membership;
   const base = backofficePath(tenantSlug);
-  const needsProduct =
-    canWriteCatalog(membership.role) &&
-    !(await new TenantReadinessService().hasPublishedItem(session, membership));
+  const { hasMenu, hasItems } = await new TenantReadinessService().menuStatus(session, membership);
+  const needsProduct = canWriteCatalog(membership.role) && !hasItems;
   const items = getAdminNavItems(
     tenantSlug,
     membership.role,
@@ -78,7 +78,7 @@ export default async function TenantAdminLayout({
         className={`${fitStyles.shell} flex min-h-dvh bg-[#0f1011] pb-[env(safe-area-inset-bottom)] text-white`}
       >
         <AdminNavShell
-          menuUrl={storefrontSeoUrl(tenantSlug, "/")}
+          menuUrl={storefrontEntryUrl(storefrontSeoUrl(tenantSlug, "/"), hasMenu)}
           tenantSlug={tenantSlug}
           role={membership.role}
           email={session.email}

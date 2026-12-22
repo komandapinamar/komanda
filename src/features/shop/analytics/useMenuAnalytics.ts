@@ -292,18 +292,16 @@ export function useMenuAnalytics(tenantSlug: string) {
       { threshold: [0.5] },
     );
 
-    const observeItems = () => {
-      const itemElements = document.querySelectorAll(
-        "[data-item-id], [data-id]",
-      );
-      itemElements.forEach((el) => itemObserver.observe(el));
-    };
-
-    observeItems();
-
-    // Observe dynamic elements via MutationObserver
-    const mutationObserver = new MutationObserver(() => {
-      observeItems();
+    const selector = "[data-item-id], [data-id]";
+    document.querySelectorAll(selector).forEach((el) => itemObserver.observe(el));
+    const mutationObserver = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) {
+          if (!(node instanceof Element)) continue;
+          if (node.matches(selector)) itemObserver.observe(node);
+          node.querySelectorAll(selector).forEach((el) => itemObserver.observe(el));
+        }
+      }
     });
     mutationObserver.observe(document.body, { childList: true, subtree: true });
 

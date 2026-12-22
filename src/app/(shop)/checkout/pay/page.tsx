@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCart } from "@/features/shop/cart/context/cart.context";
 import {
   applyCartDiscount,
+  CartRequestError,
   getCart,
   removeCartDiscount,
 } from "@/features/shop/cart/services/cart.service";
@@ -12,7 +13,6 @@ import DiscountCouponInput from "@/features/shop/cart/components/DiscountCouponI
 import { createPaymentSession } from "@/features/shop/payments/payment-session.client";
 import { createCashOrder } from "@/features/shop/payments/cash-order.client";
 import type {
-  CartLine,
   CheckoutFormValues,
   OfficialCart,
   OfficialCartLine,
@@ -24,6 +24,7 @@ import {
 } from "@/features/shop/checkout/components/checkout-payload";
 import { normalizeWhatsAppRecipient } from "@/features/orders/domain/whatsapp-consent";
 import {
+  canPickUpNow,
   formatScheduledForDisplay,
   generateScheduledDaysAndSlots,
   validateScheduledPickupTime,
@@ -67,35 +68,6 @@ export function computeDisplayTotals(
     suppressedCouponCode: isSuppressed && coupon ? coupon.code : null,
   };
 }
-
-function normalizedOptionIds(optionIds?: string[]) {
-  return [...(optionIds ?? [])].sort().join(",");
-}
-
-function doesGlobalCartMatchOfficialCart(
-  items: CartLine[],
-  cartId: string | null,
-  officialCart: OfficialCart,
-) {
-  if (cartId !== officialCart.id || items.length !== officialCart.items.length) {
-    return false;
-  }
-
-  return items.every((item, index) => {
-    const officialLine = officialCart.items[index];
-
-    return (
-      item.item.documentId === officialLine.documentId &&
-      item.quantity === officialLine.quantity &&
-      item.item.name === officialLine.name &&
-      item.item.price === officialLine.unitPrice &&
-      (officialLine.image ? item.item.image === officialLine.image : true) &&
-      normalizedOptionIds(item.item.selectedOptionIds) ===
-        normalizedOptionIds(officialLine.optionIds)
-    );
-  });
-}
-
 
 function OfficialCartSummary({
   officialCart,
@@ -248,17 +220,17 @@ export default function CheckoutPayPage() {
     cartId,
     clearCart,
     isHydrated,
-    items,
+    recentCart,
     snapshot,
     syncCart,
     tenantSlug,
   } = useCart();
   const [formValues, setFormValues] = useState(initialFormValues);
   const [paymentMethod, setPaymentMethod] = useState<"mercadopago" | "cash">("mercadopago");
-  const [deliveryTiming, setDeliveryTiming] = useState<"asap" | "scheduled">("asap");
-  const [catalogOpeningHours, setCatalogOpeningHours] =
+  const [preferredTiming, setDeliveryTiming] = useState<"asap" | "scheduled">("asap");
+  const [fallbackHours, setFallbackHours] =
     useState<OpeningHours | null>(null);
-  const [catalogTimezone, setCatalogTimezone] = useState<string | undefined>(
+  const [fallbackTimezone, setFallbackTimezone] = useState<string | undefined>(
     undefined,
   );
   const [showNotes, setShowNotes] = useState(false);
@@ -273,142 +245,87 @@ export default function CheckoutPayPage() {
   const effectiveOpeningHours =
     officialCart?.openingHours !== undefined
       ? officialCart.openingHours
-      : catalogOpeningHours ?? undefined;
+      : fallbackHours ?? undefined;
   const effectiveTimezone =
     officialCart?.timezone ??
-    catalogTimezone ??
+    fallbackTimezone ??
     "America/Argentina/Buenos_Aires";
 
+  const immediatePickup = canPickUpNow(effectiveOpeningHours, effectiveTimezone);
+  const deliveryTiming = immediatePickup ? preferredTiming : "scheduled";
   const scheduledDays = useMemo(
     () =>
-      generateScheduledDaysAndSlots({
+      officialCart ? generateScheduledDaysAndSlots({
         openingHours: effectiveOpeningHours,
         timezone: effectiveTimezone,
-      }),
-    [effectiveOpeningHours, effectiveTimezone],
+      }) : [],
+    [officialCart, effectiveOpeningHours, effectiveTimezone],
   );
-  const [selectedDayKey, setSelectedDayKey] = useState<string>("");
-  const [selectedSlotIso, setSelectedSlotIso] = useState<string>("");
-  const [directoryUrl, setDirectoryUrl] = useState("/");
+  const [chosenDay, setSelectedDayKey] = useState("");
+  const [chosenSlot, setSelectedSlotIso] = useState("");
+  const activeDay = scheduledDays.find((day) => day.dateKey === chosenDay) ?? scheduledDays[0];
+  const selectedDayKey = activeDay?.dateKey ?? "";
+  const selectedSlotIso = activeDay?.slots.find((slot) => slot.iso === chosenSlot)?.iso ??
+    activeDay?.slots[0]?.iso ?? "";
+  const directoryUrl = isHydrated ? buildPublicDirectoryUrl({ tenantSlug }) : "/";
 
+  const needsSchedule = !!officialCart &&
+    (officialCart.openingHours === undefined || !officialCart.timezone);
   useEffect(() => {
-    setDirectoryUrl(buildPublicDirectoryUrl({ tenantSlug }));
-  }, [tenantSlug]);
-
-  useEffect(() => {
-    if (!tenantSlug) return;
-    let active = true;
-    void fetch(`/api/v1/storefronts/${encodeURIComponent(tenantSlug)}/catalog`)
+    if (!tenantSlug || !needsSchedule) return;
+    const controller = new AbortController();
+    void fetch(`/api/v1/storefronts/${encodeURIComponent(tenantSlug)}/schedule`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { openingHours?: unknown; timezone?: string; tenant?: { openingHours?: unknown; timezone?: string } } | null) => {
-        if (!active || !data) return;
-        const rawHours = data.openingHours ?? data.tenant?.openingHours;
-        if (rawHours !== undefined && rawHours !== null) {
-          setCatalogOpeningHours(normalizeOpeningHours(rawHours));
-        }
-        const tz = data.timezone ?? data.tenant?.timezone;
-        if (tz) setCatalogTimezone(tz);
+      .then((data: { openingHours?: unknown; timezone?: string } | null) => {
+        if (controller.signal.aborted || !data) return;
+        setFallbackHours(normalizeOpeningHours(data.openingHours));
+        setFallbackTimezone(data.timezone);
       })
       .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [tenantSlug]);
-
-  useEffect(() => {
-    if (scheduledDays.length === 0) {
-      setSelectedDayKey("");
-      setSelectedSlotIso("");
-      return;
-    }
-    const activeDay =
-      scheduledDays.find((day) => day.dateKey === selectedDayKey) ??
-      scheduledDays[0];
-    if (!activeDay) return;
-    if (activeDay.dateKey !== selectedDayKey) {
-      setSelectedDayKey(activeDay.dateKey);
-    }
-    const hasSelectedSlot = activeDay.slots.some(
-      (slot) => slot.iso === selectedSlotIso,
-    );
-    if (!hasSelectedSlot) {
-      setSelectedSlotIso(activeDay.slots[0]?.iso ?? "");
-    }
-  }, [scheduledDays, selectedDayKey, selectedSlotIso]);
-
-  const loadOfficialCart = useCallback(
-    async (nextCartId?: string | null) => {
-      const effectiveCartId = nextCartId ?? cartId;
-
-      if (!effectiveCartId) {
-        return null;
-      }
-
-      try {
-        const backendCart = await getCart(tenantSlug, effectiveCartId);
-        setOfficialCart(backendCart);
-        return backendCart;
-      } catch {
-        return null;
-      }
-    },
-    [cartId, tenantSlug],
-  );
+    return () => controller.abort();
+  }, [tenantSlug, needsSchedule]);
 
   const resolveOfficialCart = useCallback(
-    async (nextCartId?: string | null) => {
+    async (signal?: AbortSignal) => {
       setIsLoadingCart(true);
       setCartError(null);
-
       try {
-        const backendCart = await loadOfficialCart(nextCartId);
-
-        if (backendCart) {
-          return backendCart;
+        let cart = cartId ? recentCart(cartId) : null;
+        if (!cart && cartId) {
+          try {
+            cart = await getCart(tenantSlug, cartId, signal);
+            if (!signal?.aborted) applyOfficialCart(cart);
+          } catch (error) {
+            // Rebuild only a missing or expired cart. Navigation cancellations
+            // and transient failures must never create another cart.
+            if (!(error instanceof CartRequestError && error.status === 404)) throw error;
+          }
         }
-
-        const syncedCart = await syncCart();
-
-        if (syncedCart) {
-          setOfficialCart(syncedCart);
-          return syncedCart;
-        }
-
+        if (signal?.aborted) return;
+        cart ??= await syncCart();
+        if (signal?.aborted) return;
+        setOfficialCart(cart);
+        if (!cart) setCartError("Revisá los productos del carrito y volvé a intentar.");
+      } catch {
+        if (signal?.aborted) return;
         setOfficialCart(null);
-        setCartError("No pudimos validar tu carrito. Intenta nuevamente.");
-        return null;
+        setCartError("Revisá tu conexión y volvé a intentar.");
       } finally {
-        setIsLoadingCart(false);
+        if (!signal?.aborted) setIsLoadingCart(false);
       }
     },
-    [loadOfficialCart, syncCart],
+    [applyOfficialCart, cartId, recentCart, syncCart, tenantSlug],
   );
 
   useEffect(() => {
-    if (!officialCart) {
-      return;
-    }
-
-    if (doesGlobalCartMatchOfficialCart(items, cartId, officialCart)) {
-      return;
-    }
-
-    applyOfficialCart(officialCart);
-  }, [applyOfficialCart, cartId, items, officialCart]);
-
-  useEffect(() => {
-    if (!isHydrated) {
-      return;
-    }
-
-  if (snapshot.length === 0 && !isSubmitting) {
-      setOfficialCart(null);
-      setCartError("Tu carrito esta vacio.");
-      return;
-    }
-
-    void resolveOfficialCart(cartId);
-  }, [cartId, isHydrated, resolveOfficialCart, snapshot.length]);
+    if (!isHydrated || !snapshot.length || isSubmitting || officialCart?.id === cartId) return;
+    const controller = new AbortController();
+    void resolveOfficialCart(controller.signal);
+    return () => controller.abort();
+  }, [cartId, isHydrated, isSubmitting, officialCart?.id, resolveOfficialCart, snapshot.length]);
 
   const handleRetryValidation = useCallback(async () => {
     await resolveOfficialCart();
@@ -436,7 +353,7 @@ export default function CheckoutPayPage() {
         };
       }
     },
-    [applyOfficialCart, officialCart?.id, tenantSlug],
+    [applyOfficialCart, officialCart, tenantSlug],
   );
 
   const handleRemoveDiscountInCheckout = useCallback(async () => {
@@ -445,10 +362,10 @@ export default function CheckoutPayPage() {
       const nextCart = await removeCartDiscount(tenantSlug, officialCart.id);
       setOfficialCart(nextCart);
       applyOfficialCart(nextCart);
-    } catch (err) {
-      console.error("Error al remover cupón:", err);
+    } catch {
+      setSubmitError("No se pudo quitar el cupón. Volvé a intentarlo.");
     }
-  }, [applyOfficialCart, officialCart?.id, tenantSlug]);
+  }, [applyOfficialCart, officialCart, tenantSlug]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -824,6 +741,7 @@ export default function CheckoutPayPage() {
               <button
                 type="button"
                 data-testid="schedule-mode-asap"
+                disabled={!immediatePickup}
                 onClick={() => setDeliveryTiming("asap")}
                 className={`rounded-2xl border p-4 text-left transition cursor-pointer ${
                   deliveryTiming === "asap"
@@ -842,7 +760,7 @@ export default function CheckoutPayPage() {
                   )}
                 </div>
                 <p className="mt-1 text-xs text-[#c2c2cc]">
-                  Preparación inmediata (~15–25 min).
+                  {immediatePickup ? "Preparación inmediata (~15–25 min)." : "El comercio está cerrado. Programá tu retiro."}
                 </p>
               </button>
 
@@ -916,9 +834,6 @@ export default function CheckoutPayPage() {
                 </div>
 
                 {(() => {
-                  const activeDay =
-                    scheduledDays.find((d) => d.dateKey === selectedDayKey) ??
-                    scheduledDays[0];
                   if (!activeDay) return null;
                   return (
                     <div className="space-y-2">
@@ -939,7 +854,7 @@ export default function CheckoutPayPage() {
                       </label>
                       {selectedSlotIso ? (
                         <p className="text-xs font-medium text-emerald-400">
-                          Retiro programado: {formatScheduledForDisplay(selectedSlotIso)} hs
+                          Retiro programado: {formatScheduledForDisplay(selectedSlotIso, { timezone: effectiveTimezone })} hs
                         </p>
                       ) : null}
                     </div>

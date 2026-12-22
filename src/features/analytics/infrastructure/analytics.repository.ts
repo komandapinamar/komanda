@@ -296,7 +296,7 @@ export class AnalyticsRepository {
     };
   }
 
-  async getFinancialSummary(input: {
+  private financialConditions(input: {
     from: Date;
     to: Date;
     locationId?: string;
@@ -322,6 +322,60 @@ export class AnalyticsRepository {
       );
     }
 
+    return orderConditions;
+  }
+
+  async getOverviewStats(input: {
+    from: Date;
+    to: Date;
+    locationId?: string;
+    source?: string;
+  }) {
+    const [financial] = await this.transaction
+      .select({
+        totalRevenue: sql<string>`coalesce(round(sum(${tenantOrders.total}), 2), 0)::text`,
+        avgOrderValue: sql<string>`coalesce(round(avg(${tenantOrders.total}), 2), 0)::text`,
+      })
+      .from(tenantOrders)
+      .where(and(...this.financialConditions(input)));
+
+    // The kitchen queue is live, independent of the revenue date range.
+    const [queue] = await this.transaction
+      .select({ count: sql<number>`count(*)::int` })
+      .from(tenantOrders)
+      .where(and(...this.pendingConditions(input.locationId)));
+
+    // Match the heatmap's local week and earliest-hour tie break. Aggregate in
+    // PostgreSQL instead of serializing every sale or 168 cells to the client.
+    const local = sql`${tenantOrders.createdAt} at time zone 'America/Argentina/Buenos_Aires'`;
+    const day = sql<number>`extract(isodow from ${local})::int - 1`;
+    const hour = sql<number>`extract(hour from ${local})::int`;
+    const buckets = await this.transaction
+      .select({ day, hour, count: sql<number>`count(*)::int` })
+      .from(tenantOrders)
+      .where(and(...this.financialConditions({ ...input, source: "all" })))
+      .groupBy(day, hour);
+    const weekdayOrders = Array<number>(7).fill(0);
+    const hourlyOrders = Array<number>(24).fill(0);
+    for (const row of buckets) {
+      weekdayOrders[row.day] += row.count;
+      hourlyOrders[row.hour] += row.count;
+    }
+    return {
+      financial,
+      pendingCount: queue.count,
+      weekdayOrders,
+      busiestHour: buckets.length ? hourlyOrders.indexOf(Math.max(...hourlyOrders)) : null,
+    };
+  }
+
+  async getFinancialSummary(input: {
+    from: Date;
+    to: Date;
+    locationId?: string;
+    source?: string;
+  }) {
+    const orderConditions = this.financialConditions(input);
     const [orderSummary] = await this.transaction
       .select({
         totalRevenue: sql<string>`coalesce(round(sum(${tenantOrders.total}), 2), 0)::text`,
@@ -413,6 +467,20 @@ export class AnalyticsRepository {
 
     await this.transaction.insert(storefrontItemEvents).values(rows);
     return { count: rows.length };
+  }
+
+  private pendingConditions(locationId?: string) {
+    const pendingConditions = [
+      eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
+      sql`${tenantOrders.fulfillmentStatus} in ('approved', 'preparing')`,
+      sql`${tenantOrders.fulfillmentStatus} != 'cancelled'`,
+    ];
+    if (locationId) {
+      pendingConditions.push(eq(tenantOrders.locationId, locationId));
+    }
+
+    return pendingConditions;
   }
 
   async getKitchenDelaysSummary(
@@ -518,16 +586,7 @@ export class AnalyticsRepository {
     }
 
     // Pending orders in approved or preparing status not yet ready
-    const pendingConditions = [
-      eq(tenantOrders.tenantId, this.tenantId),
-      includedOrder(this.tenantId),
-      sql`${tenantOrders.fulfillmentStatus} in ('approved', 'preparing')`,
-      sql`${tenantOrders.fulfillmentStatus} != 'cancelled'`,
-    ];
-    if (locationId) {
-      pendingConditions.push(eq(tenantOrders.locationId, locationId));
-    }
-
+    const pendingConditions = this.pendingConditions(locationId);
     const pendingRows = await this.transaction
       .select({
         id: tenantOrders.id,

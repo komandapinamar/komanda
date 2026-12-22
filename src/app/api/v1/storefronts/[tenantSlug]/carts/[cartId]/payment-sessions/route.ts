@@ -136,7 +136,7 @@ export async function POST(request: Request, context: RouteContext) {
 
     return Response.json(session, {
       status: 201,
-      headers: { "X-Correlation-Id": correlationId },
+      headers: { "Cache-Control": "private, no-store", "X-Correlation-Id": correlationId },
     });
   } catch (error) {
     return paymentSessionErrorResponse(error, correlationId);

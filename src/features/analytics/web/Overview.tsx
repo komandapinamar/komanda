@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { fetchDashboardAnalytics } from "./analytics-http";
+import { fetchOverviewAnalytics } from "./analytics-http";
 import styles from "./Overview.module.css";
 import { BackofficeChatPreview } from "./BackofficeChatPreview";
 import { RevenueCard } from "./overview/RevenueCard";
@@ -9,7 +9,7 @@ import { OperationCard } from "./overview/OperationCard";
 import { DemandCard } from "./overview/DemandCard";
 import { LocationCard } from "./overview/LocationCard";
 import { PeakCard } from "./overview/PeakCard";
-import { type OverviewData, days } from "./overview/shared";
+import { type OverviewData } from "./overview/shared";
 export default function Overview({
   data: initialData,
   tenantId,
@@ -28,7 +28,7 @@ export default function Overview({
     const to = new Date();
     const from = new Date(to.getTime() - days * 86_400_000);
     try {
-      const next = await fetchDashboardAnalytics({
+      const next = await fetchOverviewAnalytics({
         tenantId,
         from: from.toISOString(),
         to: to.toISOString(),
@@ -43,16 +43,7 @@ export default function Overview({
     }
   }
 
-  const { peakHoursHeatmap } = data;
-  const counts = days.map(
-    (_, index) =>
-      peakHoursHeatmap?.cells
-        .filter((cell) => cell.dayOfWeek === index)
-        .reduce((total, cell) => total + cell.orderCount, 0) ?? 0,
-  );
-  const hasDemand = counts.some((count) => count > 0);
-  const hour = hasDemand ? peakHoursHeatmap?.busiestHour : null;
-  const queue = data.kitchenDelays?.pendingOrders.length;
+  const { weekdayOrders: counts, busiestHour: hour, pendingCount: queue } = data;
   return (
     <section
       aria-busy={loading}

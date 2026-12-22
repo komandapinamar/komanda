@@ -1,17 +1,58 @@
 import { Buffer } from "node:buffer";
 import { randomUUID } from "node:crypto";
-import { and, eq } from "drizzle-orm";
-import { S3Client } from "@aws-sdk/client-s3";
-import { GcsObjectStorage } from "@/lib/object-storage/gcs-object-storage";
-import { mediaAssets } from "@/db/schema";
+import { and, eq, inArray, sql } from "drizzle-orm";
+import { catalogItems, catalogSearchEntries, mediaAssets } from "@/db/schema";
 import type { TenantTransaction } from "@/db/tenant-transaction";
-import {
-  S3ObjectStorage,
-  type ObjectStorage,
-} from "@/lib/object-storage/object-storage";
+import { mediaUrl } from "@/features/catalog/domain/published-media";
+import type { ObjectStorage } from "@/lib/object-storage/object-storage";
+import { MediaVerificationError } from "./image-variants";
+export { MediaVerificationError };
 
 export class MediaAssetNotFoundError extends Error {}
-export class MediaVerificationError extends Error {}
+type Asset = typeof mediaAssets.$inferSelect;
+
+export async function findMedia(tx: TenantTransaction, tenantId: string, assetId: string) {
+  const [asset] = await tx.select().from(mediaAssets).where(and(
+    eq(mediaAssets.tenantId, tenantId), eq(mediaAssets.id, assetId),
+  )).limit(1);
+  if (!asset || (asset.status !== "pending" && asset.status !== "ready")) {
+    throw new MediaAssetNotFoundError("Media asset not found.");
+  }
+  return asset;
+}
+
+export function needsPublication(asset: Asset) {
+  return asset.status !== "ready" || asset.publicUrl !== mediaUrl(asset);
+}
+
+// Only advance a pending upload or the exact legacy row that we read. Never
+// reactivate an asset withdrawn while the private variants were generated.
+export async function savePublication(tx: TenantTransaction, asset: Asset) {
+  const publicUrl = mediaUrl(asset);
+  const [updated] = await tx.update(mediaAssets).set({
+    status: "ready", publicUrl, updatedAt: new Date(),
+  }).where(and(
+    eq(mediaAssets.tenantId, asset.tenantId),
+    eq(mediaAssets.id, asset.id),
+    eq(mediaAssets.storageKey, asset.storageKey),
+    eq(mediaAssets.checksumSha256, asset.checksumSha256),
+    eq(mediaAssets.status, asset.status),
+    asset.status === "ready" ? sql`${mediaAssets.publicUrl} is distinct from ${publicUrl}` : undefined,
+  )).returning();
+  if (!updated) {
+    const current = await findMedia(tx, asset.tenantId, asset.id);
+    if (current.status === "ready" && current.publicUrl === publicUrl) return current;
+    throw new MediaVerificationError("Media asset state changed.");
+  }
+  if (asset.status === "ready" && asset.mimeType.startsWith("image/")) {
+    await tx.update(catalogSearchEntries).set({ imageUrl: publicUrl }).where(and(
+      eq(catalogSearchEntries.tenantId, asset.tenantId),
+      inArray(catalogSearchEntries.itemId, tx.select({ id: catalogItems.id }).from(catalogItems)
+        .where(and(eq(catalogItems.tenantId, asset.tenantId), eq(catalogItems.imageAssetId, asset.id)))),
+    ));
+  }
+  return updated;
+}
 
 export class MediaRepository {
   constructor(
@@ -53,84 +94,24 @@ export class MediaRepository {
       expiresAt: upload.expiresAt,
     };
   }
-
-  async complete(assetId: string) {
-    const [asset] = await this.transaction
-      .select()
-      .from(mediaAssets)
-      .where(
-        and(
-          eq(mediaAssets.tenantId, this.tenantId),
-          eq(mediaAssets.id, assetId),
-        ),
-      )
-      .limit(1);
-    if (!asset) throw new MediaAssetNotFoundError("Media asset not found.");
-    if (asset.status === "ready") {
-      return asset;
-    }
-    const verified = await this.storage.verifyObject(asset.storageKey, {
-      byteSize: asset.byteSize,
-      checksumSha256Base64: Buffer.from(asset.checksumSha256, "hex").toString(
-        "base64",
-      ),
-    });
-    if (!verified) {
-      await this.transaction
-        .update(mediaAssets)
-        .set({ status: "failed", updatedAt: new Date() })
-        .where(
-          and(
-            eq(mediaAssets.tenantId, this.tenantId),
-            eq(mediaAssets.id, assetId),
-          ),
-        );
-      throw new MediaVerificationError("Uploaded object failed verification.");
-    }
-    const publicUrl = await resolvePublicUrl(this.storage, asset.storageKey);
-    const [ready] = await this.transaction
-      .update(mediaAssets)
-      .set({ status: "ready", publicUrl, updatedAt: new Date() })
-      .where(
-        and(
-          eq(mediaAssets.tenantId, this.tenantId),
-          eq(mediaAssets.id, assetId),
-          eq(mediaAssets.status, "pending"),
-        ),
-      )
-      .returning();
-    if (!ready) throw new MediaVerificationError("Media asset state changed.");
-    return ready;
-  }
 }
 
-/**
- * URLs públicas estables: si OBJECT_STORAGE_PUBLIC_BASE_URL está configurado
- * (bucket con lectura anónima o CDN), la URL guardada no expira. Si no, se
- * mantiene el comportamiento anterior (URL firmada con vencimiento de 1 hora).
- */
-async function resolvePublicUrl(storage: ObjectStorage, storageKey: string) {
-  const publicBaseUrl = process.env.OBJECT_STORAGE_PUBLIC_BASE_URL?.replace(
-    /\/+$/,
-    "",
-  );
-  if (publicBaseUrl) {
-    // Convert local 127.0.0.1 / localhost storage URLs to same-origin relative paths
-    // so mobile devices accessing via tunnel (e.g. kda.ar) proxy through Next.js rewrites.
-    const localMatch = publicBaseUrl.match(
-      /^https?:\/\/(?:127\.0\.0\.1|localhost)(?::\d+)?(\/.*)$/i,
-    );
-    if (localMatch && localMatch[1]) {
-      return `${localMatch[1]}/${storageKey}`;
-    }
-    return `${publicBaseUrl}/${storageKey}`;
-  }
-  return storage.createReadUrl(storageKey, 3600);
+let storage: Promise<ObjectStorage> | undefined;
+export function objectStorageFromEnvironment() {
+  return storage ??= createStorage().catch((error) => {
+    storage = undefined;
+    throw error;
+  });
 }
 
-export function objectStorageFromEnvironment(): ObjectStorage {
+async function createStorage(): Promise<ObjectStorage> {
   const bucket = process.env.OBJECT_STORAGE_BUCKET;
-  if (bucket && process.env.OBJECT_STORAGE_PROVIDER === "gcs") return new GcsObjectStorage(bucket);
+  if (bucket && process.env.OBJECT_STORAGE_PROVIDER === "gcs") {
+    const { GcsObjectStorage } = await import("@/lib/object-storage/gcs-object-storage");
+    return new GcsObjectStorage(bucket);
+  }
+  const { S3Client } = await import("@aws-sdk/client-s3");
+  const { S3ObjectStorage } = await import("@/lib/object-storage/object-storage");
   const region = process.env.OBJECT_STORAGE_REGION;
   const accessKeyId = process.env.OBJECT_STORAGE_ACCESS_KEY_ID;
   const secretAccessKey = process.env.OBJECT_STORAGE_SECRET_ACCESS_KEY;

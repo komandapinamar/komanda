@@ -6,6 +6,10 @@ vi.mock("@/features/cart/infrastructure/cart.repository", () => ({
   CartRepository: vi.fn().mockImplementation(function () {
     return {
       find: mockCartFind,
+      loadSelections: async () => [{
+        id: "item-1", kind: "item", status: "active", price: "5000.00",
+        itemType: "unit", currency: "ARS", addonGroups: [],
+      }],
       applyDiscount: mockCartApplyDiscount,
     };
   }),
@@ -185,6 +189,7 @@ describe("Story 4.2: Coupon tender validation", () => {
   const standardCart = {
     id: "cart-1",
     tenantId: "tenant-1",
+    locationId: "loc-1",
     status: "validated" as const,
     currency: "ARS",
     subtotal: "5000.00",

@@ -1,5 +1,6 @@
 "use client";
 
+import { previewUrl } from "@/features/catalog/domain/published-media";
 import { useRef, useState } from "react";
 import {
   catalogFetch,
@@ -42,6 +43,7 @@ export function MediaUploader({
   allowBackgroundRemoval = false,
   onBusyChange,
 }: Props) {
+  const preview = value.assetId ? previewUrl(tenantId, value.assetId) : value.publicUrl;
   const inputRef = useRef<HTMLInputElement>(null);
   const [localImage, setLocalImage] = useState<{ assetId: string; file: File } | null>(null);
   const [busy, setBusy] = useState<"upload" | "background" | null>(null);
@@ -110,8 +112,8 @@ export function MediaUploader({
       if (localImage && localImage.assetId === value.assetId) {
         image = localImage.file;
       } else {
-        if (!value.publicUrl) throw new Error();
-        const response = await fetch(value.publicUrl, { credentials: "omit" });
+        if (!preview) throw new Error();
+        const response = await fetch(preview, { credentials: "same-origin", cache: "no-store" });
         if (!response.ok) throw new Error();
         image = await response.blob();
       }
@@ -145,16 +147,16 @@ export function MediaUploader({
           </button>
         ) : null}
       </div>
-      {value.publicUrl ? (
+      {preview ? (
         kind === "image" ? (
           <img
-            src={value.publicUrl}
+            src={preview}
             alt={originalImage ? "Producto sin fondo" : "Vista previa del producto"}
             className={`h-32 w-full rounded-2xl border border-white/12 ${allowBackgroundRemoval ? "bg-black/20 object-contain" : "object-cover"}`}
           />
         ) : (
           <video
-            src={value.publicUrl}
+            src={preview}
             controls
             muted
             className="h-32 w-full rounded-2xl border border-white/12 object-cover"

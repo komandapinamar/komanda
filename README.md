@@ -184,10 +184,17 @@ docker compose up -d
 npm --prefix src run dev
 ```
 
-The compose setup creates `komanda-dev-media` and enables anonymous reads for
-local previews. `src/.env.local` contains the matching `OBJECT_STORAGE_*`
-configuration. Use a private bucket plus a CDN/public media origin in staging
-and production, setting `OBJECT_STORAGE_PUBLIC_BASE_URL` accordingly.
+The compose setup creates a private `komanda-dev-media` bucket. Re-run the
+`minio-init` service for an existing volume to remove the previous anonymous
+download policy. Configure `OBJECT_STORAGE_*` in `src/.env.local` and set
+`KOMANDA_PUBLIC_BASE_URL` to the public application origin. Business previews
+require an authenticated catalog session. Public WebP URLs are served under
+`/api/media/published/` on that origin.
+
+See [rollout and performance checks](docs/rendimiento.md) for migrations,
+image backfill, cache purging and Cloud Run trials. The [HTTP contract
+changes](docs/contratos.md) cover both the storefront and Business.
+
 ## Grafana Cloud telemetry (required)
 
 Server observability is part of the runtime contract, not a feature flag. The

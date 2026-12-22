@@ -1,5 +1,6 @@
 import {
   hasOpeningHours,
+  WEEKDAYS,
   type OpeningHours,
   type Weekday,
 } from "@/features/tenancy/domain/opening-hours";
@@ -32,8 +33,8 @@ const WEEKDAY_LABEL_ES: Record<Weekday, string> = {
   sunday: "Dom",
 };
 
-function getZonedParts(date: Date, timezone: string) {
-  const formatter = new Intl.DateTimeFormat("en-US", {
+function createFormatter(timezone: string) {
+  return new Intl.DateTimeFormat("en-US", {
     timeZone: timezone,
     weekday: "short",
     year: "numeric",
@@ -43,6 +44,9 @@ function getZonedParts(date: Date, timezone: string) {
     minute: "2-digit",
     hourCycle: "h23",
   });
+}
+
+function getZonedParts(date: Date, formatter: Intl.DateTimeFormat) {
   const parts = formatter.formatToParts(date);
   const map: Record<string, string> = {};
   for (const part of parts) {
@@ -63,6 +67,27 @@ function getZonedParts(date: Date, timezone: string) {
   };
 }
 
+function withinOpeningHours(hours: OpeningHours, weekday: Weekday, hhmm: string) {
+  const index = WEEKDAYS.findIndex((day) => day.key === weekday);
+  const previous = WEEKDAYS[(index + 6) % WEEKDAYS.length].key;
+  // A late shift such as Friday 20:00–02:00 also covers Saturday morning.
+  return (hours[weekday] ?? []).some(({ open, close }) =>
+    hhmm >= open && (close < open || hhmm <= close),
+  ) || (hours[previous] ?? []).some(({ open, close }) =>
+    close < open && hhmm <= close,
+  );
+}
+
+export function canPickUpNow(
+  hours: OpeningHours | null | undefined,
+  timezone = "America/Argentina/Buenos_Aires",
+  now = new Date(),
+) {
+  if (!hours || !hasOpeningHours(hours)) return true;
+  const { weekday, hhmm } = getZonedParts(now, createFormatter(timezone));
+  return withinOpeningHours(hours, weekday, hhmm);
+}
+
 export function validateScheduledPickupTime(
   scheduledForInput: string | Date | null | undefined,
   options?: {
@@ -76,6 +101,9 @@ export function validateScheduledPickupTime(
     scheduledForInput === undefined ||
     (typeof scheduledForInput === "string" && scheduledForInput.trim() === "")
   ) {
+    if (!canPickUpNow(options?.openingHours, options?.timezone, options?.now)) {
+      throw new OrderSchedulingError("El comercio está cerrado. Elegí un horario de retiro.");
+    }
     return null;
   }
 
@@ -94,7 +122,7 @@ export function validateScheduledPickupTime(
 
   if (parsed.getTime() < minTimeMs) {
     throw new OrderSchedulingError(
-      "El horario programado debe ser al menos 15 minutos en el futuro.",
+      "El horario programado debe ser al menos 10 minutos en el futuro.",
     );
   }
 
@@ -104,8 +132,8 @@ export function validateScheduledPickupTime(
     );
   }
 
-  const timezone = options?.timezone || "America/Argentina/Buenos_Aires";
-  const { weekday, hhmm } = getZonedParts(parsed, timezone);
+  const formatter = createFormatter(options?.timezone || "America/Argentina/Buenos_Aires");
+  const { weekday, hhmm } = getZonedParts(parsed, formatter);
   const openingHours = options?.openingHours;
   if (openingHours !== undefined && openingHours !== null) {
     if (!hasOpeningHours(openingHours)) {
@@ -113,11 +141,7 @@ export function validateScheduledPickupTime(
         "El comercio no tiene rangos horarios disponibles para programar pedidos.",
       );
     }
-    const dayRanges = openingHours[weekday] ?? [];
-    const inAnyRange = dayRanges.some(
-      (range) => hhmm >= range.open && hhmm <= range.close,
-    );
-    if (!inAnyRange) {
+    if (!withinOpeningHours(openingHours, weekday, hhmm)) {
       throw new OrderSchedulingError(
         "El horario elegido está fuera del horario de atención del comercio.",
       );
@@ -147,7 +171,7 @@ export function generateScheduledDaysAndSlots(options?: {
   daysAhead?: number;
 }): ScheduledDayGroup[] {
   const now = options?.now ?? new Date();
-  const timezone = options?.timezone || "America/Argentina/Buenos_Aires";
+  const formatter = createFormatter(options?.timezone || "America/Argentina/Buenos_Aires");
   const openingHours = options?.openingHours;
   const hasExplicitOpeningHours =
     openingHours !== undefined && openingHours !== null;
@@ -161,24 +185,20 @@ export function generateScheduledDaysAndSlots(options?: {
   const startMs = Math.ceil((now.getTime() + 20 * 60 * 1000) / (15 * 60 * 1000)) * (15 * 60 * 1000);
   const endMs = now.getTime() + scanDays * 24 * 60 * 60 * 1000;
 
-  const todayParts = getZonedParts(now, timezone);
+  const todayParts = getZonedParts(now, formatter);
   const tomorrowParts = getZonedParts(
     new Date(now.getTime() + 24 * 60 * 60 * 1000),
-    timezone,
+    formatter,
   );
 
   const groupsMap = new Map<string, ScheduledDayGroup>();
 
   for (let ms = startMs; ms <= endMs; ms += 15 * 60 * 1000) {
     const slotDate = new Date(ms);
-    const parts = getZonedParts(slotDate, timezone);
+    const parts = getZonedParts(slotDate, formatter);
 
     if (hasCustomHours && openingHours) {
-      const ranges = openingHours[parts.weekday] ?? [];
-      const matches = ranges.some(
-        (range) => parts.hhmm >= range.open && parts.hhmm <= range.close,
-      );
-      if (!matches) continue;
+      if (!withinOpeningHours(openingHours, parts.weekday, parts.hhmm)) continue;
     } else {
       if (parts.hhmm < "09:00" || parts.hhmm > "23:30") continue;
     }
@@ -221,12 +241,12 @@ export function formatScheduledForDisplay(
   if (Number.isNaN(parsed.getTime())) return null;
 
   const now = options?.now ?? new Date();
-  const timezone = options?.timezone || "America/Argentina/Buenos_Aires";
-  const target = getZonedParts(parsed, timezone);
-  const today = getZonedParts(now, timezone);
+  const formatter = createFormatter(options?.timezone || "America/Argentina/Buenos_Aires");
+  const target = getZonedParts(parsed, formatter);
+  const today = getZonedParts(now, formatter);
   const tomorrow = getZonedParts(
     new Date(now.getTime() + 24 * 60 * 60 * 1000),
-    timezone,
+    formatter,
   );
 
   if (target.dateKey === today.dateKey) {

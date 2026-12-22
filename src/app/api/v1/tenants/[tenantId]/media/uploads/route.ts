@@ -1,13 +1,10 @@
-import { withTenantTransaction } from "@/db/tenant-transaction";
-import { CatalogEntitlementDeniedError } from "@/features/catalog/application/catalog.service";
+import { withMediaManagement } from "@/features/catalog/web/media-management";
 import { mediaUploadInputSchema } from "@/features/catalog/domain/catalog.rules";
-import { CatalogRepository } from "@/features/catalog/infrastructure/catalog.repository";
 import {
   MediaRepository,
   objectStorageFromEnvironment,
 } from "@/features/catalog/infrastructure/media.repository";
 import { catalogErrorResponse } from "@/features/catalog/web/catalog-http";
-import { administrativeTenantContext } from "@/features/identity/web/tenant-authority";
 import { correlationIdFromRequest } from "@/lib/observability/request-context";
 
 type RouteContext = { params: Promise<{ tenantId: string }> };
@@ -16,21 +13,18 @@ export async function POST(request: Request, route: RouteContext) {
   const correlationId = correlationIdFromRequest(request);
   try {
     const { tenantId } = await route.params;
-    const context = await administrativeTenantContext(request, tenantId, correlationId);
-    const input = mediaUploadInputSchema.parse(await request.json());
-    const result = await withTenantTransaction(context, async (transaction) => {
-      const catalog = new CatalogRepository(transaction, tenantId);
-      if (!(await catalog.hasCatalogEntitlement())) {
-        throw new CatalogEntitlementDeniedError("Catalog management is unavailable.");
-      }
+    const result = await withMediaManagement(request, tenantId, correlationId, async (transaction) => {
+      const input = mediaUploadInputSchema.parse(await request.json());
       return new MediaRepository(
         transaction,
         tenantId,
-        objectStorageFromEnvironment(),
+        await objectStorageFromEnvironment(),
       ).createUpload(input);
     });
-    return Response.json(result, { status: 201 });
+    return Response.json(result, { status: 201, headers: { "Cache-Control": "private, no-store" } });
   } catch (error) {
-    return catalogErrorResponse(error, correlationId);
+    const response = catalogErrorResponse(error, correlationId);
+    response.headers.set("Cache-Control", "private, no-store");
+    return response;
   }
 }

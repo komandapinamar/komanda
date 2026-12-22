@@ -1,33 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, sql } from "drizzle-orm";
-import {
-  addonGroups,
-  addonOptions,
-  catalogCategories,
-  catalogCombos,
-  catalogItems,
-  comboItems,
-  itemAddonGroups,
-  mediaAssets,
-  tenantLocations,
-  tenantSettings,
-  tenants,
-  type TenantPreset,
-} from "@/db/schema";
-import { alias } from "drizzle-orm/pg-core";
-import {
-  withPlatformServiceTransaction,
-  withTenantTransaction,
-} from "@/db/tenant-transaction";
+import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
+import { tenantLocations, tenants, type TenantPreset } from "@/db/schema";
+import { readSnapshot, withPlatformServiceTransaction, type TenantTransaction } from "@/db/tenant-transaction";
 import { normalizeTenantSlug } from "@/features/provisioning/domain/provisioning.schemas";
-import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
 import { parseConfirmedLocation } from "@/features/directory/utils/directory-maps";
-import {
-  normalizeOpeningHours,
-  type OpeningHours,
-} from "@/features/tenancy/domain/opening-hours";
-import { fetchTenantReadiness } from "./tenant-readiness.service";
+import { normalizeOpeningHours, type OpeningHours } from "@/features/tenancy/domain/opening-hours";
+import { measureCatalog } from "@/lib/observability/storefront";
+import { canTakeOrders } from "./ordering-state";
 import { publicOwnerNotice } from "./public-owner";
+import { PublicationCache } from "./publication-cache";
+import { loadPublication } from "./published-catalog";
 
 export class PublicTenantNotFoundError extends Error {}
 
@@ -57,7 +39,66 @@ export type PublicDirectoryTenant = {
   openingHours: OpeningHours;
 };
 
+type Publication = Awaited<ReturnType<typeof loadPublication>>;
+// Next can bundle the API and Server Components separately within one process.
+const processState = globalThis as typeof globalThis & {
+  __komandaPublications?: PublicationCache<Publication>;
+};
+const publications = processState.__komandaPublications ??= new PublicationCache<Publication>();
+
+// Resolve the current owner before setting the RLS tenant. Identity, the shared
+// revision and every cache fill must be read from a single committed snapshot.
+async function withStorefront<T>(
+  slug: string,
+  correlationId: string,
+  checkOrdering: boolean,
+  read: (tx: TenantTransaction, tenant: PublicTenant, revision: number, available: boolean) => Promise<T>,
+) {
+  const normalizedSlug = normalizeTenantSlug(slug);
+  return withPlatformServiceTransaction(
+    { serviceId: "public-tenant-resolver", correlationId },
+    async (tx) => {
+      const [resolved] = await tx.select({
+        id: tenants.id,
+        name: tenants.name,
+        slug: tenants.slug,
+        currency: tenants.defaultCurrency,
+        preset: tenants.preset,
+        revision: tenants.catalogRevision,
+      }).from(tenants).where(and(
+        eq(tenants.normalizedSlug, normalizedSlug),
+        eq(tenants.status, "active"),
+      )).limit(1);
+      if (!resolved) throw new PublicTenantNotFoundError("Storefront not found.");
+      const { revision, ...tenant } = resolved;
+      await tx.execute(sql`select set_config('app.tenant_id', ${tenant.id}, true),
+        set_config('app.service_id', '', true)`);
+      const [location] = await tx.select({
+        locationId: tenantLocations.id,
+        timezone: tenantLocations.timezone,
+        openingHours: tenantLocations.openingHours,
+        available: checkOrdering ? canTakeOrders(tenant.id) : sql<boolean>`false`,
+      }).from(tenantLocations)
+        .where(and(
+          eq(tenantLocations.tenantId, tenant.id),
+          eq(tenantLocations.isPrimary, true),
+          eq(tenantLocations.status, "active"),
+        )).limit(1);
+      if (!location) throw new PublicTenantNotFoundError("Storefront not found.");
+      return read(tx, {
+        ...tenant,
+        locationId: location.locationId,
+        openingHours: normalizeOpeningHours(location.openingHours),
+        timezone: location.timezone,
+      }, revision, location.available);
+    },
+    readSnapshot,
+  );
+}
+
 export class PublicTenantService {
+  constructor(private readonly cache = publications) {}
+
   async listActiveDirectory(): Promise<PublicDirectoryTenant[]> {
     return withPlatformServiceTransaction(
       { serviceId: "public-directory-resolver", correlationId: randomUUID() },
@@ -68,318 +109,77 @@ export class PublicTenantService {
             name: tenants.name,
             slug: tenants.slug,
             currency: tenants.defaultCurrency,
+            entry: tenants.publicDirectoryEntry,
           })
           .from(tenants)
-          .where(eq(tenants.status, "active"))
+          .where(and(eq(tenants.status, "active"), isNotNull(tenants.publicDirectoryEntry)))
           .orderBy(asc(tenants.name));
 
-        const results: PublicDirectoryTenant[] = [];
-
-        for (const tenant of activeTenants) {
-          await transaction.execute(
-            sql`select set_config('app.tenant_id', ${tenant.id}, true)`,
-          );
-
-          const eligibility = await fetchTenantReadiness(transaction, tenant.id);
-          if (!eligibility.orderingAvailable) {
-            continue;
-          }
-
-          const confirmedLocation = parseConfirmedLocation(eligibility.primaryLocation?.address);
-          if (!confirmedLocation) continue;
-
-          const categories = await transaction
-            .select({ id: catalogCategories.id })
-            .from(catalogCategories)
-            .where(
-              and(
-                eq(catalogCategories.tenantId, tenant.id),
-                eq(catalogCategories.status, "active"),
-              ),
-            );
-
-          results.push({
-            id: tenant.id,
-            name: tenant.name,
-            slug: tenant.slug,
-            currency: tenant.currency,
-            locationName: eligibility.primaryLocation?.name ?? null,
-            locationAddress: confirmedLocation.formattedAddress,
-            mapQuery: `${confirmedLocation.lat},${confirmedLocation.lng}`,
-            lat: confirmedLocation.lat,
-            lng: confirmedLocation.lng,
-            categoriesCount: categories.length,
-            contactPhone: eligibility.contactPhone,
-            openingHours: eligibility.primaryLocation?.openingHours ?? {},
-          });
-        }
-
-        return results;
+        return activeTenants.flatMap(({ entry, ...tenant }) => {
+          const location = parseConfirmedLocation(entry?.address);
+          if (!entry || !location) return [];
+          return [{
+            ...tenant,
+            locationName: entry.locationName,
+            locationAddress: location.formattedAddress,
+            mapQuery: `${location.lat},${location.lng}`,
+            lat: location.lat,
+            lng: location.lng,
+            categoriesCount: entry.categoriesCount,
+            contactPhone: entry.contactPhone,
+            openingHours: normalizeOpeningHours(entry.openingHours),
+          }];
+        });
       },
     );
   }
 
-  /**
-   * Returns the real directory visibility for the given tenants. A tenant that
-   * is `active` in the database can still be absent from the public page when
-   * it has no confirmed location or is missing an ordering requirement.
-   */
-  async listDirectoryListing(
-    tenantIds: string[],
-  ): Promise<Record<string, boolean>> {
+  async listDirectoryListing(tenantIds: string[]): Promise<Record<string, boolean>> {
     if (tenantIds.length === 0) return {};
-
     return withPlatformServiceTransaction(
       { serviceId: "public-directory-listing", correlationId: randomUUID() },
       async (transaction) => {
-        const listing: Record<string, boolean> = {};
-
-        for (const tenantId of tenantIds) {
-          await transaction.execute(
-            sql`select set_config('app.tenant_id', ${tenantId}, true)`,
-          );
-          try {
-            const eligibility = await fetchTenantReadiness(transaction, tenantId);
-            const confirmedLocation = parseConfirmedLocation(
-              eligibility.primaryLocation?.address,
-            );
-            listing[tenantId] =
-              eligibility.orderingAvailable && confirmedLocation !== null;
-          } catch {
-            listing[tenantId] = false;
-          }
-        }
-
-        return listing;
+        const rows = await transaction.select({
+          id: tenants.id, entry: tenants.publicDirectoryEntry,
+        }).from(tenants).where(and(eq(tenants.status, "active"), inArray(tenants.id, tenantIds)));
+        const visible = new Set(rows.filter(({ entry }) => parseConfirmedLocation(entry?.address)).map(({ id }) => id));
+        return Object.fromEntries(tenantIds.map((id) => [id, visible.has(id)]));
       },
     );
   }
 
   async resolve(slug: string): Promise<PublicTenant> {
-    const normalizedSlug = normalizeTenantSlug(slug);
-    const tenant = await withPlatformServiceTransaction(
-      { serviceId: "public-tenant-resolver", correlationId: randomUUID() },
-      async (transaction) => {
-        const [resolved] = await transaction
-          .select()
-          .from(tenants)
-          .where(
-            and(
-              eq(tenants.normalizedSlug, normalizedSlug),
-              eq(tenants.status, "active"),
-            ),
-          )
-          .limit(1);
-        if (!resolved) return null;
-        await transaction.execute(
-          // Resolution is complete; the location lookup is now tenant scoped.
-          sql`select set_config('app.tenant_id', ${resolved.id}, true)`,
-        );
-        const [location] = await transaction
-          .select()
-          .from(tenantLocations)
-          .where(
-            and(
-              eq(tenantLocations.tenantId, resolved.id),
-              eq(tenantLocations.isPrimary, true),
-              eq(tenantLocations.status, "active"),
-            ),
-          )
-          .limit(1);
-        return location ? { resolved, location } : null;
-      },
-    );
-    if (!tenant) throw new PublicTenantNotFoundError("Storefront not found.");
-    return {
-      id: tenant.resolved.id,
-      name: tenant.resolved.name,
-      slug: tenant.resolved.slug,
-      currency: tenant.resolved.defaultCurrency,
-      locationId: tenant.location.id,
-      preset: (tenant.resolved.preset ?? "gastronomy") as TenantPreset,
-      openingHours: normalizeOpeningHours(tenant.location.openingHours),
-      timezone: tenant.location.timezone,
-    };
+    return withStorefront(slug, randomUUID(), false, async (_, tenant) => tenant);
   }
 
   async catalog(slug: string, { includeOwnerNotice = false }: { includeOwnerNotice?: boolean } = {}) {
-    const tenant = await this.resolve(slug);
-    const context = createVerifiedTenantContext({
-      tenantId: tenant.id,
-      correlationId: randomUUID(),
-      source: "public",
-      actor: { kind: "anonymous", tenantSlug: tenant.slug },
-    });
-    return withTenantTransaction(context, async (transaction) => {
-      const videoMediaAssets = alias(mediaAssets, "video_media_assets");
-
-      const [
-        settingsResult,
-        eligibility,
-        categories,
-        items,
-        combos,
-        groups,
-        options,
-        itemGroups,
-        comboLines,
-      ] = await Promise.all([
-        transaction
-          .select({ menuTheme: tenantSettings.menuTheme })
-          .from(tenantSettings)
-          .where(eq(tenantSettings.tenantId, tenant.id))
-          .limit(1),
-        fetchTenantReadiness(transaction, tenant.id),
-        transaction
-          .select()
-          .from(catalogCategories)
-          .where(
-            and(
-              eq(catalogCategories.tenantId, tenant.id),
-              eq(catalogCategories.status, "active"),
-            ),
-          )
-          .orderBy(asc(catalogCategories.sortOrder)),
-        transaction
-          .select({
-            item: catalogItems,
-            media: mediaAssets,
-            videoMedia: videoMediaAssets,
-          })
-          .from(catalogItems)
-          .leftJoin(
-            mediaAssets,
-            and(
-              eq(mediaAssets.tenantId, catalogItems.tenantId),
-              eq(mediaAssets.id, catalogItems.imageAssetId),
-            ),
-          )
-          .leftJoin(
-            videoMediaAssets,
-            and(
-              eq(videoMediaAssets.tenantId, catalogItems.tenantId),
-              eq(videoMediaAssets.id, catalogItems.videoAssetId),
-            ),
-          )
-          .where(
-            and(
-              eq(catalogItems.tenantId, tenant.id),
-              eq(catalogItems.status, "active"),
-            ),
-          )
-          .orderBy(asc(catalogItems.sortOrder)),
-        transaction
-          .select({ combo: catalogCombos, media: mediaAssets })
-          .from(catalogCombos)
-          .leftJoin(
-            mediaAssets,
-            and(
-              eq(mediaAssets.tenantId, catalogCombos.tenantId),
-              eq(mediaAssets.id, catalogCombos.imageAssetId),
-            ),
-          )
-          .where(
-            and(
-              eq(catalogCombos.tenantId, tenant.id),
-              eq(catalogCombos.status, "active"),
-            ),
-          )
-          .orderBy(asc(catalogCombos.name)),
-        transaction
-          .select()
-          .from(addonGroups)
-          .where(
-            and(eq(addonGroups.tenantId, tenant.id), eq(addonGroups.status, "active")),
-          ),
-        transaction
-          .select()
-          .from(addonOptions)
-          .where(
-            and(eq(addonOptions.tenantId, tenant.id), eq(addonOptions.status, "active")),
-          ),
-        transaction
-          .select()
-          .from(itemAddonGroups)
-          .where(eq(itemAddonGroups.tenantId, tenant.id)),
-        transaction
-          .select()
-          .from(comboItems)
-          .where(eq(comboItems.tenantId, tenant.id))
-          .orderBy(asc(comboItems.sortOrder)),
-      ]);
-
-      const menuTheme = settingsResult[0]?.menuTheme ?? "classic";
-      const openingHours =
-        eligibility.primaryLocation?.openingHours ?? tenant.openingHours ?? {};
-      const timezone = tenant.timezone ?? "America/Argentina/Buenos_Aires";
-
-      const scheduleProps: { openingHours?: OpeningHours; timezone?: string } = {
-        openingHours,
-        timezone,
-      };
-
-      return {
-        tenant: {
-          name: tenant.name,
-          slug: tenant.slug,
-          ...(includeOwnerNotice && { ownerNotice: publicOwnerNotice(tenant) }),
-          currency: tenant.currency,
-          menuTheme,
-          orderingAvailable: eligibility.orderingAvailable,
-          preset: tenant.preset,
-          ...scheduleProps,
-        },
-        menuTheme,
-        orderingAvailable: eligibility.orderingAvailable,
-        preset: tenant.preset,
-        ...scheduleProps,
-        revision: Math.max(
-          1,
-          ...categories.map(({ version }) => version),
-          ...items.map(({ item }) => item.version),
-          ...combos.map(({ combo }) => combo.version),
-        ),
-        categories: categories.map((category) => ({
-          id: category.id,
-          name: category.name,
-          items: items
-            .filter(({ item }) => item.categoryId === category.id)
-            .map(({ item, media, videoMedia }) => ({
-              ...item,
-              imageUrl: media?.status === "ready" ? media.publicUrl : null,
-              videoUrl:
-                videoMedia?.status === "ready" ? (videoMedia.publicUrl ?? null) : null,
-              addonGroups: itemGroups
-                .filter(({ itemId }) => itemId === item.id)
-                .flatMap(({ addonGroupId }) => {
-                  const group = groups.find(({ id }) => id === addonGroupId);
-                  if (!group) return [];
-                  return [
-                    {
-                      ...group,
-                      options: options.filter(({ groupId }) => groupId === group.id),
-                    },
-                  ];
-                }),
-            })),
-          combos: combos
-            .filter(({ combo }) => {
-              if (combo.categoryId !== category.id) return false;
-              const lines = comboLines.filter(({ comboId }) => comboId === combo.id);
-              return (
-                lines.length > 0 &&
-                lines.every((line) =>
-                  items.some(({ item }) => item.id === line.itemId),
-                )
-              );
-            })
-            .map(({ combo, media }) => ({
-              ...combo,
-              imageUrl: media?.status === "ready" ? media.publicUrl : null,
-              items: comboLines.filter(({ comboId }) => comboId === combo.id),
-            })),
-        })),
-      };
-    });
+    const variant = includeOwnerNotice ? "menu" : "api";
+    const correlationId = randomUUID();
+    return measureCatalog(variant, correlationId, (timing) =>
+      withStorefront(slug, correlationId, true, async (tx, tenant, revision, orderingAvailable) => {
+        timing.tenantId = tenant.id;
+        timing.revision = revision;
+        const lookup = this.cache.get(tenant.id, revision, variant, () => loadPublication(tx, tenant.id));
+        timing.cache = lookup.result;
+        const { menuTheme, categories } = await lookup.value;
+        const schedule: Pick<PublicTenant, "openingHours" | "timezone"> = {
+          openingHours: tenant.openingHours ?? {},
+          timezone: tenant.timezone ?? "America/Argentina/Buenos_Aires",
+        };
+        const settings = { menuTheme, orderingAvailable, preset: tenant.preset, ...schedule };
+        return {
+          tenant: {
+            name: tenant.name,
+            slug: tenant.slug,
+            ...(includeOwnerNotice && { id: tenant.id, ownerNotice: publicOwnerNotice(tenant) }),
+            currency: tenant.currency,
+            ...settings,
+          },
+          ...settings,
+          revision,
+          categories,
+        };
+      }),
+    );
   }
 }

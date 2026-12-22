@@ -30,7 +30,7 @@ services:
       /bin/sh -c "
       mc alias set local http://minio:9000 komanda komanda-dev-only;
       mc mb --ignore-existing local/komanda-dev-media;
-      mc anonymous set download local/komanda-dev-media;
+      mc anonymous set none local/komanda-dev-media;
       "
     restart: "no"
 

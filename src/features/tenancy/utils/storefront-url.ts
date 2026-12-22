@@ -33,6 +33,11 @@ export function buildStorefrontUrl(
   return `${proto}://${slug}.${rootDomain}`;
 }
 
+// Business QR codes and directory links use the same publication rule.
+export function storefrontEntryUrl(origin: string, hasMenu: boolean) {
+  return hasMenu ? new URL("/order", origin).href : origin;
+}
+
 export function buildPublicDirectoryUrl(options?: {
   host?: string | null;
   protocol?: string | null;

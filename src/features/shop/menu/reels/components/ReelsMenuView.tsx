@@ -43,11 +43,7 @@ export default function ReelsMenuView({
   const [selectedItemForModifiers, setSelectedItemForModifiers] =
     useState<MenuItem | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [directoryUrl, setDirectoryUrl] = useState("/");
-
-  useEffect(() => {
-    setDirectoryUrl(buildPublicDirectoryUrl({ tenantSlug }));
-  }, [tenantSlug]);
+  const directoryUrl = cartContext?.isHydrated ? buildPublicDirectoryUrl({ tenantSlug }) : "/";
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -190,6 +186,7 @@ export default function ReelsMenuView({
               <ReelItem
                 key={item.documentId}
                 item={item}
+                priority={index === 0}
                 categoryId={categoryId}
                 hasCartItems={itemCount > 0}
                 withCart={itemCount > 0}

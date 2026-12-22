@@ -28,7 +28,7 @@ export async function GET(request: Request, route: RouteContext) {
     const categoryId = url.searchParams.get("categoryId") ?? undefined;
     const source = (url.searchParams.get("source") as "all" | "mercadopago_webhook" | "admin_direct") ?? "all";
 
-    const metrics = await new AnalyticsService().getDashboardMetrics({
+    const input = {
       context,
       filter: {
         from,
@@ -37,10 +37,14 @@ export async function GET(request: Request, route: RouteContext) {
         categoryId,
         source,
       },
-    });
+    };
+    const service = new AnalyticsService();
+    const metrics = url.searchParams.get("view") === "overview"
+      ? await service.getOverviewMetrics(input)
+      : await service.getDashboardMetrics(input);
 
     return Response.json(metrics, {
-      headers: { "X-Correlation-Id": correlationId },
+      headers: { "Cache-Control": "private, no-store", "X-Correlation-Id": correlationId },
     });
   } catch (error) {
     return orderErrorResponse(error, correlationId);

@@ -17,7 +17,8 @@ export async function GET(request: Request, route: RouteContext) {
       correlationId,
     );
     const url = new URL(request.url);
-    const page = await new OrderQueryService().list({
+    const service = new OrderQueryService();
+    const page = url.searchParams.get("snapshot") === "1" ? await service.snapshot(context) : await service.list({
       context,
       status: url.searchParams.get("status"),
       cursor: url.searchParams.get("cursor"),
@@ -25,7 +26,7 @@ export async function GET(request: Request, route: RouteContext) {
       paymentStatus: url.searchParams.get("paymentStatus"),
     });
     return Response.json(page, {
-      headers: { "X-Correlation-Id": correlationId },
+      headers: { "Cache-Control": "private, no-store", "X-Correlation-Id": correlationId },
     });
   } catch (error) {
     return orderErrorResponse(error, correlationId);
@@ -58,7 +59,7 @@ export async function POST(request: Request, route: RouteContext) {
     );
     return Response.json(order, {
       status: 201,
-      headers: { "X-Correlation-Id": correlationId },
+      headers: { "Cache-Control": "private, no-store", "X-Correlation-Id": correlationId },
     });
   } catch (error) {
     return orderErrorResponse(error, correlationId);

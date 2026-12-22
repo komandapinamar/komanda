@@ -46,10 +46,11 @@ export type OverviewData = Pick<
   | "analyticsPaused"
   | "dateRange"
   | "revenueTimeline"
-  | "peakHoursHeatmap"
   | "location"
-  | "kitchenDelays"
 > & {
+  pendingCount: number;
+  weekdayOrders: number[];
+  busiestHour: number | null;
   financial: Pick<
     DashboardAnalyticsData["financial"],
     "totalRevenue" | "avgOrderValue"

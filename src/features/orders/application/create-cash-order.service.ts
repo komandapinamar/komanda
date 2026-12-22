@@ -1,8 +1,9 @@
 import "server-only";
 
 import { randomInt, randomUUID } from "node:crypto";
-import { eq } from "drizzle-orm";
-import { tenantSettings } from "@/db/schema";
+import { currentOrderingState } from "@/features/tenancy/application/ordering-state";
+import { CartRevalidationError } from "@/features/cart/domain/cart.rules";
+import { revalidateCheckout } from "@/features/cart/application/revalidate-checkout";
 import { withTenantTransaction } from "@/db/tenant-transaction";
 import { CartRepository } from "@/features/cart/infrastructure/cart.repository";
 import {
@@ -14,20 +15,12 @@ import {
 } from "@/features/orders/application/order-errors";
 import {
   createCashOrderSchema,
-  type CreateCashOrderRequest,
   type CreateCashOrderResponse,
 } from "@/features/orders/domain/cash-order.schemas";
 import {
-  OrderSchedulingError,
   validateScheduledPickupTime,
 } from "@/features/orders/domain/order-scheduling";
 import { OrderRepository } from "@/features/orders/infrastructure/order.repository";
-import {
-  CouponTenderMismatchError,
-  evaluateCouponEligibility,
-} from "@/features/discounts/domain/discount.rules";
-import { DiscountRepository } from "@/features/discounts/infrastructure/discount.repository";
-import { moneyToCents } from "@/features/cart/domain/cart.rules";
 import {
   PublicTenantService,
   type PublicTenant,
@@ -78,18 +71,6 @@ export class CreateCashOrderService {
     const context = publicContext(tenant, correlationId);
 
     return withTenantTransaction(context, async (transaction) => {
-      const [settings] = await transaction
-        .select({ salesEnabled: tenantSettings.salesEnabled })
-        .from(tenantSettings)
-        .where(eq(tenantSettings.tenantId, tenant.id))
-        .limit(1);
-
-      if (settings && settings.salesEnabled === false) {
-        throw new BusinessClosedError(
-          "El restaurante no se encuentra aceptando pedidos en este horario.",
-        );
-      }
-
       const idempotency = new IdempotencyService(transaction);
       const claim = await idempotency.claim({
         tenantId: tenant.id,
@@ -114,6 +95,12 @@ export class CreateCashOrderService {
         };
       }
 
+      const schedule = await currentOrderingState(transaction, tenant);
+      if (!schedule) {
+        throw new BusinessClosedError(
+          "El restaurante no se encuentra aceptando pedidos en este horario.",
+        );
+      }
       const cartRepo = new CartRepository(transaction, tenant.id);
       const cart = await cartRepo.find(input.cartId);
 
@@ -138,40 +125,14 @@ export class CreateCashOrderService {
         throw new OrderConflictError("Cart has no items.");
       }
 
-      if (cart.appliedDiscountCodeId) {
-        const discount = await new DiscountRepository(
-          transaction,
-          tenant.id,
-        ).findById(cart.appliedDiscountCodeId);
-
-        if (discount) {
-          const applicableSubtotalCents = cart.lines.reduce(
-            (sum, line) => sum + moneyToCents(line.lineTotal),
-            0,
-          );
-          const eligibility = evaluateCouponEligibility(
-            discount,
-            applicableSubtotalCents,
-            this.now(),
-            "cash",
-          );
-          if (!eligibility.isEligible) {
-            if (eligibility.ineligibilityReason === "COUPON_TENDER_MISMATCH") {
-              throw new CouponTenderMismatchError();
-            }
-            throw new OrderConflictError(
-              `El cupón aplicado ya no es válido (${eligibility.ineligibilityReason}). Quitá el cupón y reintentá.`,
-            );
-          }
-        }
-      }
-
       const now = this.now();
-      const scheduledDate = validateScheduledPickupTime(request.scheduledFor, {
-        now,
-        openingHours: tenant.openingHours,
-        timezone: tenant.timezone,
-      });
+      const scheduledDate = validateScheduledPickupTime(request.scheduledFor, { now, ...schedule });
+      try {
+        await revalidateCheckout(transaction, cartRepo, tenant, cart, "cash", now);
+      } catch (error) {
+        if (error instanceof CartRevalidationError) throw new OrderConflictError(error.message);
+        throw error;
+      }
       const paymentExpiresAt = scheduledDate
         ? new Date(
             Math.max(

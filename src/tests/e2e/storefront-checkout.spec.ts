@@ -3,6 +3,7 @@ import { expect, test } from "@playwright/test";
 import {
   acceptanceEnabled,
   arrangeTenantPair,
+  attachTestPaymentAccount,
   createCart,
   createPublishedCatalog,
   setTenantOperational,
@@ -15,7 +16,7 @@ test.describe("storefront checkout", () => {
   );
 
   test("isolates A/B carts, rejects stale checkout and hides suspended tenants", async ({
-    page,
+    page, baseURL,
   }) => {
     const pair = await arrangeTenantPair(page.request, "storefront");
     const catalogA = await createPublishedCatalog(
@@ -52,7 +53,7 @@ test.describe("storefront checkout", () => {
     );
     expect(changed.ok()).toBe(true);
 
-    const staleCheckout = await page.request.post(
+    const pay = () => page.request.post(
       `/api/v1/storefronts/${pair.tenantA.slug}/carts/${cartA.id}/payment-sessions`,
       {
         headers: { "Idempotency-Key": randomUUID() },
@@ -62,12 +63,17 @@ test.describe("storefront checkout", () => {
         },
       },
     );
+    const disconnected = await pay();
+    expect(disconnected.status()).toBe(503);
+    expect((await disconnected.json()).code).toBe("PAYMENT_PROVIDER_UNAVAILABLE");
+    await attachTestPaymentAccount(pair.tenantA.id);
+    const staleCheckout = await pay();
     expect(staleCheckout.status()).toBe(409);
+    expect((await staleCheckout.json()).code).toBe("PAYMENT_SESSION_CONFLICT");
 
-    await page.setExtraHTTPHeaders({
-      "x-forwarded-host": `${pair.tenantA.slug}.localhost:3000`,
-    });
-    await page.goto("/order");
+    const storefront = new URL("/order", baseURL);
+    storefront.hostname = pair.tenantA.slug + ".localhost";
+    await page.goto(storefront.href);
     await expect(page.getByText("Producto Storefront A")).toBeVisible();
     await expect(page.getByText("Producto Storefront B")).toHaveCount(0);
 
