@@ -9,7 +9,8 @@ export const SESSION_ACTIVITY_INTERVAL_MS = 5 * 60 * 1000;
 export type SessionIdentity = {
   sessionId: string;
   userId: string;
-  email: string;
+  email: string | null;
+  username?: string | null;
   userStatus: "pending_verification" | "active" | "disabled";
   expiresAt: Date;
   revokedAt: Date | null;
@@ -45,9 +46,8 @@ export type MobileTenantSummary = {
 };
 
 export interface SessionRepository {
-  findCredentialByEmail(normalizedEmail: string): Promise<{
+  findCredential(identifier: string): Promise<{
     userId: string;
-    email: string;
     passwordHash: string | null;
     status: SessionIdentity["userStatus"];
   } | null>;
@@ -64,6 +64,8 @@ export interface SessionRepository {
   listLiveMemberships(userId: string): Promise<LiveMembership[]>;
   findActivePrimaryLocation?(tenantId: string): Promise<TenantLocationSummary | null>;
 }
+
+type Credentials = ({ username: string } | { email: string }) & { password: string };
 
 export type PasswordVerifier = (
   password: string,
@@ -85,19 +87,14 @@ export class SessionService {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  async create(input: {
-    email: string;
-    password: string;
-    metadata?: Record<string, unknown>;
-  }) {
+  async create(input: Credentials & { metadata?: Record<string, unknown> }) {
     const userId = await this.verifyCredentials(input);
     return this.issueVerifiedSession(userId, input.metadata);
   }
 
-  async verifyCredentials(input: { email: string; password: string }) {
-    const credential = await this.repository.findCredentialByEmail(
-      input.email.trim().toLowerCase(),
-    );
+  async verifyCredentials(input: Credentials) {
+    const identifier = "username" in input ? input.username : input.email;
+    const credential = await this.repository.findCredential(identifier.trim().toLowerCase());
     if (
       !credential ||
       credential.status !== "active" ||

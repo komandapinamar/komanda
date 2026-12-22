@@ -156,7 +156,7 @@ describe("Public Registration Feature", () => {
     it("uses the active account without rendering credential fields", () => {
       const markup = renderToStaticMarkup(
         React.createElement(BusinessRegistrationWizard, {
-          authenticatedEmail: "owner@example.com",
+          authenticatedAccount: "owner@example.com",
         }),
       );
 

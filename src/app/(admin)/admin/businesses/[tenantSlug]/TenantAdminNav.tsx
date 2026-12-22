@@ -42,11 +42,11 @@ const icons = {
 export function TenantAdminNav({
   items,
   menuUrl,
-  email,
+  account,
 }: {
   items: TenantAdminNavItem[];
   menuUrl: string;
-  email: string;
+  account: string;
 }) {
   const rail = useRef<HTMLElement>(null);
   function closeMenus() {
@@ -60,7 +60,7 @@ export function TenantAdminNav({
     return () => document.removeEventListener("pointerdown", dismiss);
   }, []);
   const pathname = usePathname();
-  const userName = email.split("@")[0];
+  const userName = account.split("@")[0];
   const activeIndex = items.findIndex((item) =>
     (item.activePaths ?? [item.href]).some((path) =>
       item.exact ? pathname === path : matchesCurrentPath(pathname, path),
@@ -133,7 +133,7 @@ export function TenantAdminNav({
           <summary
             className={styles.link}
             aria-label={`Cuenta de ${userName}`}
-            title={email}
+            title={account}
           >
             <RiUser3Line size={18} aria-hidden />
             <span>{userName}</span>
@@ -141,9 +141,9 @@ export function TenantAdminNav({
           <div className={styles.accountPanel}>
             <p
               className="truncate px-3 py-2 text-sm text-white/70"
-              title={email}
+              title={account}
             >
-              {email}
+              {account}
             </p>
             <form action={logoutAdmin}>
               <button

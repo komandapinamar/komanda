@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { RiArrowRightLine, RiLockPasswordLine, RiMailLine } from "@remixicon/react";
+import { RiArrowRightLine, RiLockPasswordLine, RiUser3Line } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 
 export default function AdminLoginCredentialsForm({ linkGoogle = false }: { linkGoogle?: boolean }) {
@@ -15,12 +15,13 @@ export default function AdminLoginCredentialsForm({ linkGoogle = false }: { link
     setMessage(null);
     setPending(true);
     const form = new FormData(event.currentTarget);
+    const identifier = String(form.get("identifier")).trim();
     try {
       const response = await fetch("/api/v1/auth/sessions", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          email: form.get("email"),
+          ...(identifier.includes("@") ? { email: identifier } : { username: identifier }),
           password: form.get("password"),
           ...(linkGoogle && { linkGoogle: true }),
         }),
@@ -49,18 +50,20 @@ export default function AdminLoginCredentialsForm({ linkGoogle = false }: { link
     <form method="post" onSubmit={submit} className="flex flex-col gap-4">
       <div className="flex flex-col gap-4">
         <label className="flex flex-col gap-1.5 text-body-medium text-text-primary">
-          <span>Email</span>
+          <span>{linkGoogle ? "Correo electrónico" : "Usuario o correo electrónico"}</span>
           <div className="flex items-center gap-2 rounded-2lg border border-border-button-default bg-background-tertiary-default px-3 py-2 transition focus-within:border-accent-500">
-            <RiMailLine
+            <RiUser3Line
               className="size-4 shrink-0 text-foreground-icon-secondary"
               aria-hidden
             />
             <input
               required
-              type="email"
-              name="email"
-              autoComplete="email"
-              placeholder="tu@negocio.com"
+              type={linkGoogle ? "email" : "text"}
+              name="identifier"
+              autoComplete="username"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder={linkGoogle ? "tu@negocio.com" : "Usuario o correo"}
               className="w-full !border-0 !bg-transparent p-0 text-body-regular text-text-primary placeholder:text-text-tertiary focus:!ring-0 focus:outline-none"
             />
           </div>

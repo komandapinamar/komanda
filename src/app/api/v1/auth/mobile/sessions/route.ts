@@ -1,5 +1,6 @@
 import bcrypt from "bcrypt";
 import { z } from "zod";
+import { operatorLoginSchema } from "@/features/identity/domain/credentials";
 import {
   InvalidCredentialsError,
   InvalidSessionError,
@@ -13,9 +14,7 @@ import {
 import { correlationIdFromRequest } from "@/lib/observability/request-context";
 import { problemResponse } from "@/lib/http/problem";
 
-const mobileLoginSchema = z
-  .object({ email: z.email().max(320), password: z.string().min(8).max(128) })
-  .strict();
+const mobileLoginSchema = operatorLoginSchema(8);
 
 export async function POST(request: Request) {
   const correlationId = correlationIdFromRequest(request);

@@ -37,9 +37,9 @@ function generateSlug(text: string): string {
 }
 
 export default function BusinessRegistrationWizard({
-  authenticatedEmail,
+  authenticatedAccount,
 }: {
-  authenticatedEmail?: string;
+  authenticatedAccount?: string;
 }) {
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [preset, setPreset] = useState<Preset>("gastronomy");
@@ -82,7 +82,7 @@ export default function BusinessRegistrationWizard({
       setErrorMessage("Confirmá la ubicación exacta del local antes de continuar.");
       return;
     }
-    if (!authenticatedEmail && (!email.trim() || !password.trim())) {
+    if (!authenticatedAccount && (!email.trim() || !password.trim())) {
       setErrorMessage("Completá tu email y una contraseña de al menos 8 caracteres.");
       return;
     }
@@ -98,7 +98,7 @@ export default function BusinessRegistrationWizard({
           slug: slug.trim(),
           preset,
           location,
-          ...(authenticatedEmail ? {} : { email: email.trim(), password }),
+          ...(authenticatedAccount ? {} : { email: email.trim(), password }),
         }),
       });
 
@@ -143,10 +143,10 @@ export default function BusinessRegistrationWizard({
 
       <div className="rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-6 shadow-card sm:p-8">
         {step === 1 &&
-          (authenticatedEmail ? (
+          (authenticatedAccount ? (
             <div className="mb-6 flex items-center justify-between gap-3">
               <p className="min-w-0 wrap-anywhere text-body-2-regular text-text-secondary">
-                Vas a usar la cuenta {authenticatedEmail}.
+                Vas a usar la cuenta {authenticatedAccount}.
               </p>
               <form action={logoutAdmin} className="shrink-0">
                 <Button type="submit" variant="secondary" size="small" leadingIcon={RiLogoutBoxRLine}>
@@ -401,11 +401,11 @@ export default function BusinessRegistrationWizard({
             <div className="space-y-6">
               <div>
                 <h2 className="text-headline-semibold text-text-primary">
-                  {authenticatedEmail ? "Usar tu cuenta actual" : "Creá tu cuenta de administrador"}
+                  {authenticatedAccount ? "Usar tu cuenta actual" : "Creá tu cuenta de administrador"}
                 </h2>
                 <p className="mt-1 text-body-2-regular text-text-secondary">
-                  {authenticatedEmail
-                    ? `El negocio quedará vinculado a ${authenticatedEmail}.`
+                  {authenticatedAccount
+                    ? `El negocio quedará vinculado a ${authenticatedAccount}.`
                     : "Con estos datos vas a iniciar sesión para gestionar tu catálogo, precios y reportes."}
                 </p>
               </div>
@@ -431,7 +431,7 @@ export default function BusinessRegistrationWizard({
                 </Button>
               </div>
 
-              {!authenticatedEmail ? (
+              {!authenticatedAccount ? (
                 <div className="space-y-4">
                   <div className="space-y-1.5">
                     <label htmlFor="email" className="block text-body-medium text-text-primary">
@@ -486,7 +486,7 @@ export default function BusinessRegistrationWizard({
 
                 <Button
                   type="submit"
-                  disabled={isSubmitting || (!authenticatedEmail && (!email.trim() || password.length < 8))}
+                  disabled={isSubmitting || (!authenticatedAccount && (!email.trim() || password.length < 8))}
                   trailingIcon={RiCheckLine}
                   className="flex-1"
                 >
@@ -499,7 +499,7 @@ export default function BusinessRegistrationWizard({
       </div>
 
       {/* Login link */}
-      {!authenticatedEmail ? (
+      {!authenticatedAccount ? (
         <div className="mt-6 text-center text-body-2-regular text-white drop-shadow-sm">
           ¿Ya tenés una cuenta en Komanda?{" "}
           <Link href="/login" className="text-body-2-semibold underline underline-offset-4 hover:text-accent-200">

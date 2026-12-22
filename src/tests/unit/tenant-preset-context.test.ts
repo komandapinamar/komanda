@@ -63,7 +63,7 @@ describe("TenantPresetContext & AdminNavShell", () => {
           tenantSlug: "demo-shop",
           menuUrl: "https://example.com/menu/demo",
           role: "owner",
-          email: "owner@example.com",
+          account: "owner@example.com",
         }),
       ),
     );
@@ -81,7 +81,7 @@ describe("TenantPresetContext & AdminNavShell", () => {
           tenantSlug: "demo-shop",
           menuUrl: "https://example.com/menu/demo",
           role: "owner",
-          email: "owner@example.com",
+          account: "owner@example.com",
         }),
       ),
     );
@@ -105,7 +105,7 @@ describe("TenantPresetContext & AdminNavShell", () => {
               tenantSlug: "demo-shop",
               menuUrl: "https://example.com/menu/demo",
               role: "owner",
-              email: "owner@example.com",
+              account: "owner@example.com",
             }),
           ),
         );

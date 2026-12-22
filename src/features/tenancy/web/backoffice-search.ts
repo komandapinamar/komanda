@@ -7,7 +7,7 @@ const hints: Record<string, string> = {
   catalog: "Nombre o código de barras de un producto",
   discounts: "Nombre o código de promoción",
   settings: "Ubicación, horarios y medios de pago",
-  members: "Correo o rol de un miembro",
+  members: "Nombre de usuario o rol de un miembro",
 };
 
 const intents = {
