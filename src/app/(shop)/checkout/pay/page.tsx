@@ -26,6 +26,7 @@ import { normalizeWhatsAppRecipient } from "@/features/orders/domain/whatsapp-co
 import {
   formatScheduledForDisplay,
   generateScheduledDaysAndSlots,
+  isOpenAt,
   validateScheduledPickupTime,
 } from "@/features/orders/domain/order-scheduling";
 import {
@@ -279,6 +280,8 @@ export default function CheckoutPayPage() {
     catalogTimezone ??
     "America/Argentina/Buenos_Aires";
 
+  const isOpenNow = isOpenAt(new Date(), effectiveOpeningHours, effectiveTimezone);
+
   const scheduledDays = useMemo(
     () =>
       generateScheduledDaysAndSlots({
@@ -335,6 +338,10 @@ export default function CheckoutPayPage() {
       setSelectedSlotIso(activeDay.slots[0]?.iso ?? "");
     }
   }, [scheduledDays, selectedDayKey, selectedSlotIso]);
+
+  useEffect(() => {
+    if (!isOpenNow) setDeliveryTiming("scheduled");
+  }, [isOpenNow]);
 
   const loadOfficialCart = useCallback(
     async (nextCartId?: string | null) => {
@@ -824,8 +831,9 @@ export default function CheckoutPayPage() {
               <button
                 type="button"
                 data-testid="schedule-mode-asap"
+                disabled={!isOpenNow}
                 onClick={() => setDeliveryTiming("asap")}
-                className={`rounded-2xl border p-4 text-left transition cursor-pointer ${
+                className={`rounded-2xl border p-4 text-left transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                   deliveryTiming === "asap"
                     ? "border-white/30 bg-white/[0.08] text-[#f4f3f1]"
                     : "border-white/12 bg-[#101013]/80 text-[#c2c2cc] hover:border-white/25 hover:text-[#f4f3f1]"
@@ -842,7 +850,9 @@ export default function CheckoutPayPage() {
                   )}
                 </div>
                 <p className="mt-1 text-xs text-[#c2c2cc]">
-                  Preparación inmediata (~15–25 min).
+                  {isOpenNow
+                    ? "Preparación inmediata (~15–25 min)."
+                    : "El local está cerrado ahora."}
                 </p>
               </button>
 
