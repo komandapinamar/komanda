@@ -48,8 +48,18 @@ test("printed QR, direct QR and checkout share a cart without loading the menu a
     await page.getByTestId("mobile-cart-checkout").click();
     await expect(page.getByRole("heading", { name: "Resumen del pedido" })).toBeVisible({ timeout: 30_000 });
     expect(requests).toEqual(["POST carts"]);
+    await expect(page.getByTestId("schedule-mode-asap")).toBeEnabled();
+    // A change of hours after handoff must take effect on the cart reload.
+    const nextOpenDay = new Intl.DateTimeFormat("en-US", {
+      weekday: "long", timeZone: "America/Argentina/Buenos_Aires",
+    }).format(Date.now() + 2 * 86_400_000).toLowerCase();
+    await db.query("update tenant_locations set opening_hours=$2 where tenant_id=$1", [
+      id, { [nextOpenDay]: [{ open: "10:00", close: "12:00" }] },
+    ]);
     await page.reload();
     await expect(page.getByRole("heading", { name: "Resumen del pedido" })).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId("schedule-mode-asap")).toBeDisabled();
+    await expect(page.getByTestId("schedule-slot-picker")).toBeVisible();
     expect(requests).toEqual(["POST carts", expect.stringMatching(/^GET carts\/[\da-f-]+$/)]);
     // Compatibility with an older cart representation that lacks location data.
     await page.route("**/storefronts/" + slug + "/carts/*", async (route) => {

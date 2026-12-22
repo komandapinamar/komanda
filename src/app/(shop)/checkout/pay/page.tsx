@@ -24,9 +24,9 @@ import {
 } from "@/features/shop/checkout/components/checkout-payload";
 import { normalizeWhatsAppRecipient } from "@/features/orders/domain/whatsapp-consent";
 import {
-  canPickUpNow,
   formatScheduledForDisplay,
   generateScheduledDaysAndSlots,
+  isOpenAt,
   validateScheduledPickupTime,
 } from "@/features/orders/domain/order-scheduling";
 import {
@@ -251,8 +251,8 @@ export default function CheckoutPayPage() {
     fallbackTimezone ??
     "America/Argentina/Buenos_Aires";
 
-  const immediatePickup = canPickUpNow(effectiveOpeningHours, effectiveTimezone);
-  const deliveryTiming = immediatePickup ? preferredTiming : "scheduled";
+  const isOpenNow = isOpenAt(new Date(), effectiveOpeningHours, effectiveTimezone);
+  const deliveryTiming = isOpenNow ? preferredTiming : "scheduled";
   const scheduledDays = useMemo(
     () =>
       officialCart ? generateScheduledDaysAndSlots({
@@ -741,9 +741,9 @@ export default function CheckoutPayPage() {
               <button
                 type="button"
                 data-testid="schedule-mode-asap"
-                disabled={!immediatePickup}
+                disabled={!isOpenNow}
                 onClick={() => setDeliveryTiming("asap")}
-                className={`rounded-2xl border p-4 text-left transition cursor-pointer ${
+                className={`rounded-2xl border p-4 text-left transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                   deliveryTiming === "asap"
                     ? "border-white/30 bg-white/[0.08] text-[#f4f3f1]"
                     : "border-white/12 bg-[#101013]/80 text-[#c2c2cc] hover:border-white/25 hover:text-[#f4f3f1]"
@@ -760,7 +760,9 @@ export default function CheckoutPayPage() {
                   )}
                 </div>
                 <p className="mt-1 text-xs text-[#c2c2cc]">
-                  {immediatePickup ? "Preparación inmediata (~15–25 min)." : "El comercio está cerrado. Programá tu retiro."}
+                  {isOpenNow
+                    ? "Preparación inmediata (~15–25 min)."
+                    : "El local está cerrado ahora."}
                 </p>
               </button>
 

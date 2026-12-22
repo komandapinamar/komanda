@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { PublicationCache } from "@/features/tenancy/application/publication-cache";
 import { freshCheckoutCart } from "@/features/shop/cart/services/checkout-handoff";
 import { thumbnail, thumbnailSet } from "@/features/shop/menu/services/image-urls";
-import { canPickUpNow, generateScheduledDaysAndSlots } from "@/features/orders/domain/order-scheduling";
+import { isOpenAt, generateScheduledDaysAndSlots } from "@/features/orders/domain/order-scheduling";
 import type { OfficialCart } from "@/types/types";
 
 afterEach(() => {
@@ -80,7 +80,7 @@ it("uses one timezone formatter for the week and distinguishes scheduled and imm
   const slots = generateScheduledDaysAndSlots({ now, timezone, openingHours });
   expect(new Set(formats.mock.contexts).size).toBe(1);
   expect(slots[0].slots[0].label).toBe("12:00");
-  expect(canPickUpNow(openingHours, timezone, now)).toBe(false);
-  expect(canPickUpNow(openingHours, "UTC", now)).toBe(true);
-  expect(canPickUpNow({}, timezone, now)).toBe(true);
+  expect(isOpenAt(now, openingHours, timezone)).toBe(false);
+  expect(isOpenAt(now, openingHours, "UTC")).toBe(true);
+  expect(isOpenAt(now, {}, timezone)).toBe(true);
 });
