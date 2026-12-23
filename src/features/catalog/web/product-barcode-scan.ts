@@ -1,4 +1,4 @@
-import { isScaleEan13Prefix, parseScaleEan13 } from "@/features/catalog/domain/catalog.rules";
+import { isScaleBarcode, parseScaleBarcode } from "@/features/catalog/domain/catalog.rules";
 
 export function isMobileBarcodeDevice(device: { userAgent: string; maxTouchPoints: number }) {
   return /Android|iPhone|iPad|iPod/i.test(device.userAgent) ||
@@ -8,10 +8,9 @@ export function isMobileBarcodeDevice(device: { userAgent: string; maxTouchPoint
 export function readProductBarcode(raw: string, itemType: "unit" | "weighted") {
   const value = raw.trim();
   if (itemType === "weighted") {
-    const scale = parseScaleEan13(value);
-    return scale && scale.pluCode !== "00000" ? scale.pluCode : null;
+    return parseScaleBarcode(value, "express_retail")?.pluCode ?? null;
   }
-  return value && value.length <= 64 && !isScaleEan13Prefix(value) ? value : null;
+  return value && value.length <= 64 && !isScaleBarcode(value, "express_retail") ? value : null;
 }
 
 export function startProductBarcodeCamera({

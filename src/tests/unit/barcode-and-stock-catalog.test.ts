@@ -1,4 +1,4 @@
-import { describe, expect, it, vi, beforeEach } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 vi.mock("@/db", () => ({
   db: {
@@ -9,7 +9,7 @@ vi.mock("@/db", () => ({
 
 import { getTableConfig } from "drizzle-orm/pg-core";
 import { catalogItems, globalProductCatalog } from "@/db/schema/catalog";
-import { catalogItemInputSchema } from "@/features/catalog/domain/catalog.rules";
+import { catalogItemInputSchema, catalogItemPatchSchema } from "@/features/catalog/domain/catalog.rules";
 import { BarcodeLookupService } from "@/features/catalog/application/barcode-lookup.service";
 import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
 import { db } from "@/db";
@@ -97,6 +97,25 @@ describe("Epic 2: Barcode, Generic Products & Atomic Stock", () => {
           stockQuantity: -5,
         }),
       ).toThrow();
+    });
+  });
+
+  describe("catalogItemPatchSchema", () => {
+    it.each([
+      { price: "35000.00" },
+      { name: "Colita de cuadril" },
+      { status: "active" },
+      { itemType: "weighted", barcode: "54322" },
+      { itemType: "unit", stockQuantity: 0, trackStock: false, addonGroupIds: [] },
+    ])("only writes the fields supplied in %j", (changes) => {
+      const patch = { ...changes, version: 4 };
+      expect(catalogItemPatchSchema.parse(patch)).toStrictEqual(patch);
+    });
+
+    it("still requires a version and rejects invalid changes", () => {
+      expect(catalogItemPatchSchema.safeParse({ price: "35000.00" }).success).toBe(false);
+      expect(catalogItemPatchSchema.safeParse({ version: 1, stockQuantity: -1 }).success).toBe(false);
+      expect(catalogItemPatchSchema.safeParse({ version: 1, tenantId: "other" }).success).toBe(false);
     });
   });
 
