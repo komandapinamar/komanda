@@ -21,6 +21,7 @@ import {
   categoryPatchSchema,
   comboInputSchema,
   comboPatchSchema,
+  isScaleBarcode,
   normalizeCatalogName,
   normalizePluCode,
 } from "@/features/catalog/domain/catalog.rules";
@@ -323,6 +324,9 @@ export class CatalogService {
       }
       const { addonGroupIds, ...values } = input;
       const isWeighted = values.itemType === "weighted";
+      if (!isWeighted && values.barcode && isScaleBarcode(values.barcode, context.tenantPreset)) {
+        throw new CatalogRuleViolationError("Ese código está reservado para etiquetas de balanza.");
+      }
       const normalizedBarcode = isWeighted
         ? normalizePluCode(values.barcode ?? "", context.tenantPreset)
         : values.barcode;
@@ -422,6 +426,9 @@ export class CatalogService {
       const isWeighted = effectiveItemType === "weighted";
       const rawBarcode =
         input.barcode === undefined ? current.barcode : input.barcode;
+      if (!isWeighted && rawBarcode && rawBarcode !== current.barcode && isScaleBarcode(rawBarcode, context.tenantPreset)) {
+        throw new CatalogRuleViolationError("Ese código está reservado para etiquetas de balanza.");
+      }
       const normalizedBarcode = isWeighted
         ? normalizePluCode(rawBarcode ?? "", context.tenantPreset)
         : rawBarcode;

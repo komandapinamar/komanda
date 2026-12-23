@@ -11,14 +11,18 @@ import {
 import { DiscountRepository } from "@/features/discounts/infrastructure/discount.repository";
 import type { TenantContext } from "@/lib/tenant-context/types";
 import { CatalogRepository } from "@/features/catalog/infrastructure/catalog.repository";
+import { isScaleBarcode } from "@/features/catalog/domain/catalog.rules";
 
 export class DiscountNotFoundError extends Error {}
 export class DiscountConflictError extends Error {}
 export class DiscountRuleViolationError extends Error {}
 
-async function ensureScannableEpc(tx: TenantTransaction, tenantId: string, epc?: string | null) {
+async function ensureScannableEpc(tx: TenantTransaction, context: TenantContext, epc?: string | null) {
   if (!epc) return;
-  const product = await new CatalogRepository(tx, tenantId).findItemByBarcode(epc);
+  if (isScaleBarcode(epc, context.tenantPreset)) {
+    throw new DiscountRuleViolationError("Ese código está reservado para etiquetas de balanza.");
+  }
+  const product = await new CatalogRepository(tx, context.tenantId).findItemByBarcode(epc);
   if (product) {
     throw new DiscountConflictError("Ese código de barras ya identifica un producto del catálogo.");
   }
@@ -43,7 +47,7 @@ export class DiscountService {
         );
       }
 
-      await ensureScannableEpc(transaction, context.tenantId, input.epc);
+      await ensureScannableEpc(transaction, context, input.epc);
       const created = await repository.create(input);
       return formatDiscountOutput(created, this.now());
     });
@@ -146,7 +150,7 @@ export class DiscountService {
         }
       }
 
-      await ensureScannableEpc(transaction, context.tenantId, input.epc);
+      await ensureScannableEpc(transaction, context, input.epc);
       const updated = await repository.update(id, input, expectedVersion);
       if (!updated) {
         throw new DiscountConflictError(

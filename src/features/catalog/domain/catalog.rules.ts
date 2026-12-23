@@ -12,7 +12,7 @@ const extendedExpressLabel = /^22\d{12,13}$/;
 
 export function normalizePluCode(barcode: string, tenantPreset?: TenantPreset): string {
   const clean = barcode.trim();
-  if (extendedExpressLabel.test(clean)) {
+  if (clean.startsWith("22") && clean.length > 5) {
     return parseScaleBarcode(clean, tenantPreset)?.pluCode ?? "";
   }
   const candidate = isScaleEan13Prefix(clean) ? clean.slice(2, 7) : clean.padStart(5, "0");
@@ -49,6 +49,8 @@ export function parseScaleEan13(
 ): { pluCode: string; calculatedSubtotal: string } | null {
   const clean = barcode.trim();
   if (!isScaleEan13Prefix(clean)) return null;
+  // Express 22 is incomplete at 13 digits, even if the EAN checksum happens to match.
+  if (clean.startsWith("22") && tenantPreset !== "gastronomy") return null;
   const digits = clean.split("").map(Number);
   const sum = digits
     .slice(0, 12)
@@ -57,12 +59,7 @@ export function parseScaleEan13(
   const amountInt = Number.parseInt(clean.slice(7, 12), 10);
   const pluCode = clean.slice(2, 7);
   if (amountInt <= 0 || pluCode === "00000") return null;
-  // D8–D12 encode the final amount. Express 22 uses tenths of a peso.
-  const centsPerUnit = tenantPreset === "express_retail" && clean.startsWith("22") ? 10 : 100;
-  return {
-    pluCode,
-    calculatedSubtotal: centsToMoney(amountInt * centsPerUnit),
-  };
+  return { pluCode, calculatedSubtotal: centsToMoney(amountInt * 100) };
 }
 
 export const categoryInputSchema = z

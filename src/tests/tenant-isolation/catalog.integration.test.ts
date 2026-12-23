@@ -128,8 +128,19 @@ describe("catalog tenant isolation", () => {
           version: converted.version, status: "active",
         });
         const { BarcodeLookupService } = await import("@/features/catalog/application/barcode-lookup.service");
+        const { DiscountService, DiscountRuleViolationError } = await import("@/features/discounts/application/discount.service");
         const scanner = new BarcodeLookupService();
+        const discounts = new DiscountService();
+        await expect(scanner.lookup(expressA, "2299954420004", true)).resolves.toEqual({
+          source: "none", suggestion: null,
+        });
+        await expect(service.createItem(expressA, {
+          categoryId: categoryA.id, name: "Incompleto", barcode: "2299954420004", price: "1.00", currency: "ARS",
+        })).rejects.toThrow("reservado para etiquetas de balanza");
         for (const label of ["22543224507500", "225432212345678"]) {
+          await expect(discounts.createDiscount(expressA, {
+            name: "Descuento de prueba", code: "TEST", epc: label, discountType: "percentage", discountValue: "5.00",
+          })).rejects.toBeInstanceOf(DiscountRuleViolationError);
           expect(await scanner.lookup(expressA, label)).toMatchObject({
             source: "tenant",
             item: { id: meat.id, itemType: "weighted", barcode: "54322", price: "35000.00" },
