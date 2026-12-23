@@ -8,18 +8,39 @@ const moneySchema = z.string().regex(/^\d{1,10}\.\d{2}$/);
 const catalogStatusSchema = z.enum(["draft", "active", "unavailable"]);
 export const catalogItemTypeSchema = z.enum(["unit", "weighted"]);
 
-export function normalizePluCode(barcode: string): string {
-  const digitsOnly = barcode.trim().replace(/\D/g, "");
-  if (!digitsOnly) return "";
-  const candidate = /^(2[0-9])\d{11}$/.test(digitsOnly)
-    ? digitsOnly.slice(2, 7)
-    : digitsOnly.slice(-5).padStart(5, "0");
-  if (!/^(?!00000)\d{5}$/.test(candidate)) return "";
-  return candidate;
+const extendedExpressLabel = /^22\d{12,13}$/;
+
+export function normalizePluCode(barcode: string, tenantPreset?: TenantPreset): string {
+  const clean = barcode.trim();
+  if (extendedExpressLabel.test(clean)) {
+    return parseScaleBarcode(clean, tenantPreset)?.pluCode ?? "";
+  }
+  const candidate = isScaleEan13Prefix(clean) ? clean.slice(2, 7) : clean.padStart(5, "0");
+  return /^(?!00000)\d{5}$/.test(candidate) ? candidate : "";
 }
 
 export function isScaleEan13Prefix(barcode: string): boolean {
   return /^(2[0-9])\d{11}$/.test(barcode.trim());
+}
+
+export function isScaleBarcode(barcode: string, tenantPreset?: TenantPreset): boolean {
+  return isScaleEan13Prefix(barcode) ||
+    (tenantPreset === "express_retail" && extendedExpressLabel.test(barcode.trim()));
+}
+
+export function parseScaleBarcode(
+  barcode: string,
+  tenantPreset?: TenantPreset,
+): { pluCode: string; calculatedSubtotal: string } | null {
+  const clean = barcode.trim();
+  if (clean.length === 13) return parseScaleEan13(clean, tenantPreset);
+  if (!isScaleBarcode(clean, tenantPreset)) return null;
+
+  // Extended labels encode the entire suffix in cents, including the last digit.
+  const pluCode = clean.slice(2, 7);
+  const cents = Number(clean.slice(7));
+  if (pluCode === "00000" || cents === 0) return null;
+  return { pluCode, calculatedSubtotal: centsToMoney(cents) };
 }
 
 export function parseScaleEan13(
@@ -27,7 +48,7 @@ export function parseScaleEan13(
   tenantPreset?: TenantPreset,
 ): { pluCode: string; calculatedSubtotal: string } | null {
   const clean = barcode.trim();
-  if (!/^(2[0-9])\d{11}$/.test(clean)) return null;
+  if (!isScaleEan13Prefix(clean)) return null;
   const digits = clean.split("").map(Number);
   const sum = digits
     .slice(0, 12)

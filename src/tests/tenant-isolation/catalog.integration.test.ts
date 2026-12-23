@@ -119,12 +119,23 @@ describe("catalog tenant isolation", () => {
         const meat = await service.createItem(contextA, {
           categoryId: categoryA.id, name: "Colita", barcode: "40007", price: "35000.00", currency: "ARS",
         });
-        const converted = await service.updateItem(contextA, meat.id, {
-          version: meat.version, itemType: "weighted", barcode: "54322",
+        const expressA = createVerifiedTenantContext({ ...contextA, tenantPreset: "express_retail" });
+        const expressB = createVerifiedTenantContext({ ...contextB, tenantPreset: "express_retail" });
+        const converted = await service.updateItem(expressA, meat.id, {
+          version: meat.version, itemType: "weighted", barcode: "22543224507500",
         });
         const published = await service.updateItem(contextA, meat.id, {
           version: converted.version, status: "active",
         });
+        const { BarcodeLookupService } = await import("@/features/catalog/application/barcode-lookup.service");
+        const scanner = new BarcodeLookupService();
+        for (const label of ["22543224507500", "225432212345678"]) {
+          expect(await scanner.lookup(expressA, label)).toMatchObject({
+            source: "tenant",
+            item: { id: meat.id, itemType: "weighted", barcode: "54322", price: "35000.00" },
+          });
+          expect(await scanner.lookup(expressB, label)).toEqual({ source: "none", suggestion: null });
+        }
         const edited = await service.updateItem(contextA, meat.id, {
           version: published.version, price: "35500.00", name: "Colita de cuadril",
         });

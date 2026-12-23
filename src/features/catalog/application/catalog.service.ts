@@ -324,7 +324,7 @@ export class CatalogService {
       const { addonGroupIds, ...values } = input;
       const isWeighted = values.itemType === "weighted";
       const normalizedBarcode = isWeighted
-        ? normalizePluCode(values.barcode ?? "")
+        ? normalizePluCode(values.barcode ?? "", context.tenantPreset)
         : values.barcode;
       if (isWeighted && !/^(?!00000)\d{5}$/.test(normalizedBarcode ?? "")) {
         throw new CatalogRuleViolationError(
@@ -423,7 +423,7 @@ export class CatalogService {
       const rawBarcode =
         input.barcode === undefined ? current.barcode : input.barcode;
       const normalizedBarcode = isWeighted
-        ? normalizePluCode(rawBarcode ?? "")
+        ? normalizePluCode(rawBarcode ?? "", context.tenantPreset)
         : rawBarcode;
       if (isWeighted && !/^(?!00000)\d{5}$/.test(normalizedBarcode ?? "")) {
         throw new CatalogRuleViolationError(
