@@ -28,19 +28,29 @@ export function isScaleBarcode(barcode: string, tenantPreset?: TenantPreset): bo
     (tenantPreset === "express_retail" && extendedExpressLabel.test(barcode.trim()));
 }
 
+function hasValidEan13CheckDigit(code: string): boolean {
+  const sum = code.slice(0, 12).split("")
+    .reduce((acc, digit, index) => acc + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
+  return (10 - (sum % 10)) % 10 === Number(code[12]);
+}
+
 export function parseScaleBarcode(
   barcode: string,
   tenantPreset?: TenantPreset,
 ): { pluCode: string; calculatedSubtotal: string } | null {
   const clean = barcode.trim();
-  if (clean.length === 13) return parseScaleEan13(clean, tenantPreset);
   if (!isScaleBarcode(clean, tenantPreset)) return null;
+  if (clean.length === 13 && !hasValidEan13CheckDigit(clean)) return null;
 
-  // Extended labels encode the entire suffix in cents, including the last digit.
+  // Express 22 stores tenths of a peso. The trailing digit is separate at every length.
   const pluCode = clean.slice(2, 7);
-  const cents = Number(clean.slice(7));
-  if (pluCode === "00000" || cents === 0) return null;
-  return { pluCode, calculatedSubtotal: centsToMoney(cents) };
+  const amount = Number(clean.slice(7, -1));
+  if (pluCode === "00000" || amount === 0) return null;
+
+  const prefix22 = clean.startsWith("22");
+  if (prefix22 && !tenantPreset) return null;
+  const centsPerUnit = prefix22 && tenantPreset === "express_retail" ? 10 : 100;
+  return { pluCode, calculatedSubtotal: centsToMoney(amount * centsPerUnit) };
 }
 
 export function parseScaleEan13(
@@ -48,18 +58,7 @@ export function parseScaleEan13(
   tenantPreset?: TenantPreset,
 ): { pluCode: string; calculatedSubtotal: string } | null {
   const clean = barcode.trim();
-  if (!isScaleEan13Prefix(clean)) return null;
-  // Express 22 is incomplete at 13 digits, even if the EAN checksum happens to match.
-  if (clean.startsWith("22") && tenantPreset !== "gastronomy") return null;
-  const digits = clean.split("").map(Number);
-  const sum = digits
-    .slice(0, 12)
-    .reduce((acc, d, idx) => acc + d * (idx % 2 === 0 ? 1 : 3), 0);
-  if ((10 - (sum % 10)) % 10 !== digits[12]) return null;
-  const amountInt = Number.parseInt(clean.slice(7, 12), 10);
-  const pluCode = clean.slice(2, 7);
-  if (amountInt <= 0 || pluCode === "00000") return null;
-  return { pluCode, calculatedSubtotal: centsToMoney(amountInt * 100) };
+  return clean.length === 13 ? parseScaleBarcode(clean, tenantPreset) : null;
 }
 
 export const categoryInputSchema = z

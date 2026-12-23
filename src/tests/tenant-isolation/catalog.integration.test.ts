@@ -135,8 +135,29 @@ describe("catalog tenant isolation", () => {
           source: "none", suggestion: null,
         });
         await expect(service.createItem(expressA, {
-          categoryId: categoryA.id, name: "Incompleto", barcode: "2299954420004", price: "1.00", currency: "ARS",
+          categoryId: categoryA.id, name: "Unitario", barcode: "2299954420004", price: "1.00", currency: "ARS",
         })).rejects.toThrow("reservado para etiquetas de balanza");
+        const gummies = await service.createItem(expressA, {
+          categoryId: categoryA.id, name: "Gomitas", itemType: "weighted", barcode: "2299954420004",
+          price: "12000.00", currency: "ARS", status: "active",
+        });
+        const cheese = await service.createItem(expressA, {
+          categoryId: categoryA.id, name: "Queso rallado", itemType: "weighted", barcode: "2278596350009",
+          price: "50000.00", currency: "ARS", status: "active",
+        });
+        for (const [label, id, plu, price] of [
+          ["2299954420004", gummies.id, "99954", gummies.price],
+          ["2278596350009", cheese.id, "78596", cheese.price],
+          ["22785963000004", cheese.id, "78596", cheese.price],
+        ] as const) {
+          expect(await scanner.lookup(expressA, label, true)).toMatchObject({
+            source: "tenant", item: { id, itemType: "weighted", barcode: plu, price },
+          });
+          expect(await scanner.lookup(expressB, label, true)).toEqual({ source: "none", suggestion: null });
+        }
+        for (const label of ["2299954420005", "22785960000004"]) {
+          expect(await scanner.lookup(expressA, label, true)).toEqual({ source: "none", suggestion: null });
+        }
         for (const label of ["22543224507500", "225432212345678"]) {
           await expect(discounts.createDiscount(expressA, {
             name: "Descuento de prueba", code: "TEST", epc: label, discountType: "percentage", discountValue: "5.00",
