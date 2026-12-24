@@ -217,10 +217,10 @@ describe("ordering and payment gating lifecycle", () => {
       }),
     });
 
-    // Mock decryptTokens
+    // Mock the stored OAuth grant before revocation
     vi.spyOn(
       (await import("@/features/payments/infrastructure/integration.repository")).IntegrationRepository.prototype,
-      "decryptTokens",
+      "readCredential",
     ).mockReturnValue({
       accessToken: "token-1",
       refreshToken: "refresh-1",

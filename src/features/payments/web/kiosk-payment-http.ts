@@ -1,6 +1,7 @@
 import { problemResponse, nonDisclosingNotFound } from "@/lib/http/problem";
 import { ZodError } from "zod";
 import { TenantAccessDeniedError } from "@/features/identity/application/session.service";
+import { InvalidOwnerAccountError } from "@/features/payments/infrastructure/mercadopago-owner";
 import { CartRevalidationError } from "@/features/cart/domain/cart.rules";
 
 export class PaymentGatewayNotConfiguredError extends Error {
@@ -52,12 +53,12 @@ export function kioskPaymentErrorResponse(error: unknown, correlationId: string)
     });
   }
 
-  if (error instanceof PaymentGatewayNotConfiguredError) {
+  if (error instanceof PaymentGatewayNotConfiguredError || error instanceof InvalidOwnerAccountError) {
     return problemResponse({
       status: 422,
       title: "Mercado Pago no configurado",
       code: "PAYMENT_GATEWAY_NOT_CONFIGURED",
-      detail: error.message,
+      detail: error instanceof InvalidOwnerAccountError ? new PaymentGatewayNotConfiguredError().message : error.message,
       correlationId,
     });
   }

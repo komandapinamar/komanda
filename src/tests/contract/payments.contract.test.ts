@@ -15,6 +15,7 @@ describe("tenant payments producer contract", () => {
 
     expect(settingsRoute).toContain("PATCH");
     expect(integrationRoute).toContain("GET");
+    expect(integrationRoute).toContain("POST");
     expect(integrationRoute).toContain("DELETE");
     expect(oauthRoute).toContain("POST");
     expect(callbackRoute).toContain("GET");

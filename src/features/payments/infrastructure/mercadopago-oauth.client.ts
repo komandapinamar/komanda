@@ -1,5 +1,6 @@
 import { publicBaseUrl } from "@/lib/config/public-site";
-import { isDeployedEnvironment } from "@/lib/config/environment";
+import { InvalidOwnerAccountError } from "./mercadopago-owner";
+import { isDeployedEnvironment, isProductionEnvironment } from "@/lib/config/environment";
 
 const OAUTH_CALLBACK_PATH = "/api/v1/integrations/mercadopago/oauth/callback";
 
@@ -151,14 +152,29 @@ export class MercadoPagoOAuthClient {
   }
 
   async verify(accessToken: string) {
-    const response = await this.request(`${this.apiBaseUrl()}/users/me`, {
-      headers: { Authorization: `Bearer ${accessToken}` },
-    });
-    if (!response.ok) {
-      throw new MercadoPagoDependencyError("Mercado Pago health check failed.");
+    let response: Response;
+    try {
+      response = await this.request(`${this.apiBaseUrl()}/users/me`, {
+        method: "GET",
+        headers: { Authorization: `Bearer ${accessToken}` },
+        redirect: "error",
+      });
+    } catch {
+      throw new MercadoPagoDependencyError("Mercado Pago seller verification failed.");
     }
-    const body = (await response.json()) as { id?: string | number };
-    if (!body.id) throw new MercadoPagoDependencyError("Invalid seller response.");
+    if (response.status === 401 || response.status === 403) {
+      throw new InvalidOwnerAccountError();
+    }
+    if (!response.ok) throw new MercadoPagoDependencyError("Mercado Pago health check failed.");
+    const body = await response.json().catch(() => null) as {
+      id?: string | number;
+      tags?: string[];
+    } | null;
+    if (!body?.id || !["string", "number"].includes(typeof body.id) ||
+        !/^[1-9]\d*$/.test(String(body.id)) ||
+        (isProductionEnvironment() && body.tags?.includes("test_user"))) {
+      throw new InvalidOwnerAccountError();
+    }
     return { sellerId: String(body.id) };
   }
 
