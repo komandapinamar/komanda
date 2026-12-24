@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import {
   acceptanceEnabled,
   arrangeTenantPair,
@@ -7,6 +7,17 @@ import {
 } from "./support/acceptance";
 
 test.use({ hasTouch: true });
+
+async function expectActivePill(pill: Locator, position: "left" | "center") {
+  await expect(pill).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => pill.evaluate((node, alignment) => {
+    const rect = node.getBoundingClientRect();
+    const strip = node.parentElement!.getBoundingClientRect();
+    return Math.abs(alignment === "left"
+      ? rect.left - strip.left
+      : (rect.left + rect.right - strip.left - strip.right) / 2);
+  }, position)).toBeLessThanOrEqual(1);
+}
 
 test("Reels keeps the selected dish and touch controls in view across resizes", async ({ page }) => {
   test.skip(!acceptanceEnabled, "Requires an isolated multitenant acceptance database.");
@@ -20,10 +31,12 @@ test("Reels keeps the selected dish and touch controls in view across resizes", 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/order");
 
+  const pills = page.getByTestId("reels-category-nav").getByRole("button");
+  await expectActivePill(pills.first(), "left");
   const item = page.getByTestId("reel-item").nth(1);
   await item.evaluate((node) => node.scrollIntoView({ behavior: "instant", block: "start" }));
-  const category = page.getByTestId("reels-category-nav").getByRole("button").nth(1);
-  await expect(category).toHaveAttribute("aria-pressed", "true");
+  const category = pills.nth(1);
+  await expectActivePill(category, "center");
   const add = item.getByTestId("action-btn-add");
   const bar = page.getByTestId("floating-cart-bar");
   await add.tap();
@@ -33,6 +46,7 @@ test("Reels keeps the selected dish and touch controls in view across resizes", 
   for (const [width, height] of [[393, 659], [852, 393], [320, 568], [768, 1024], [1440, 900]]) {
     await page.setViewportSize({ width, height });
     await expect(item).toBeInViewport({ ratio: 0.99 });
+    await expectActivePill(category, "center");
     for (const control of [page.getByTestId("reels-view-list-btn"), category, add, bar]) {
       await expect(control).toBeInViewport({ ratio: 0.99 });
       const box = (await control.boundingBox())!;
@@ -44,6 +58,11 @@ test("Reels keeps the selected dish and touch controls in view across resizes", 
     expect(action.y + action.height <= cart.y || action.x + action.width <= cart.x).toBe(true);
     expect(await bar.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true);
   }
+
+  await pills.last().tap();
+  await expectActivePill(pills.last(), "center");
+  await pills.first().tap();
+  await expectActivePill(pills.first(), "left");
 
   await bar.tap();
   await expect(page.getByTestId("cart-ticket")).toBeInViewport();
