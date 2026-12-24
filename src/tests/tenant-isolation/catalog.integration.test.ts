@@ -306,6 +306,13 @@ describe("catalog tenant isolation", () => {
           maxSelected: 1,
           options: [{ name: "Fanta", priceDelta: "0.00" }, { name: "Sprite", priceDelta: "0.00" }],
         });
+        const sauces = await service.createAddonGroup(contextA, {
+          name: "Salsas",
+          status: "active",
+          minSelected: 2,
+          maxSelected: 2,
+          options: [{ name: "Alioli", priceDelta: "0.00" }, { name: "Barbacoa", priceDelta: "0.00" }],
+        });
         const foreign = await service.createAddonGroup(contextB, {
           name: "Ajena",
           minSelected: 0,
@@ -324,7 +331,8 @@ describe("catalog tenant isolation", () => {
         };
         await expect(service.createCombo(contextA, { ...input, addonGroupIds: [foreign.id] }))
           .rejects.toBeInstanceOf(CatalogNotFoundError);
-        const created = await service.createCombo(contextA, { ...input, addonGroupIds: [soda.id] });
+        const addonGroupIds = [soda.id, sauces.id];
+        const created = await service.createCombo(contextA, { ...input, addonGroupIds });
         const published = await service.updateCombo(contextA, created.id, {
           version: created.version, status: "active",
         });
@@ -332,23 +340,31 @@ describe("catalog tenant isolation", () => {
           version: published.version, addonGroupIds: [foreign.id],
         })).rejects.toBeInstanceOf(CatalogNotFoundError);
         const editor = await service.loadEditor(contextA, "gastronomy");
-        expect(editor.combos).toMatchObject([{ id: created.id, addonGroupIds: [soda.id] }]);
+        expect(editor.combos).toMatchObject([{ id: created.id }]);
+        expect([...editor.combos[0].addonGroupIds].sort()).toEqual([...addonGroupIds].sort());
 
         const storefront = await new PublicTenantService().catalog(slugA);
-        expect(storefront.categories[0].combos).toMatchObject([
-          { id: created.id, addonGroups: [{ id: soda.id, options: [{ name: "Fanta" }, { name: "Sprite" }] }] },
-        ]);
+        const [publicCombo] = storefront.categories[0].combos;
+        expect(publicCombo.addonGroups).toHaveLength(2);
+        expect(publicCombo.addonGroups).toEqual(expect.arrayContaining([
+          expect.objectContaining({ id: soda.id, minSelected: 1, maxSelected: 1 }),
+          expect.objectContaining({ id: sauces.id, minSelected: 2, maxSelected: 2 }),
+        ]));
 
         const selection = await withTenantTransaction(contextA, (transaction) =>
           new CartRepository(transaction, tenantA).loadSelection("combo", created.id));
         if (!selection) throw new Error("Combo is not sellable.");
-        const request = { kind: "combo" as const, resourceId: created.id, quantity: 1 };
-        expect(() => revalidateCartSelection({ ...request, optionIds: [] }, selection)).toThrow();
-        const chosen = selection.addonGroups[0].options[1];
-        expect(revalidateCartSelection({ ...request, optionIds: [chosen.id] }, selection)).toMatchObject({
-          unitPriceCents: 2000,
-          options: [{ name: "Sprite" }],
-        });
+        const request = { kind: "combo" as const, resourceId: created.id, quantity: 2 };
+        const optionId = (name: string) =>
+          selection.addonGroups.flatMap((group) => group.options).find((option) => option.name === name)!.id;
+        const complete = [optionId("Sprite"), optionId("Alioli"), optionId("Barbacoa")];
+        for (const optionIds of [[], complete.slice(0, 1), complete.slice(0, 2), complete.slice(1)]) {
+          expect(() => revalidateCartSelection({ ...request, optionIds }, selection)).toThrow();
+        }
+        const revalidated = revalidateCartSelection({ ...request, optionIds: complete }, selection);
+        expect(revalidated.unitPriceCents).toBe(2000);
+        expect(revalidated.options.map((option) => option.name).sort())
+          .toEqual(["Alioli", "Barbacoa", "Sprite"]);
 
         // RLS alone, with no tenant filter in the query.
         const visibleToB = await withTenantTransaction(contextB, (transaction) =>
