@@ -267,6 +267,13 @@
       "when": 1797559200000,
       "tag": "0038_mercadopago_tender",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797897600000,
+      "tag": "0039_member_usernames",
+      "breakpoints": true
     }
   ]
 }

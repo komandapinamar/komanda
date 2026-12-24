@@ -112,25 +112,15 @@ export class PublicRegistrationService {
     options?: {
       userAgent?: string | null;
       correlationId?: string;
-      authenticatedUser?: { id: string; email: string };
+      authenticatedUser?: { id: string };
     },
   ): Promise<PublicRegistrationResult> {
-    const authenticatedUser = options?.authenticatedUser;
-    let input: BusinessRegistrationInput;
-    let registrationEmail: string;
-    let registrationPassword: string | null = null;
-
-    if (authenticatedUser) {
-      input = businessRegistrationSchema.parse(rawInput);
-      registrationEmail = authenticatedUser.email;
-    } else {
-      const guestInput = publicRegistrationSchema.parse(rawInput);
-      input = guestInput;
-      registrationEmail = guestInput.email;
-      registrationPassword = guestInput.password;
-    }
+    // An authenticated operator can open another business without an email.
+    const account = options?.authenticatedUser ?? publicRegistrationSchema.parse(rawInput);
+    const input: BusinessRegistrationInput = "id" in account
+      ? businessRegistrationSchema.parse(rawInput)
+      : account;
     const normalizedSlug = normalizeTenantSlug(input.slug);
-    const normalizedEmail = registrationEmail.trim().toLowerCase();
     const now = this.now();
     const correlationId = options?.correlationId ?? randomUUID();
 
@@ -152,13 +142,15 @@ export class PublicRegistrationService {
         const [existingUser] = await transaction
           .select()
           .from(users)
-          .where(eq(users.normalizedEmail, normalizedEmail))
+          .where("id" in account
+            ? eq(users.id, account.id)
+            : eq(users.normalizedEmail, account.email.toLowerCase()))
           .limit(1);
 
         let userId: string;
 
-        if (authenticatedUser) {
-          if (!existingUser || existingUser.id !== authenticatedUser.id) {
+        if ("id" in account) {
+          if (!existingUser || existingUser.id !== account.id) {
             throw new SessionAccountMismatchError();
           }
           if (existingUser.status === "disabled") {
@@ -167,7 +159,7 @@ export class PublicRegistrationService {
           userId = existingUser.id;
         } else if (existingUser) {
           const passwordMatches = existingUser.passwordHash && await this.verifyPassword(
-            registrationPassword!,
+            account.password,
             existingUser.passwordHash,
           );
           if (!passwordMatches) {
@@ -179,11 +171,11 @@ export class PublicRegistrationService {
           userId = existingUser.id;
         } else {
           userId = randomUUID();
-          const passwordHash = await this.hashPassword(registrationPassword!);
+          const passwordHash = await this.hashPassword(account.password);
           await transaction.insert(users).values({
             id: userId,
-            email: registrationEmail.trim(),
-            normalizedEmail,
+            email: account.email,
+            normalizedEmail: account.email.toLowerCase(),
             passwordHash,
             status: "active",
             emailVerifiedAt: now,
@@ -248,7 +240,7 @@ export class PublicRegistrationService {
         await transaction.insert(tenantSettings).values({
           tenantId,
           contactName: input.businessName,
-          contactEmail: registrationEmail.trim(),
+          contactEmail: "id" in account ? existingUser.email : account.email,
           salesEnabled: false,
           printingEnabled: false,
           orderPrefix,

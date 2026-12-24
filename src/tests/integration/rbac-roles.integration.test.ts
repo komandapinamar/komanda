@@ -12,7 +12,7 @@ import {
 describe("RBAC role type expansion", () => {
   it("stores and resolves owner role", async () => {
     const repository: SessionRepository = {
-      findCredentialByEmail: vi.fn(),
+      findCredential: vi.fn(),
       insertSession: vi.fn(),
       findSessionByDigest: vi.fn(async () => ({
         sessionId: "session-id",
@@ -47,7 +47,7 @@ describe("RBAC role type expansion", () => {
 
   it("stores and resolves admin role", async () => {
     const repository: SessionRepository = {
-      findCredentialByEmail: vi.fn(),
+      findCredential: vi.fn(),
       insertSession: vi.fn(),
       findSessionByDigest: vi.fn(async () => ({
         sessionId: "session-id",
@@ -82,7 +82,7 @@ describe("RBAC role type expansion", () => {
 
   it("stores and resolves employee role", async () => {
     const repository: SessionRepository = {
-      findCredentialByEmail: vi.fn(),
+      findCredential: vi.fn(),
       insertSession: vi.fn(),
       findSessionByDigest: vi.fn(async () => ({
         sessionId: "session-id",
@@ -151,7 +151,7 @@ describe("RBAC role type expansion", () => {
 
   it("denies access for revoked membership regardless of role", async () => {
     const repository: SessionRepository = {
-      findCredentialByEmail: vi.fn(),
+      findCredential: vi.fn(),
       insertSession: vi.fn(),
       findSessionByDigest: vi.fn(async () => ({
         sessionId: "session-id",

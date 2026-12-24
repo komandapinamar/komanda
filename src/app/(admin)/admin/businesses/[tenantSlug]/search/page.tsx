@@ -86,11 +86,11 @@ export default async function BackofficeSearchPage({
     tasks.push(
       new MemberService().listMembers(context).then((members) =>
         members
-          .filter((member) => matches(member.email, member.role))
+          .filter((member) => matches(member.username, member.email, member.role))
           .slice(0, 10)
           .map((member) => ({
             href: `${base}/members`,
-            label: member.email,
+            label: member.username ?? member.email ?? "Miembro",
             detail: "Miembro",
           })),
       ),

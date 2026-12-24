@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
+import { webLoginSchema, operatorLoginSchema } from "@/features/identity/domain/credentials";
 import {
   SessionService,
   TenantAccessDeniedError,
@@ -62,6 +63,19 @@ describe("trusted tenant context resolvers", () => {
   });
 });
 
+describe("login identifiers", () => {
+  it("keeps usernames separate from email and Google sign-in", () => {
+    const account = { username: "  CAJA.2  ", password: "password123" };
+    const email = "caja.2@example.test";
+    expect(webLoginSchema.parse(account)).toEqual({ ...account, username: "caja.2" });
+    expect(webLoginSchema.safeParse({ ...account, email }).success).toBe(false);
+    expect(webLoginSchema.safeParse({ ...account, linkGoogle: true }).success).toBe(false);
+    expect(webLoginSchema.safeParse({ email, password: account.password, linkGoogle: true }).success).toBe(true);
+    expect(webLoginSchema.safeParse({ email: account.username, password: account.password }).success).toBe(false);
+    expect(operatorLoginSchema(8).safeParse({ email: account.username, password: account.password }).success).toBe(true);
+  });
+});
+
 describe("revocable session service", () => {
   it("writes session activity only when at least five minutes old and still rechecks membership", async () => {
     const now = new Date("2026-07-05T12:00:00.000Z");
@@ -75,7 +89,7 @@ describe("revocable session service", () => {
       lastSeenAt: new Date("2026-07-05T11:55:00.001Z"),
     };
     const repository: SessionRepository = {
-      findCredentialByEmail: vi.fn(),
+      findCredential: vi.fn(),
       insertSession: vi.fn(),
       findSessionByDigest: vi.fn(async () => session),
       touchSession: vi.fn(),
@@ -104,9 +118,8 @@ describe("revocable session service", () => {
   it("persists only a digest and rechecks the live membership", async () => {
     let insertedDigest = "";
     const repository: SessionRepository = {
-      findCredentialByEmail: vi.fn(async () => ({
+      findCredential: vi.fn(async () => ({
         userId: "user-a",
-        email: "owner.a@example.test",
         passwordHash: "hash",
         status: "active" as const,
       })),
@@ -146,6 +159,7 @@ describe("revocable session service", () => {
       password: "correct-password",
     });
 
+    expect(repository.findCredential).toHaveBeenCalledWith("owner.a@example.test");
     expect(insertedDigest).toBe(digestSessionToken(created.token));
     expect(insertedDigest).not.toContain(created.token);
     expect(created.expiresAt.toISOString()).toBe("2026-07-05T20:00:00.000Z");
@@ -189,7 +203,7 @@ describe("revocable session service", () => {
 
   it("returns only active authorized tenants and their active primary locations for mobile context", async () => {
     const repository: SessionRepository = {
-      findCredentialByEmail: vi.fn(),
+      findCredential: vi.fn(),
       insertSession: vi.fn(),
       findSessionByDigest: vi.fn(async () => ({
         sessionId: "session-m",
