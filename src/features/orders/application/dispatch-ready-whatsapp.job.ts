@@ -28,6 +28,10 @@ export async function dispatchReadyWhatsApp(batchSize = 25) {
             where tenant_id = ${tenantId}::uuid and event_type = 'order.whatsapp_ready'
               and published_at is null and dead_letter_at is null and available_at <= now()
               and (leased_until is null or leased_until < now())
+              and not exists (
+                select 1 from orders o where o.tenant_id = outbox_events.tenant_id
+                  and o.id = outbox_events.aggregate_id and o.fulfillment_status in ('approved', 'preparing')
+              )
             order by sequence limit 1 for update skip locked
           )
           update outbox_events as event
@@ -55,7 +59,16 @@ export async function dispatchReadyWhatsApp(batchSize = 25) {
         const customer = order?.customer as Record<string, unknown> | undefined;
         const phone = customer?.whatsappReadyOptIn === true && typeof customer.phone === "string"
           ? normalizeWhatsAppRecipient(customer.phone) : null;
-        if (order && phone && order.paymentStatus === "paid" && order.fulfillmentStatus !== "cancelled") {
+        if (order?.fulfillmentStatus === "approved" || order?.fulfillmentStatus === "preparing") {
+          await withTenantIdTransaction(tenantId, async transaction => {
+            await transaction.execute(sql`
+              update outbox_events set claimed_by = null, leased_until = null, attempts = attempts - 1
+              where id = ${event.id}::uuid and claimed_by = ${workerId}
+            `);
+          });
+          continue;
+        }
+        if (order && phone && order.paymentStatus === "paid" && order.fulfillmentStatus === "ready") {
           await sendReadyWhatsApp(phone, String(order.purchaseNumber));
         }
         await withTenantIdTransaction(tenantId, async transaction => {

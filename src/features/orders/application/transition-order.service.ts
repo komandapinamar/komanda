@@ -8,6 +8,8 @@ import {
   OrderTransitionError,
 } from "@/features/orders/domain/order.rules";
 import { OrderRepository } from "@/features/orders/infrastructure/order.repository";
+import { OrderHistoryRepository } from "../infrastructure/order-history.repository";
+import { revertTarget } from "../domain/order-history";
 import { DiscountRepository } from "@/features/discounts/infrastructure/discount.repository";
 import { appendAuditEvent } from "@/lib/audit/audit.service";
 import { appendOutboxEvent } from "@/lib/outbox/outbox.service";
@@ -27,6 +29,12 @@ export const transitionOrderSchema = z
   })
   .strict();
 
+const orderActionSchema = transitionOrderSchema.or(z.object({
+  action: z.literal("revert"),
+  sequence: z.string().regex(/^[1-9]\d{0,18}$/),
+  reason: z.string().trim().min(1).max(200),
+}).strict());
+
 export class TransitionOrderService {
   async transition(input: {
     context: TenantContext;
@@ -34,7 +42,7 @@ export class TransitionOrderService {
     expectedVersion: number;
     body: unknown;
   }) {
-    const request = transitionOrderSchema.parse(input.body);
+    const request = orderActionSchema.parse(input.body);
     return withTenantTransaction(input.context, async (transaction) => {
       const repository = new OrderRepository(transaction, input.context);
       const current = await repository.findById(input.orderId);
@@ -42,12 +50,22 @@ export class TransitionOrderService {
         throw new OrderNotFoundError("Order not found.");
       }
 
-      const nextStatus = request.fulfillmentStatus as FulfillmentStatus;
-      assertFulfillmentTransition(
-        current.fulfillmentStatus,
-        nextStatus,
-        current.source,
-      );
+      let nextStatus: FulfillmentStatus;
+      const correction = "action" in request;
+      if (correction) {
+        if (current.version !== input.expectedVersion) throw new OrderConflictError("Stale order.");
+        const history = new OrderHistoryRepository(transaction, input.context.tenantId);
+        const changes = await history.changes([current.id]);
+        const target = revertTarget(current, changes.get(current.id) ?? []);
+        if (!target || target.sequence !== request.sequence) {
+          throw new OrderConflictError("Transition is no longer reversible.");
+        }
+        nextStatus = target.toStatus;
+      } else {
+        nextStatus = request.fulfillmentStatus;
+        assertFulfillmentTransition(current.fulfillmentStatus, nextStatus, current.source);
+      }
+      const reversal = correction ? { revertedSequence: request.sequence } : {};
 
       if (
         (current.source === "storefront_cash" || current.tender === "cash") &&
@@ -79,7 +97,7 @@ export class TransitionOrderService {
         );
       }
 
-      if (nextStatus === "delivered" && current.pickupPin) {
+      if (!correction && nextStatus === "delivered" && current.pickupPin) {
         if (request.pickupPin && request.pickupPin !== current.pickupPin) {
           throw new InvalidPickupPinError("El código PIN de retiro es inválido.");
         }
@@ -99,6 +117,7 @@ export class TransitionOrderService {
         orderId: input.orderId,
         expectedVersion: input.expectedVersion,
         nextStatus,
+        ...(correction && current.fulfillmentStatus === "delivered" ? { clearDelivery: true } : {}),
         paymentStatus: shouldRefundCash ? "refunded" : undefined,
       });
       if (!updated) {
@@ -161,17 +180,19 @@ export class TransitionOrderService {
         fromStatus: current.fulfillmentStatus,
         toStatus: nextStatus,
         reason: request.reason,
+        ...reversal,
       });
       const order = await repository.findById(input.orderId);
       if (!order) {
         throw new OrderNotFoundError("Order not found.");
       }
       await appendAuditEvent(transaction, input.context, {
-        action: "order.transition",
+        action: correction ? "order.revert" : "order.transition",
         resourceType: "order",
         resourceId: order.id,
         outcome: "allowed",
         metadata: {
+          ...reversal,
           fromStatus: current.fulfillmentStatus,
           toStatus: nextStatus,
           ...(request.reason ? { reason: request.reason } : {}),
@@ -183,6 +204,7 @@ export class TransitionOrderService {
         eventType: "order.transitioned",
         payload: {
           orderId: order.id,
+          ...reversal,
           fromStatus: current.fulfillmentStatus,
           toStatus: nextStatus,
           paymentStatus: order.paymentStatus,
@@ -192,7 +214,7 @@ export class TransitionOrderService {
       });
       const customer = (order.customer ?? {}) as Record<string, unknown>;
       if (
-        nextStatus === "ready" && order.paymentStatus === "paid" &&
+        !correction && nextStatus === "ready" && order.paymentStatus === "paid" &&
         (order.source === "storefront_cash" || order.source === "mercadopago_webhook") &&
         customer.whatsappReadyOptIn === true &&
         normalizeWhatsAppRecipient(typeof customer.phone === "string" ? customer.phone : null)
