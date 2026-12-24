@@ -55,6 +55,9 @@
 .header nav:has(button:first-child[aria-pressed="true"]) { --fade-left: 0px; }
 .header nav:has(button:last-child[aria-pressed="true"]) { --fade-right: 0px; }
 
+.header nav button:first-child { margin-inline-start: var(--category-start, 0px); }
+.header nav button:last-child { margin-inline-end: var(--category-end, 0px); }
+
 .header nav button {
   min-width: var(--target);
   height: var(--target);

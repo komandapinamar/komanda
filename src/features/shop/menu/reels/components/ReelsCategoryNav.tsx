@@ -3,23 +3,33 @@
 import type { Category } from "@/types/types";
 import { activeCategoryPillClassName, categoryPillClassName, inactiveCategoryPillClassName } from "../../MenuViewToolbar";
 
-// Only move the horizontal strip. scrollIntoView here would also move the feed.
+// Measure from the first pill so manual scrolling and previous spacers cancel out.
+function positionCategory(button: HTMLButtonElement) {
+  const strip = button.parentElement;
+  const first = strip?.firstElementChild;
+  const last = strip?.lastElementChild;
+  if (!strip || !first || !last) return;
+
+  const left = first.getBoundingClientRect().left;
+  const right = last.getBoundingClientRect().right;
+  const pill = button.getBoundingClientRect();
+  const width = strip.clientWidth;
+  const target = button === first ? 0 : pill.left - left + (pill.width - width) / 2;
+
+  // Supply only the missing space at each end, even when every category fits.
+  strip.style.setProperty("--category-start", `${Math.max(0, -target)}px`);
+  strip.style.setProperty("--category-end", `${Math.max(0, target + width - (right - left))}px`);
+  strip.scrollLeft = Math.max(0, target);
+}
+
 function revealCategory(button: HTMLButtonElement | null) {
   const strip = button?.parentElement;
   if (!button || !strip) return;
-  const reveal = () => {
-    const start = button.offsetLeft;
-    const end = start + button.offsetWidth;
-    if (start < strip.scrollLeft || end > strip.scrollLeft + strip.clientWidth) {
-      strip.scrollLeft = (start + end - strip.clientWidth) / 2;
-    }
-  };
-
-  reveal();
+  positionCategory(button);
   if (typeof ResizeObserver === "undefined") return;
-  const observer = new ResizeObserver(reveal);
+  const observer = new ResizeObserver(() => positionCategory(button));
   observer.observe(strip);
-  observer.observe(button);
+  for (const pill of strip.children) observer.observe(pill);
   return () => observer.disconnect();
 }
 
@@ -64,7 +74,7 @@ export default function ReelsCategoryNav({
       aria-label="Categorías de menú"
       className="min-w-0"
     >
-      <div className="relative flex items-center gap-1 overflow-x-auto overscroll-x-contain motion-safe:scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="relative flex items-center gap-1 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {categories.map((cat) => {
           const isActive = activeCategoryId === cat.documentId;
           return (
@@ -75,7 +85,10 @@ export default function ReelsCategoryNav({
               data-testid={`category-pill-${cat.documentId}`}
               data-active={isActive ? "true" : "false"}
               aria-pressed={isActive}
-              onClick={() => handleCategoryClick(cat.documentId)}
+              onClick={(event) => {
+                if (isActive) positionCategory(event.currentTarget);
+                handleCategoryClick(cat.documentId);
+              }}
               className={`${categoryPillClassName} cursor-pointer ${
                 isActive
                   ? activeCategoryPillClassName
