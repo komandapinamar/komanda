@@ -1,0 +1,198 @@
+/* The feed, toolbar and cart share a single visible frame, including on rotation. */
+.frame {
+  --gutter: clamp(12px, 4vw, 20px);
+  --gap: clamp(10px, 3vw, 16px);
+  --target: clamp(44px, 12vw, 50px);
+  --action: clamp(58px, 16.5vw, 72px);
+  --bar-height: clamp(56px, 15.5vw, 64px);
+  --left: max(var(--gutter), env(safe-area-inset-left, 0px));
+  --right: max(var(--gutter), env(safe-area-inset-right, 0px));
+  --top: max(var(--gutter), env(safe-area-inset-top, 0px));
+  --bottom: max(var(--gutter), env(safe-area-inset-bottom, 0px));
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  isolation: isolate;
+}
+
+@media (min-width: 768px) and (min-height: 540px) {
+  .frame {
+    width: clamp(28rem, 54dvh, 34rem);
+    max-width: 100%;
+    height: 92%;
+    border-radius: 36px;
+    box-shadow: 0 32px 90px -15px rgb(0 0 0 / 85%);
+  }
+}
+
+.header {
+  position: absolute;
+  top: var(--top);
+  left: var(--left);
+  right: var(--right);
+  z-index: 30;
+}
+
+.header a {
+  width: var(--target);
+  height: var(--target);
+}
+
+.header a svg {
+  width: 50%;
+  height: 50%;
+}
+
+/* Fade partial labels at the edges of the horizontal category strip. */
+.header nav {
+  --fade-left: 14px;
+  --fade-right: 22px;
+  mask-image: linear-gradient(to right, transparent, black var(--fade-left),
+    black calc(100% - var(--fade-right)), transparent);
+}
+
+.header nav:has(button:first-child[aria-pressed="true"]) { --fade-left: 0px; }
+.header nav:has(button:last-child[aria-pressed="true"]) { --fade-right: 0px; }
+
+.header nav button {
+  min-width: var(--target);
+  height: var(--target);
+  max-width: 100%;
+  font-size: clamp(0.875rem, 3.95vw, 1rem);
+  white-space: nowrap;
+  transition-property: background-color, color, border-color;
+}
+
+.summary {
+  position: relative;
+  z-index: 20;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--gap);
+  margin: 0 var(--right) var(--bottom) var(--left);
+  transition: margin-bottom 250ms ease;
+}
+
+.withCart {
+  margin-bottom: calc(var(--bottom) + var(--bar-height) + var(--gap));
+}
+
+.details {
+  padding: clamp(12px, 3.6vw, 18px);
+  overflow-wrap: anywhere;
+}
+
+.title {
+  font-size: clamp(1.125rem, 5.35vw, 1.5rem);
+  line-height: 1.15;
+}
+
+.description {
+  font-size: clamp(0.875rem, 3.7vw, 1rem);
+  line-height: 1.36;
+}
+
+.add {
+  width: var(--action);
+  height: var(--action);
+}
+
+.cartBar {
+  position: absolute;
+  left: var(--left);
+  right: var(--right);
+  bottom: var(--bottom);
+  width: calc(100% - var(--left) - var(--right));
+  height: var(--bar-height);
+  container-type: inline-size;
+  font-size: clamp(0.9375rem, 4.15vw, 1.125rem);
+}
+
+@container (max-width: 16rem) {
+  .cartBar svg { display: none; }
+}
+
+.drawer {
+  container-type: size;
+  max-width: min(28rem, 100% - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px));
+  padding-bottom: max(8px, env(safe-area-inset-bottom, 0px));
+  max-height: calc(100% - max(44px, env(safe-area-inset-top, 0px)));
+}
+
+.drawer button,
+.drawer input {
+  min-height: 44px;
+  font-size: 1rem;
+}
+
+.drawer button {
+  min-width: 44px;
+}
+
+.drawer article button {
+  font-size: 0.9375rem;
+}
+
+.drawer article li { flex-wrap: wrap; }
+
+/* A short viewport or the on-screen keyboard can leave no room between
+   the ticket header and checkout. Let the entire ticket scroll then. */
+@container (max-height: 34rem) {
+  .ticketViewport { overflow-y: auto; }
+  .ticketViewport > div { height: auto; min-height: 100%; }
+}
+
+.modifierOverlay {
+  padding: max(12px, env(safe-area-inset-top, 0px))
+           max(12px, env(safe-area-inset-right, 0px))
+           max(12px, env(safe-area-inset-bottom, 0px))
+           max(12px, env(safe-area-inset-left, 0px));
+}
+
+.modifierSheet {
+  max-height: min(88dvh, 100%);
+  padding: clamp(14px, 4.5vw, 24px);
+  overflow-wrap: anywhere;
+}
+
+@starting-style {
+  .modifierOverlay { opacity: 0; }
+  .modifierSheet { translate: 0 1.25rem; scale: 0.95; }
+}
+
+/* Compact the copy before shrinking touch targets or covering the photo. */
+@media (max-height: 500px) {
+  .frame {
+    --gutter: 12px;
+    --target: 44px;
+    --action: 56px;
+    --bar-height: 54px;
+    --gap: 10px;
+  }
+
+  .modifierSheet { padding: 12px 16px; max-height: 100%; }
+  .modifierDecoration { display: none; }
+  .modifierHeader { padding-bottom: 8px; }
+  .modifierFooter { margin-top: 8px; padding-top: 8px; }
+  .details { padding: 8px 12px; }
+  .title { font-size: 1.125rem; -webkit-line-clamp: 1; }
+  .description { font-size: 0.875rem; -webkit-line-clamp: 1; }
+}
+
+@media (max-width: 360px) and (max-height: 600px) {
+  .modifierHeader .modifierDecoration { display: none; }
+}
+
+/* Wide, short phones have room beside the product for the checkout bar. */
+@media (min-width: 600px) and (max-height: 500px) {
+  .frame { --landscape-cart: clamp(16rem, 35vw, 19rem); }
+  .summary { max-width: 30rem; }
+  .withCart { margin-bottom: var(--bottom); margin-right: calc(var(--right) + var(--landscape-cart) + var(--gap)); }
+  .cartBar { left: auto; width: var(--landscape-cart); font-size: 0.9375rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .summary { transition: none; }
+}

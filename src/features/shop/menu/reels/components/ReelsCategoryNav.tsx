@@ -3,6 +3,26 @@
 import type { Category } from "@/types/types";
 import { activeCategoryPillClassName, categoryPillClassName, inactiveCategoryPillClassName } from "../../MenuViewToolbar";
 
+// Only move the horizontal strip. scrollIntoView here would also move the feed.
+function revealCategory(button: HTMLButtonElement | null) {
+  const strip = button?.parentElement;
+  if (!button || !strip) return;
+  const reveal = () => {
+    const start = button.offsetLeft;
+    const end = start + button.offsetWidth;
+    if (start < strip.scrollLeft || end > strip.scrollLeft + strip.clientWidth) {
+      strip.scrollLeft = (start + end - strip.clientWidth) / 2;
+    }
+  };
+
+  reveal();
+  if (typeof ResizeObserver === "undefined") return;
+  const observer = new ResizeObserver(reveal);
+  observer.observe(strip);
+  observer.observe(button);
+  return () => observer.disconnect();
+}
+
 export interface ReelsCategoryNavProps {
   categories: Category[];
   activeCategoryId: string | null;
@@ -44,12 +64,13 @@ export default function ReelsCategoryNav({
       aria-label="Categorías de menú"
       className="min-w-0"
     >
-      <div className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+      <div className="relative flex items-center gap-1 overflow-x-auto overscroll-x-contain motion-safe:scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
         {categories.map((cat) => {
           const isActive = activeCategoryId === cat.documentId;
           return (
             <button
               key={cat.documentId}
+              ref={isActive ? revealCategory : undefined}
               type="button"
               data-testid={`category-pill-${cat.documentId}`}
               data-active={isActive ? "true" : "false"}
@@ -61,7 +82,7 @@ export default function ReelsCategoryNav({
                   : inactiveCategoryPillClassName
               }`}
             >
-              {cat.name}
+              <span className="truncate">{cat.name}</span>
             </button>
           );
         })}
