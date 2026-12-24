@@ -94,42 +94,41 @@ export function getCartLineSubtotal(cartLine: CartLine): number {
   return baseUnitPrice * cartLine.quantity + optionsDelta;
 }
 
-function cartLinesToSnapshots(cartLines: CartLine[]): CartSnapshotLine[] {
+export function cartLinesToSnapshots(cartLines: CartLine[]): CartSnapshotLine[] {
   const snapshots: CartSnapshotLine[] = [];
   for (const cartLine of cartLines) {
-    const basePrice = getCartLineBaseUnitPrice(cartLine.item);
     const optionIds = cartLine.item.selectedOptionIds ?? [];
-    const kind = cartLine.item.kind ?? "item";
-    if (optionIds.length > 0 && cartLine.quantity > 1) {
-      // Send 1 unit with the selected add-ons so the backend does not multiply add-ons by quantity,
-      // and send the remaining (quantity - 1) units as base items.
+    const line = {
+      documentId: cartLine.item.documentId,
+      kind: cartLine.item.kind ?? "item",
+      name: cartLine.item.name,
+      unitPrice: getCartLineBaseUnitPrice(cartLine.item),
+      image: cartLine.item.image,
+    };
+    // Free choices (required sauces, drink) apply to every unit; the backend
+    // rejects a unit that is missing them.
+    const freeOptions = (cartLine.item.selectedOptions ?? []).filter(
+      (opt) => !opt.priceDelta && optionIds.includes(opt.id),
+    );
+
+    if (cartLine.quantity > 1 && optionIds.length > freeOptions.length) {
+      // Paid add-ons go on 1 unit only, so the backend does not multiply them by quantity.
       snapshots.push({
-        documentId: cartLine.item.documentId,
-        kind,
+        ...line,
         quantity: 1,
-        name: cartLine.item.name,
-        unitPrice: basePrice,
-        image: cartLine.item.image,
         optionIds,
         note: cartLine.item.selectedOptionSummary ?? undefined,
       });
       snapshots.push({
-        documentId: cartLine.item.documentId,
-        kind,
+        ...line,
         quantity: cartLine.quantity - 1,
-        name: cartLine.item.name,
-        unitPrice: basePrice,
-        image: cartLine.item.image,
-        optionIds: [],
+        optionIds: freeOptions.map((opt) => opt.id),
+        note: freeOptions.map((opt) => opt.name).join(", ") || undefined,
       });
     } else {
       snapshots.push({
-        documentId: cartLine.item.documentId,
-        kind,
+        ...line,
         quantity: cartLine.quantity,
-        name: cartLine.item.name,
-        unitPrice: basePrice,
-        image: cartLine.item.image,
         optionIds,
         note: cartLine.item.selectedOptionSummary ?? undefined,
       });
