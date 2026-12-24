@@ -22,7 +22,6 @@ import {
   buildCheckoutPayload,
   normalizeOptionalPhone,
 } from "@/features/shop/checkout/components/checkout-payload";
-import { normalizeWhatsAppRecipient } from "@/features/orders/domain/whatsapp-consent";
 import {
   formatScheduledForDisplay,
   generateScheduledDaysAndSlots,
@@ -39,7 +38,6 @@ const initialFormValues: CheckoutFormValues = {
   customer: {
     name: "",
     phone: "",
-    whatsappReadyOptIn: false,
   },
   notes: "",
 };
@@ -474,11 +472,10 @@ export default function CheckoutPayPage() {
       return;
     }
 
-    const customerPhone = normalizeOptionalPhone(formValues.customer.phone);
-    if (formValues.customer.whatsappReadyOptIn && !normalizeWhatsAppRecipient(customerPhone)) {
-      setSubmitError("Ingresá un celular argentino válido para recibir avisos por WhatsApp.");
-      return;
-    }
+    const customer = {
+      name: customerName,
+      phone: normalizeOptionalPhone(formValues.customer.phone),
+    };
     const orderNotes = formValues.notes.trim();
     const scheduledForValue =
       deliveryTiming === "scheduled" ? selectedSlotIso.trim() : null;
@@ -514,11 +511,7 @@ export default function CheckoutPayPage() {
         const order = await createCashOrder(tenantSlug, {
           cartId: officialCart.id,
           cartVersion: officialCart.version,
-          customer: {
-            name: customerName,
-            phone: customerPhone,
-            whatsappReadyOptIn: formValues.customer.whatsappReadyOptIn === true,
-          },
+          customer,
           notes: orderNotes || undefined,
           scheduledFor: scheduledForValue,
         });
@@ -552,7 +545,7 @@ export default function CheckoutPayPage() {
         const payload = buildCheckoutPayload({
           cartId: officialCart.id,
           cartVersion: officialCart.version,
-          customer: { name: customerName, phone: customerPhone, whatsappReadyOptIn: formValues.customer.whatsappReadyOptIn === true },
+          customer,
           notes: orderNotes,
           scheduledFor: scheduledForValue,
         });
@@ -720,26 +713,6 @@ export default function CheckoutPayPage() {
                 />
               </label>
             </div>
-
-            <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-white/10 bg-[#101013]/70 px-3.5 py-2.5 text-xs text-[#d4d4dc]">
-              <input
-                type="checkbox"
-                checked={formValues.customer.whatsappReadyOptIn === true}
-                onChange={(event) =>
-                  setFormValues((current) => ({
-                    ...current,
-                    customer: {
-                      ...current.customer,
-                      whatsappReadyOptIn: event.target.checked,
-                    },
-                  }))
-                }
-                className="accent-[#f4f3f1]"
-              />
-              <span>
-                Avisarme por WhatsApp cuando mi pedido esté listo (requiere celular argentino).
-              </span>
-            </label>
 
             <div>
               {!showNotes ? (

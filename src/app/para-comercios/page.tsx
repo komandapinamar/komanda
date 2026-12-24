@@ -31,7 +31,7 @@ const questions = [
   { question: "¿Puedo recibir pedidos desde el mostrador?", answer: "Sí. Komanda tiene un punto de venta para que el equipo cargue pedidos en el mostrador." },
   { question: "¿Cómo cobro los pedidos online?", answer: "Conectá la cuenta de Mercado Pago de tu comercio desde Komanda Business para habilitar el cobro online." },
   { question: "¿Cómo le llega el pedido a cocina?", answer: "El pedido entra al tablero con los productos y sus opciones. Cocina puede actualizar el estado durante la preparación." },
-  { question: "¿Puedo avisar cuándo está listo el pedido?", answer: "El cliente puede abrir su enlace de seguimiento para ver cuándo el pedido está listo para retirar." },
+  { question: "¿Cómo puede el cliente seguir su pedido?", answer: "Desde el enlace de seguimiento puede consultar el estado del pedido en tiempo real." },
   { question: "¿Puedo cambiar los precios y las opciones de la carta?", answer: "Sí. Desde Komanda Business podés actualizar los precios, las categorías y las opciones de tus productos." },
 ];
 
