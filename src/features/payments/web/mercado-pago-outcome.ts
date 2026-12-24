@@ -67,6 +67,9 @@ const problemCodeReasons: Record<string, MercadoPagoFailureReason> = {
 export function mercadoPagoProblemMessage(
   problem: { code?: string } | null | undefined,
 ) {
+  if (problem?.code === "MERCADO_PAGO_OWNER_INVALID") {
+    return "No se pudo verificar la cuenta de la aplicación. Revisá el vendedor y la credencial configurados en el servidor.";
+  }
   const reason = problem?.code ? problemCodeReasons[problem.code] : undefined;
   return mercadoPagoFailureMessage(reason ?? "failed");
 }

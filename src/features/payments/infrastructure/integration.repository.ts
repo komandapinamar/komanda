@@ -13,6 +13,7 @@ import {
   encryptionKeyFromBase64,
 } from "@/lib/encryption/secret-envelope";
 import type { MercadoPagoTokens } from "./mercadopago-oauth.client";
+import { InvalidOwnerAccountError, matchingOwnerCredential, type OwnerBinding } from "./mercadopago-owner";
 
 export type MercadoPagoIntegrationAccount =
   typeof integrationAccounts.$inferSelect;
@@ -91,14 +92,15 @@ export class IntegrationRepository {
     return snapshot?.entitlements.online_payments === true;
   }
 
-  async saveMercadoPago(tokens: MercadoPagoTokens) {
+  async saveMercadoPago(tokens: MercadoPagoTokens | OwnerBinding, expectedVersion?: number) {
     const config = encryptionConfig();
     const envelope = encryptSecret(tokens, {
       tenantId: this.tenantId,
       provider: "mercadopago",
       ...config,
     });
-    const expiresAt = new Date(Date.now() + tokens.expiresIn * 1000);
+    const expiresAt = "kind" in tokens ? null : new Date(Date.now() + tokens.expiresIn * 1000);
+    const scopes = "kind" in tokens ? [] : tokens.scopes;
     const [existing] = await this.transaction
       .select()
       .from(integrationAccounts)
@@ -109,6 +111,12 @@ export class IntegrationRepository {
         ),
       )
       .limit(1);
+    if ((expectedVersion !== undefined && expectedVersion !== (existing?.version ?? 1)) ||
+        (existing?.status === "active" &&
+          ("kind" in tokens || existing.providerAccountId !== tokens.userId ||
+            "kind" in this.readCredential(existing)))) {
+      throw new MercadoPagoIntegrationConflictError("Disconnect the current account first.");
+    }
     try {
       if (existing) {
         const [updated] = await this.transaction
@@ -120,15 +128,20 @@ export class IntegrationRepository {
             encryptionIv: envelope.iv,
             authTag: envelope.authTag,
             keyVersion: envelope.keyVersion,
-            scopes: tokens.scopes,
+            scopes,
             expiresAt,
             lastVerifiedAt: new Date(),
             version: sql`${integrationAccounts.version} + 1`,
             updatedAt: new Date(),
           })
-          .where(eq(integrationAccounts.id, existing.id))
+          .where(and(
+            eq(integrationAccounts.tenantId, this.tenantId),
+            eq(integrationAccounts.id, existing.id),
+            eq(integrationAccounts.version, existing.version),
+          ))
           .returning();
-        return updated!;
+        if (!updated) throw new MercadoPagoIntegrationConflictError("Integration changed.");
+        return updated;
       }
       const [created] = await this.transaction
         .insert(integrationAccounts)
@@ -141,7 +154,7 @@ export class IntegrationRepository {
           encryptionIv: envelope.iv,
           authTag: envelope.authTag,
           keyVersion: envelope.keyVersion,
-          scopes: tokens.scopes,
+          scopes,
           expiresAt,
           lastVerifiedAt: new Date(),
         })
@@ -173,12 +186,12 @@ export class IntegrationRepository {
     return account ?? null;
   }
 
-  decryptTokens(account: typeof integrationAccounts.$inferSelect) {
+  readCredential(account: MercadoPagoIntegrationAccount) {
     const config = encryptionConfig();
     if (config.keyVersion !== account.keyVersion) {
       throw new Error("Encryption key version is unavailable.");
     }
-    return decryptSecret<MercadoPagoTokens>(
+    return decryptSecret<MercadoPagoTokens | OwnerBinding>(
       {
         algorithm: "aes-256-gcm",
         keyVersion: account.keyVersion,
@@ -188,6 +201,16 @@ export class IntegrationRepository {
       },
       { tenantId: this.tenantId, provider: "mercadopago", key: config.key },
     );
+  }
+
+  decryptTokens(account: MercadoPagoIntegrationAccount) {
+    const stored = this.readCredential(account);
+    if (!("kind" in stored)) return stored;
+    const owner = matchingOwnerCredential(this.tenantId, account.providerAccountId, stored);
+    if (!owner || account.tenantId !== this.tenantId || account.status !== "active") {
+      throw new InvalidOwnerAccountError();
+    }
+    return { accessToken: owner.accessToken };
   }
 
   async revokeMercadoPago(version: number) {

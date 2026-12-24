@@ -117,9 +117,18 @@ release or a forward fix; the legacy system is not a rollback target.
 
 # MercadoPago API
 
-Each tenant connects its seller account with OAuth. Payment sessions and signed
-webhooks use the tenant integration and the public site origin
-(`KOMANDA_PUBLIC_BASE_URL`).
+Merchants normally connect through OAuth. To receive payments on the account
+that owns the application, configure one business UUID in
+`MERCADOPAGO_OWNER_TENANT_ID`, the expected numeric seller ID in
+`MERCADOPAGO_OWNER_SELLER_ID`, and the application's production
+`MERCADOPAGO_OWNER_ACCESS_TOKEN` in the server's secret manager. Supply them
+to every process that initiates or reconciles payments or receives webhooks.
+
+The business owner must explicitly connect the application account in Settings.
+Komanda checks the seller with Mercado Pago before binding the account. Rotating
+the token requires a new verification. Disconnecting removes the local link and
+leaves the application credential intact. Both modes use the tenant's integration,
+signed webhooks and the public origin (`KOMANDA_PUBLIC_BASE_URL`).
 
 ## Local Printing
 
