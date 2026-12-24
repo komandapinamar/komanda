@@ -20,6 +20,7 @@ const T0_TABLES = [
   "catalog_categories",
   "catalog_combos",
   "catalog_items",
+  "combo_addon_groups",
   "combo_items",
   "discount_categories",
   "discount_items",

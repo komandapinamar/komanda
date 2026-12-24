@@ -339,6 +339,30 @@ export const comboItems = pgTable(
   ],
 );
 
+export const comboAddonGroups = pgTable(
+  "combo_addon_groups",
+  {
+    tenantId: uuid("tenant_id").notNull(),
+    comboId: uuid("combo_id").notNull(),
+    addonGroupId: uuid("addon_group_id").notNull(),
+    sortOrder: integer("sort_order").default(0).notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.tenantId, table.comboId, table.addonGroupId] }),
+    foreignKey({
+      columns: [table.tenantId, table.comboId],
+      foreignColumns: [catalogCombos.tenantId, catalogCombos.id],
+      name: "combo_addon_groups_combo_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [table.tenantId, table.addonGroupId],
+      foreignColumns: [addonGroups.tenantId, addonGroups.id],
+      name: "combo_addon_groups_group_fk",
+    }).onDelete("restrict"),
+    check("combo_addon_groups_sort_check", sql`${table.sortOrder} >= 0`),
+  ],
+);
+
 export const globalProductCatalog = pgTable(
   "global_product_catalog",
   {

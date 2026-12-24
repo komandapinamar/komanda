@@ -559,6 +559,10 @@ export class CatalogService {
       ) {
         throw new CatalogNotFoundError("Combo relationship not found.");
       }
+      const groups = await repository.findAddonGroups(input.addonGroupIds);
+      if (groups.length !== new Set(input.addonGroupIds).size) {
+        throw new CatalogNotFoundError("Add-on group not found.");
+      }
       if (input.status === "active") {
         assertPublishableCombo({
           categoryStatus: category.status,
@@ -569,10 +573,11 @@ export class CatalogService {
           })),
         });
       }
-      const { items: itemInput, ...values } = input;
+      const { items: itemInput, addonGroupIds, ...values } = input;
       const combo = await repository.createCombo(
         { ...values, normalizedName: normalizeCatalogName(input.name) },
         itemInput,
+        [...new Set(addonGroupIds)],
       );
       await recordMutation(transaction, context, {
         action: "catalog.combo.created",
@@ -584,7 +589,8 @@ export class CatalogService {
   }
 
   updateCombo(context: TenantContext, comboId: string, value: unknown) {
-    const { version, items, ...input } = comboPatchSchema.parse(value);
+    const { version, items, addonGroupIds, ...input } =
+      comboPatchSchema.parse(value);
     return withTenantTransaction(context, async (transaction) => {
       const repository = new CatalogRepository(transaction, context.tenantId);
       await requireCatalogManagement(repository);
@@ -620,6 +626,12 @@ export class CatalogService {
           throw new CatalogNotFoundError("Combo item not found.");
         }
       }
+      if (addonGroupIds) {
+        const groups = await repository.findAddonGroups(addonGroupIds);
+        if (groups.length !== new Set(addonGroupIds).size) {
+          throw new CatalogNotFoundError("Add-on group not found.");
+        }
+      }
       if ((input.status ?? current.status) === "active") {
         const effectiveLines =
           items ?? (await repository.findComboItems(comboId));
@@ -644,6 +656,7 @@ export class CatalogService {
         version,
         values,
         items,
+        addonGroupIds ? [...new Set(addonGroupIds)] : undefined,
       );
       if (!combo) throw new CatalogConflictError("Combo version conflict.");
       await recordMutation(transaction, context, {

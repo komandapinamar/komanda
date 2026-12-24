@@ -184,6 +184,7 @@ export const comboInputSchema = z
     imageAssetId: z.uuid().nullable().optional(),
     status: catalogStatusSchema.default("draft"),
     items: z.array(comboItemInputSchema).min(1).max(50),
+    addonGroupIds: z.array(z.uuid()).max(20).default([]),
   })
   .strict();
 
@@ -191,6 +192,8 @@ export const comboPatchSchema = comboInputSchema
   .partial()
   .extend({
     status: z.enum(["draft", "active", "unavailable", "archived"]).optional(),
+    // Without this, partial() keeps the default and a status change would unlink the groups.
+    addonGroupIds: z.array(z.uuid()).max(20).optional(),
     version: z.number().int().positive(),
   })
   .strict();

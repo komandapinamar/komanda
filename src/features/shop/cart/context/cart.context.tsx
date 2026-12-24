@@ -94,13 +94,15 @@ export function getCartLineSubtotal(cartLine: CartLine): number {
   return baseUnitPrice * cartLine.quantity + optionsDelta;
 }
 
-function cartLinesToSnapshots(cartLines: CartLine[]): CartSnapshotLine[] {
+export function cartLinesToSnapshots(cartLines: CartLine[]): CartSnapshotLine[] {
   const snapshots: CartSnapshotLine[] = [];
   for (const cartLine of cartLines) {
     const basePrice = getCartLineBaseUnitPrice(cartLine.item);
     const optionIds = cartLine.item.selectedOptionIds ?? [];
     const kind = cartLine.item.kind ?? "item";
-    if (optionIds.length > 0 && cartLine.quantity > 1) {
+    // A free combo choice (e.g. the drink) applies to every unit and may be required by each one.
+    const isFreeComboChoice = kind === "combo" && getCartLineOptionsDelta(cartLine.item) === 0;
+    if (optionIds.length > 0 && cartLine.quantity > 1 && !isFreeComboChoice) {
       // Send 1 unit with the selected add-ons so the backend does not multiply add-ons by quantity,
       // and send the remaining (quantity - 1) units as base items.
       snapshots.push({

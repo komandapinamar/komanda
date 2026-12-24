@@ -660,6 +660,7 @@ export function CatalogEditor({
           setCombos={setCombos}
           categories={activeCategories}
           items={items.filter((item) => item.status !== "archived")}
+          groups={groups}
           readOnly={isReadOnly}
           onMessage={setMessage}
         />
