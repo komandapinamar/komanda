@@ -125,6 +125,8 @@ export const addonOptionInputSchema = z
   })
   .strict();
 
+export const maxAddonOptions = 50;
+
 export const addonGroupInputSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
@@ -132,7 +134,7 @@ export const addonGroupInputSchema = z
     maxSelected: z.number().int().nonnegative(),
     sortOrder: z.number().int().nonnegative().default(0),
     status: z.enum(["draft", "active"]).default("draft"),
-    options: z.array(addonOptionInputSchema).min(1).max(50),
+    options: z.array(addonOptionInputSchema).min(1).max(maxAddonOptions),
   })
   .strict()
   .superRefine((value, context) => {
@@ -159,7 +161,7 @@ export const addonGroupPatchSchema = z
     maxSelected: z.number().int().nonnegative().optional(),
     sortOrder: z.number().int().nonnegative().optional(),
     status: z.enum(["draft", "active", "archived"]).optional(),
-    options: z.array(addonOptionInputSchema).min(1).max(50).optional(),
+    options: z.array(addonOptionInputSchema).min(1).max(maxAddonOptions).optional(),
     version: z.number().int().positive(),
   })
   .strict();

@@ -1,415 +1,181 @@
-import styles from "./CatalogLayout.module.css";
-import { CatalogIndex } from "./CatalogIndex";
-import { type FormEvent, useState } from "react";
+import { useState } from "react";
+import { RiAddLine, RiDeleteBinLine, RiEditLine } from "@remixicon/react";
+import { Chip } from "@/components/base/badges/chip";
+import { Button } from "@/components/base/buttons/button";
+import { IconButton } from "@/components/base/buttons/icon-button";
+import { maxAddonOptions } from "../domain/catalog.rules";
+import { AddonGroupDialog } from "./AddonGroupDialog";
+import { selectionSummary, type addonGroupChanges } from "./addon-group-form";
+import { catalogHeaders, type catalogFetch } from "./catalog-client";
 import type { AddonGroup } from "./catalog-editor-types";
-import { catalogHeaders, normalizeMoneyInput, type catalogFetch } from "./catalog-client";
-import { inputClass } from "./catalog-form";
+import styles from "./CatalogLayout.module.css";
 
-export function AddonPanel({
-  mutate,
-  tenantId,
-  groups,
-  setGroups,
-  readOnly,
-  onMessage,
-}: {
+type Props = {
   mutate: typeof catalogFetch;
   tenantId: string;
   groups: AddonGroup[];
   setGroups: (value: AddonGroup[]) => void;
   readOnly: boolean;
   onMessage: (value: string) => void;
-}) {
-  const [name, setName] = useState("");
-  const [optionName, setOptionName] = useState("");
-  const [optionDescription, setOptionDescription] = useState("");
-  const [optionPrice, setOptionPrice] = useState("0");
+};
+
+const price = new Intl.NumberFormat("es-AR", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+export function AddonPanel({ mutate, tenantId, groups, setGroups, readOnly, onMessage }: Props) {
+  const visible = groups.filter(group => group.status !== "archived");
+  const [selectedId, setSelectedId] = useState(visible[0]?.id);
+  const selected = visible.find(group => group.id === selectedId) ?? visible[0];
+  const [dialog, setDialog] = useState<"create" | "edit" | "append" | null>(null);
   const [saving, setSaving] = useState(false);
-  const [editingOption, setEditingOption] = useState<{
-    groupId: string;
-    optionId: string;
-    name: string;
-    description: string;
-    priceDelta: string;
-  } | null>(null);
-  async function create(event: FormEvent) {
-    event.preventDefault();
-    const price = normalizeMoneyInput(optionPrice);
-    if (!price) {
-      onMessage("El precio adicional no es válido.");
-      return;
-    }
-    setSaving(true);
-    try {
-      const group = await mutate<AddonGroup>(
-        `/api/v1/tenants/${tenantId}/catalog/addon-groups`,
-        {
-          method: "POST",
-          headers: catalogHeaders(),
-          body: JSON.stringify({
-            name,
-            minSelected: 0,
-            maxSelected: 1,
-            status: "draft",
-            sortOrder: groups.length,
-            options: [
-              {
-                name: optionName,
-                description: optionDescription.trim() || null,
-                priceDelta: price,
-                status: "active",
-                sortOrder: 0,
-              },
-            ],
-          }),
-        },
-      );
-      setGroups([...groups, group]);
-      setName("");
-      setOptionName("");
-      setOptionDescription("");
-      setOptionPrice("0");
-      onMessage("Grupo de adicionales creado.");
-    } catch (error) {
-      onMessage(
-        error instanceof Error ? error.message : "No se pudo crear el grupo.",
-      );
-    } finally {
-      setSaving(false);
+  const endpoint = `/api/v1/tenants/${tenantId}/catalog/addon-groups`;
+
+  async function update(group: AddonGroup, changes: { status: "active" } | ReturnType<typeof addonGroupChanges>) {
+    const result = await mutate<Partial<AddonGroup>>(`${endpoint}/${group.id}`, {
+      method: "PATCH",
+      headers: catalogHeaders(group.version),
+      body: JSON.stringify(changes),
+    });
+    setGroups(groups.map(entry => entry.id === group.id ? { ...entry, ...result } : entry));
+  }
+
+  async function save(changes: ReturnType<typeof addonGroupChanges>) {
+    if (dialog === "create") {
+      const created = await mutate<AddonGroup>(endpoint, {
+        method: "POST",
+        headers: catalogHeaders(),
+        body: JSON.stringify({ ...changes, status: "draft", sortOrder: groups.length }),
+      });
+      setGroups([...groups, created]);
+      setSelectedId(created.id);
+      onMessage("Grupo creado como borrador.");
+    } else {
+      await update(selected, changes);
+      onMessage("Grupo de adicionales actualizado.");
     }
   }
-  async function publishGroup(group: AddonGroup) {
+
+  async function changeStatus(group: AddonGroup, action: "publish" | "archive") {
+    if (action === "archive" && !window.confirm(`¿Borrar el grupo «${group.name}» con todas sus opciones?`)) return;
     setSaving(true);
     try {
-      const updated = await mutate<AddonGroup>(
-        `/api/v1/tenants/${tenantId}/catalog/addon-groups/${group.id}`,
-        {
-          method: "PATCH",
-          headers: catalogHeaders(group.version),
-          body: JSON.stringify({ status: "active" }),
-        },
-      );
-      setGroups(
-        groups.map((entry) => (entry.id === updated.id ? updated : entry)),
-      );
-      onMessage("Grupo de adicionales publicado.");
-    } catch (error) {
-      onMessage(
-        error instanceof Error
-          ? error.message
-          : "No se pudo publicar el grupo.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-  async function archiveGroup(group: AddonGroup) {
-    setSaving(true);
-    try {
-      await mutate<null>(
-        `/api/v1/tenants/${tenantId}/catalog/addon-groups/${group.id}`,
-        {
+      if (action === "publish") {
+        await update(group, { status: "active" });
+        onMessage("Grupo de adicionales publicado.");
+      } else {
+        await mutate<null>(`${endpoint}/${group.id}`, {
           method: "DELETE",
           headers: { "If-Match": String(group.version) },
-        },
-      );
-      setGroups(groups.filter((entry) => entry.id !== group.id));
-      onMessage("Grupo de adicionales borrado.");
+        });
+        setGroups(groups.filter(entry => entry.id !== group.id));
+        onMessage("Grupo de adicionales borrado.");
+      }
     } catch (error) {
-      onMessage(
-        error instanceof Error
-          ? error.message
-          : "No se pudo eliminar el grupo de adicionales.",
-      );
+      onMessage(error instanceof Error ? error.message : "No se pudo actualizar el grupo.");
     } finally {
       setSaving(false);
     }
   }
-  async function removeOption(group: AddonGroup, optionId: string) {
-    if (group.options.length <= 1) {
-      await archiveGroup(group);
-      return;
-    }
-    setSaving(true);
-    try {
-      const options = group.options
-        .filter((option) => option.id !== optionId)
-        .map((option, index) => ({
-          name: option.name,
-          description: option.description ?? null,
-          priceDelta: option.priceDelta,
-          status: option.status === "unavailable" ? "unavailable" : "active",
-          sortOrder: index,
-        }));
-      const updated = await mutate<AddonGroup>(
-        `/api/v1/tenants/${tenantId}/catalog/addon-groups/${group.id}`,
-        {
-          method: "PATCH",
-          headers: catalogHeaders(group.version),
-          body: JSON.stringify({ options, version: group.version }),
-        },
-      );
-      setGroups(
-        groups.map((entry) => (entry.id === updated.id ? updated : entry)),
-      );
-      onMessage("Opción adicional borrada.");
-    } catch (error) {
-      onMessage(
-        error instanceof Error
-          ? error.message
-          : "No se pudo eliminar la opción adicional.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-  async function saveOption(group: AddonGroup) {
-    if (!editingOption) return;
-    const price = normalizeMoneyInput(editingOption.priceDelta);
-    if (!price) {
-      onMessage("El precio adicional no es válido.");
-      return;
-    }
-    setSaving(true);
-    try {
-      const options = group.options.map((option, index) => {
-        const isTarget = option.id === editingOption.optionId;
-        return {
-          name: isTarget ? editingOption.name : option.name,
-          description: isTarget
-            ? editingOption.description.trim() || null
-            : option.description ?? null,
-          priceDelta: isTarget ? price : option.priceDelta,
-          status: option.status === "unavailable" ? "unavailable" : "active",
-          sortOrder: option.sortOrder ?? index,
-        };
-      });
-      const updated = await mutate<AddonGroup>(
-        `/api/v1/tenants/${tenantId}/catalog/addon-groups/${group.id}`,
-        {
-          method: "PATCH",
-          headers: catalogHeaders(group.version),
-          body: JSON.stringify({ options, version: group.version }),
-        },
-      );
-      setGroups(
-        groups.map((entry) => (entry.id === updated.id ? updated : entry)),
-      );
-      setEditingOption(null);
-      onMessage("Adicional actualizado.");
-    } catch (error) {
-      onMessage(
-        error instanceof Error
-          ? error.message
-          : "No se pudo actualizar el adicional.",
-      );
-    } finally {
-      setSaving(false);
-    }
-  }
-  const visible = groups.filter(entry => entry.status !== "archived");
+
   return (
     <section className={styles.panels}>
-      {!readOnly ? (
-        <form
-          onSubmit={create}
-          className="liquid-glass-card h-fit space-y-3 rounded-3xl p-6"
-        >
-          <h2 className="text-base font-medium text-[#f4f3f1]">Nuevo grupo</h2>
-          <input
-            required
-            value={name}
-            onChange={(event) => setName(event.target.value)}
-            placeholder="Nombre del grupo"
-            className={inputClass}
-          />
-          <input
-            required
-            value={optionName}
-            onChange={(event) => setOptionName(event.target.value)}
-            placeholder="Primera opción"
-            className={inputClass}
-          />
-          <input
-            value={optionDescription}
-            onChange={(event) => setOptionDescription(event.target.value)}
-            placeholder="Descripción para el cliente (opcional)"
-            className={inputClass}
-          />
-          <input
-            required
-            value={optionPrice}
-            onChange={(event) => setOptionPrice(event.target.value)}
-            placeholder="Precio extra"
-            className={inputClass}
-          />
-          <button
-            disabled={saving}
-            className="inline-flex h-10 w-full items-center justify-center rounded-full bg-[#f4f3f1] px-4 text-xs font-medium text-[#141416] transition hover:bg-white"
-          >
-            {saving ? "Creando..." : "Crear grupo"}
-          </button>
-        </form>
-      ) : <CatalogIndex title="Grupos" entries={visible} prefix="grupo" />}
-      <div className="liquid-prism-ring liquid-glass-card rounded-3xl p-6 sm:p-7">
+      <aside className="liquid-glass-card h-fit rounded-3xl p-5">
+        <div className="mb-3 flex items-center justify-between border-b border-separator-border pb-3">
+          <h2 className="text-body-medium">Grupos</h2>
+          <Chip variant="caption">{visible.length}</Chip>
+        </div>
         {visible.length ? (
-          <div className={styles.cards}>
-            {visible.map((group) => (
-                <article
-                  id={`grupo-${group.id}`}
-                    key={group.id}
-                  className="rounded-2xl border border-white/12 bg-[#101013]/90 p-4"
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <h3 className="text-sm font-medium text-[#f4f3f1]">{group.name}</h3>
-                    <div className="flex items-center gap-2">
-                      {group.status === "draft" && !readOnly ? (
-                        <button
-                          type="button"
-                          disabled={saving}
-                          onClick={() => void publishGroup(group)}
-                          className="rounded-full bg-[#f4f3f1] px-2.5 py-1 text-[11px] font-medium text-[#141416] disabled:opacity-50 cursor-pointer"
-                        >
-                          Publicar
-                        </button>
-                      ) : (
-                        <span className="rounded-full border border-emerald-400/30 bg-emerald-500/15 px-2.5 py-0.5 text-[10px] font-medium uppercase tracking-wide text-emerald-300">
-                          {group.status === "active" ? "Publicado" : group.status}
-                        </span>
-                      )}
-                      {!readOnly ? (
-                        <button
-                          type="button"
-                          disabled={saving}
-                          aria-label={`Eliminar grupo ${group.name}`}
-                          onClick={() => void archiveGroup(group)}
-                          className="text-xs font-medium text-red-400 transition hover:text-red-300 disabled:opacity-50 cursor-pointer"
-                        >
-                          Borrar
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                  <p className="mt-1.5 text-xs text-[#c2c2cc]">
-                    Elegir entre {group.minSelected} y {group.maxSelected}
-                  </p>
-                  <ul className="mt-3 space-y-2 text-xs text-[#d4d4dc]">
-                    {(group.options ?? []).map((option) => {
-                      const isEditing =
-                        editingOption?.groupId === group.id &&
-                        editingOption.optionId === option.id;
-                      if (isEditing && editingOption) {
-                        return (
-                          <li
-                            key={option.id}
-                            className="space-y-2 rounded-2xl border border-white/15 bg-[#141416] p-3"
-                          >
-                            <input
-                              value={editingOption.name}
-                              onChange={(event) =>
-                                setEditingOption({
-                                  ...editingOption,
-                                  name: event.target.value,
-                                })
-                              }
-                              placeholder="Nombre"
-                              className={inputClass}
-                            />
-                            <input
-                              value={editingOption.description}
-                              onChange={(event) =>
-                                setEditingOption({
-                                  ...editingOption,
-                                  description: event.target.value,
-                                })
-                              }
-                              placeholder="Descripción para el cliente"
-                              className={inputClass}
-                            />
-                            <input
-                              value={editingOption.priceDelta}
-                              onChange={(event) =>
-                                setEditingOption({
-                                  ...editingOption,
-                                  priceDelta: event.target.value,
-                                })
-                              }
-                              placeholder="Precio extra"
-                              className={inputClass}
-                            />
-                            <div className="flex gap-2">
-                              <button
-                                type="button"
-                                disabled={saving}
-                                onClick={() => void saveOption(group)}
-                                className="rounded-full bg-[#f4f3f1] px-3 py-1.5 text-xs font-medium text-[#141416] disabled:opacity-50"
-                              >
-                                Guardar
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setEditingOption(null)}
-                                className="px-3 py-1.5 text-xs font-medium text-[#c2c2cc]"
-                              >
-                                Cancelar
-                              </button>
-                            </div>
-                          </li>
-                        );
-                      }
-                      return (
-                        <li key={option.id} className="space-y-1">
-                          <div className="flex justify-between gap-2">
-                            <span className="text-[#f4f3f1]">{option.name}</span>
-                            <span className="shrink-0 text-[#c2c2cc] tabular-nums">
-                              +${option.priceDelta}
-                            </span>
-                          </div>
-                          {option.description ? (
-                            <p className="text-xs text-[#c2c2cc]">
-                              {option.description}
-                            </p>
-                          ) : null}
-                          {!readOnly ? (
-                            <div className="flex items-center gap-3">
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  setEditingOption({
-                                    groupId: group.id,
-                                    optionId: option.id,
-                                    name: option.name,
-                                    description: option.description ?? "",
-                                    priceDelta: option.priceDelta,
-                                  })
-                                }
-                                className="text-xs font-medium text-[#f4f3f1] underline underline-offset-2 cursor-pointer"
-                              >
-                                Editar
-                              </button>
-                              <button
-                                type="button"
-                                disabled={saving}
-                                onClick={() => void removeOption(group, option.id)}
-                                className="text-xs font-medium text-red-400 underline underline-offset-2 hover:text-red-300 disabled:opacity-50 cursor-pointer"
-                              >
-                                Borrar
-                              </button>
-                            </div>
-                          ) : null}
-                        </li>
-                      );
-                    })}
-                  </ul>
-                </article>
-              ))}
+          <div className="space-y-1">
+            {visible.map(group => (
+              <button
+                key={group.id}
+                type="button"
+                aria-pressed={selected.id === group.id}
+                onClick={() => setSelectedId(group.id)}
+                disabled={saving}
+                className="flex w-full cursor-pointer items-center justify-between gap-2 rounded-2lg border border-transparent px-3 py-2 text-left text-body-2-medium hover:bg-background-secondary-hover aria-pressed:border-border-button-default aria-pressed:bg-background-tertiary-default"
+              >
+                <span className="truncate">{group.name}</span>
+                <span className="text-neutral-400 tabular-nums">{group.options.length}</span>
+              </button>
+            ))}
           </div>
         ) : (
-          <p className="rounded-2xl border border-dashed border-white/15 bg-[#101013]/90 p-8 text-center text-xs text-[#c2c2cc]">
-            Aún no hay grupos de adicionales.
-          </p>
+          <p className="text-body-2-regular text-neutral-400">Todavía no hay grupos.</p>
+        )}
+        {!readOnly && (
+          <div className="mt-4 border-t border-separator-border pt-4">
+            <Button className="w-full" leadingIcon={RiAddLine} disabled={saving} onClick={() => setDialog("create")}>
+              Nuevo grupo
+            </Button>
+          </div>
+        )}
+      </aside>
+      <div className="liquid-glass-card min-w-0 rounded-3xl p-5 sm:p-7">
+        {selected ? (
+          <>
+            <header className="flex flex-wrap items-center justify-between gap-3 border-b border-separator-border pb-4">
+              <div className="min-w-0">
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-xl font-medium tracking-tight [overflow-wrap:anywhere]">{selected.name}</h2>
+                  <Chip variant="caption" color={selected.status === "active" ? "lime" : "neutral"}>
+                    {selected.status === "active" ? "Publicado" : "Borrador"}
+                  </Chip>
+                </div>
+                <p className="mt-1 text-body-2-regular text-neutral-400">
+                  {selectionSummary(selected.minSelected, selected.maxSelected)}
+                </p>
+              </div>
+              {!readOnly && (
+                <Button leadingIcon={RiAddLine} disabled={saving || selected.options.length >= maxAddonOptions} onClick={() => setDialog("append")}>
+                  Agregar opción
+                </Button>
+              )}
+            </header>
+            <ul className="divide-y divide-separator-border" aria-label="Opciones">
+              {selected.options.map(option => (
+                <li key={option.id} className="flex items-center justify-between gap-4 py-4">
+                  <div className="min-w-0 [overflow-wrap:anywhere]">
+                    <p className="text-body-medium">{option.name}</p>
+                    {option.description && <p className="mt-0.5 text-body-2-regular text-neutral-400">{option.description}</p>}
+                    {option.status === "unavailable" && <Chip variant="caption" color="orange">No disponible</Chip>}
+                  </div>
+                  <span className="shrink-0 text-body-2-medium text-neutral-400 tabular-nums">
+                    {Number(option.priceDelta) ? `+$${price.format(Number(option.priceDelta))}` : "Sin cargo"}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            {!readOnly && (
+              <div className="flex flex-wrap items-center gap-2 border-t border-separator-border pt-4">
+                <Button variant="secondary" leadingIcon={RiEditLine} disabled={saving} onClick={() => setDialog("edit")}>
+                  Editar grupo
+                </Button>
+                {selected.status === "draft" && (
+                  <Button disabled={saving} onClick={() => void changeStatus(selected, "publish")}>Publicar</Button>
+                )}
+                <IconButton icon={RiDeleteBinLine} aria-label={`Eliminar grupo ${selected.name}`}
+                  disabled={saving} onClick={() => void changeStatus(selected, "archive")}
+                  className="ml-auto hover:text-status-rose-text" />
+              </div>
+            )}
+          </>
+        ) : (
+          <div className="rounded-2xl border border-dashed border-border-button-default bg-background-full p-8 text-center">
+            <h2 className="text-body-medium">Opciones para tus productos</h2>
+            <p className="mx-auto mt-1 max-w-sm text-body-2-regular text-neutral-400">
+              Cada grupo reúne opciones como salsas o guarniciones. Podés asignarlo a varios productos.
+            </p>
+          </div>
         )}
       </div>
+      {dialog && !readOnly && (
+        <AddonGroupDialog
+          group={dialog === "create" ? null : selected}
+          append={dialog === "append"}
+          onSave={save}
+          onClose={() => setDialog(null)}
+        />
+      )}
     </section>
   );
 }
