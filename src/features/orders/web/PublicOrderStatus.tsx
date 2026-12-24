@@ -21,7 +21,7 @@ export type PublicOrderStatusData = {
 const labels: Record<string, string> = {
   approved: "Pedido recibido",
   preparing: "Estamos preparando tu pedido",
-  ready: "¡Tu pedido está listo para retirar!",
+  ready: "Listo para retirar",
   delivered: "Pedido entregado. ¡Muchas gracias por tu compra!",
   cancelled: "Pedido cancelado",
 };
@@ -338,15 +338,13 @@ export function PublicOrderStatus({
           {/* Status highlight banner */}
           <div
             className={`rounded-xl border p-5 text-center ${
-              isReady
-                ? "border-emerald-500 bg-emerald-500/10 text-emerald-400"
-                : isPreparing
-                  ? "border-amber-500 bg-amber-500/10 text-amber-300"
-                  : isDelivered
-                    ? "border-zinc-700 bg-zinc-800/40 text-zinc-300"
-                    : isCancelled
-                      ? "border-red-500 bg-red-500/10 text-red-400"
-                      : "border-zinc-700 bg-zinc-800/40 text-zinc-200"
+              isPreparing
+                ? "border-amber-500 bg-amber-500/10 text-amber-300"
+                : isDelivered
+                  ? "border-zinc-700 bg-zinc-800/40 text-zinc-300"
+                  : isCancelled
+                    ? "border-red-500 bg-red-500/10 text-red-400"
+                    : "border-zinc-700 bg-zinc-800/40 text-zinc-200"
             }`}
             role="status"
           >
@@ -362,11 +360,7 @@ export function PublicOrderStatus({
                 </span>
               </p>
             ) : null}
-            {isReady ? (
-              <p className="mt-1 text-sm text-emerald-300">
-                Acercate al mostrador con tu número de compra para retirar.
-              </p>
-            ) : isPreparing ? (
+            {isPreparing ? (
               <div className="mt-3 flex items-center justify-center gap-2 text-xs text-amber-200/80">
                 <span className="inline-block h-2 w-2 animate-ping rounded-full bg-amber-400" />
                 <span>Cocina preparando</span>

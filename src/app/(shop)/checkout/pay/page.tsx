@@ -18,11 +18,7 @@ import type {
   OfficialCartLine,
 } from "@/types/types";
 import OfficialCartSkeleton from "@/features/shop/checkout/components/skeleton/Skeleton";
-import {
-  buildCheckoutPayload,
-  normalizeOptionalPhone,
-} from "@/features/shop/checkout/components/checkout-payload";
-import { normalizeWhatsAppRecipient } from "@/features/orders/domain/whatsapp-consent";
+import { buildCheckoutPayload } from "@/features/shop/checkout/components/checkout-payload";
 import {
   formatScheduledForDisplay,
   generateScheduledDaysAndSlots,
@@ -36,11 +32,7 @@ import {
 import { buildPublicDirectoryUrl } from "@/features/tenancy/utils/storefront-url";
 
 const initialFormValues: CheckoutFormValues = {
-  customer: {
-    name: "",
-    phone: "",
-    whatsappReadyOptIn: false,
-  },
+  customer: { name: "" },
   notes: "",
 };
 
@@ -474,11 +466,7 @@ export default function CheckoutPayPage() {
       return;
     }
 
-    const customerPhone = normalizeOptionalPhone(formValues.customer.phone);
-    if (formValues.customer.whatsappReadyOptIn && !normalizeWhatsAppRecipient(customerPhone)) {
-      setSubmitError("Ingresá un celular argentino válido para recibir avisos por WhatsApp.");
-      return;
-    }
+    const customer = { name: customerName };
     const orderNotes = formValues.notes.trim();
     const scheduledForValue =
       deliveryTiming === "scheduled" ? selectedSlotIso.trim() : null;
@@ -514,11 +502,7 @@ export default function CheckoutPayPage() {
         const order = await createCashOrder(tenantSlug, {
           cartId: officialCart.id,
           cartVersion: officialCart.version,
-          customer: {
-            name: customerName,
-            phone: customerPhone,
-            whatsappReadyOptIn: formValues.customer.whatsappReadyOptIn === true,
-          },
+          customer,
           notes: orderNotes || undefined,
           scheduledFor: scheduledForValue,
         });
@@ -552,7 +536,7 @@ export default function CheckoutPayPage() {
         const payload = buildCheckoutPayload({
           cartId: officialCart.id,
           cartVersion: officialCart.version,
-          customer: { name: customerName, phone: customerPhone, whatsappReadyOptIn: formValues.customer.whatsappReadyOptIn === true },
+          customer,
           notes: orderNotes,
           scheduledFor: scheduledForValue,
         });
@@ -670,75 +654,22 @@ export default function CheckoutPayPage() {
               Tus datos para retirar
             </h2>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-[#c2c2cc]">
-                  Nombre *
-                </span>
-                <input
-                  required
-                  type="text"
-                  autoComplete="name"
-                  placeholder="Ej: Juan"
-                  value={formValues.customer.name}
-                  onChange={(event) =>
-                    setFormValues((current) => ({
-                      ...current,
-                      customer: {
-                        ...current.customer,
-                        name: event.target.value,
-                      },
-                    }))
-                  }
-                  className={inputClass}
-                />
-              </label>
-
-              <label className="block space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-[#c2c2cc]">
-                    Celular
-                  </span>
-                  <span className="text-[11px] text-[#9b9ba4]">Opcional</span>
-                </div>
-                <input
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  placeholder="Ej: 11 2345 6789"
-                  value={formValues.customer.phone ?? ""}
-                  onChange={(event) =>
-                    setFormValues((current) => ({
-                      ...current,
-                      customer: {
-                        ...current.customer,
-                        phone: event.target.value,
-                      },
-                    }))
-                  }
-                  className={inputClass}
-                />
-              </label>
-            </div>
-
-            <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-white/10 bg-[#101013]/70 px-3.5 py-2.5 text-xs text-[#d4d4dc]">
-              <input
-                type="checkbox"
-                checked={formValues.customer.whatsappReadyOptIn === true}
-                onChange={(event) =>
-                  setFormValues((current) => ({
-                    ...current,
-                    customer: {
-                      ...current.customer,
-                      whatsappReadyOptIn: event.target.checked,
-                    },
-                  }))
-                }
-                className="accent-[#f4f3f1]"
-              />
-              <span>
-                Avisarme por WhatsApp cuando mi pedido esté listo (requiere celular argentino).
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-[#c2c2cc]">
+                Nombre *
               </span>
+              <input
+                required
+                type="text"
+                autoComplete="name"
+                placeholder="Ej: Juan"
+                value={formValues.customer.name}
+                onChange={(event) => {
+                  const name = event.currentTarget.value;
+                  setFormValues((current) => ({ ...current, customer: { name } }));
+                }}
+                className={inputClass}
+              />
             </label>
 
             <div>

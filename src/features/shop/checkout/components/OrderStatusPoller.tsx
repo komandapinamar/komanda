@@ -15,7 +15,6 @@ type OrderData = {
   pickupPin?: string | null;
   estimatedWaitMinutes?: number | null;
   estimatedReadyAt?: string | null;
-  hasCustomerPhone?: boolean;
 };
 
 export function OrderStatusPoller({
@@ -60,7 +59,6 @@ export function OrderStatusPoller({
           pickupPin?: string | null;
           estimatedWaitMinutes?: number | null;
           estimatedReadyAt?: string | null;
-          hasCustomerPhone?: boolean;
         };
         if (!mountedRef.current) return;
         consecutiveFailures = 0;
@@ -72,27 +70,15 @@ export function OrderStatusPoller({
         }
 
         if (data.status === "completed" && data.orderId) {
-          setOrder((prev) => {
-            if (data.fulfillmentStatus === "ready" && prev?.fulfillmentStatus !== "ready") {
-              if (typeof navigator !== "undefined" && "vibrate" in navigator) {
-                try {
-                  navigator.vibrate([200, 100, 200]);
-                } catch {
-                  // Ignore vibration errors if unsupported
-                }
-              }
-            }
-            return {
-              orderId: data.orderId!,
-              tenantId: data.tenantId ?? null,
-              purchaseNumber: data.purchaseNumber ?? "",
-              fulfillmentStatus: data.fulfillmentStatus ?? "",
-              paymentStatus: data.paymentStatus ?? "",
-              pickupPin: data.pickupPin ?? null,
-              estimatedWaitMinutes: data.estimatedWaitMinutes ?? null,
-              estimatedReadyAt: data.estimatedReadyAt ?? null,
-              hasCustomerPhone: Boolean(data.hasCustomerPhone),
-            };
+          setOrder({
+            orderId: data.orderId,
+            tenantId: data.tenantId ?? null,
+            purchaseNumber: data.purchaseNumber ?? "",
+            fulfillmentStatus: data.fulfillmentStatus ?? "",
+            paymentStatus: data.paymentStatus ?? "",
+            pickupPin: data.pickupPin ?? null,
+            estimatedWaitMinutes: data.estimatedWaitMinutes ?? null,
+            estimatedReadyAt: data.estimatedReadyAt ?? null,
           });
           setStatus("completed");
           if (data.fulfillmentStatus === "delivered" || data.fulfillmentStatus === "cancelled") {
@@ -216,10 +202,7 @@ export function OrderStatusPoller({
       <ClearCartOnSuccess />
 
       {order.fulfillmentStatus === "ready" ? (
-        <div className="mb-6 rounded-sm bg-emerald-600/20 border border-emerald-500 p-4 text-emerald-300">
-          <p className="font-bold text-xl uppercase tracking-wide">¡Tu pedido está listo para retirar!</p>
-          <p className="mt-1 text-sm">Acercate al mostrador e indicá tu número de compra y código PIN.</p>
-        </div>
+        <h1 className="text-3xl font-bold">Listo para retirar</h1>
       ) : order.fulfillmentStatus === "preparing" ? (
         <div className="mb-6 rounded-sm bg-amber-500/10 border border-amber-500/50 p-4 text-amber-300">
           <p className="font-semibold text-lg">Cocina está preparando tu pedido</p>
@@ -260,15 +243,6 @@ export function OrderStatusPoller({
           </div>
           <p className="mt-2 text-xs opacity-80">
             Mostrá o decí este código en la caja para retirar tu pedido.
-          </p>
-        </div>
-      ) : null}
-
-      {order.fulfillmentStatus === "cancelled" ? null : order.hasCustomerPhone ? (
-        <div className="mt-5 flex items-start gap-3 rounded-sm border border-[var(--color-accent-secondary)]/40 bg-[var(--color-accent-secondary)]/5 p-3.5 text-sm opacity-90">
-          <span className="text-xl" aria-hidden>📲</span>
-          <p>
-            Guardá este código: el local te va a avisar por teléfono cuando tu pedido esté listo para retirar.
           </p>
         </div>
       ) : null}
