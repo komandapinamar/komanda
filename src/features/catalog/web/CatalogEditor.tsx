@@ -2,6 +2,8 @@
 
 import { useCallback, FormEvent, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { RiArrowLeftLine, RiTableLine } from "@remixicon/react";
+import { Button } from "@/components/base/buttons/button";
 import type { CatalogImportRow } from "@/features/catalog/domain/catalog-import";
 import styles from "./CatalogLayout.module.css";
 import { ProductSheet, type SheetPatch } from "./ProductSheet";
@@ -663,14 +665,15 @@ export function CatalogEditor({
         />
       ) : null}
       {sheet && <ProductSheet items={items.filter(i => i.status !== "archived")} categories={activeCategories} save={saveFields} readOnly={isReadOnly} />}
-      <footer className={styles.actions} aria-label="Herramientas del catálogo">
+      <footer className={`${styles.actions} liquid-glass-card rounded-2xl`} aria-label="Herramientas del catálogo">
+        <span className="mr-auto text-body-medium">Herramientas del catálogo</span>
         {!isReadOnly && <CatalogImportPanel notify={setMessage} importRows={importRows} />}
-        <button type="button" aria-pressed={sheet} onClick={() => {
+        <Button variant="secondary" leadingIcon={sheet ? RiArrowLeftLine : RiTableLine} aria-pressed={sheet} onClick={() => {
           setSheet(!sheet);
           document.getElementById("cargar-productos")?.scrollIntoView({ block: "start" });
-        }} className="rounded-lg border border-separator-border px-4 py-2 text-sm font-semibold hover:bg-white/5">
+        }}>
           {sheet ? "Volver al catálogo" : "Editar en planilla"}
-        </button>
+        </Button>
       </footer>
       {!isReadOnly ? (
         <ItemModal
