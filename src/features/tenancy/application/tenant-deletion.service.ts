@@ -30,6 +30,7 @@ import {
   printerDestinations,
   printAgents,
   comboItems,
+  comboAddonGroups,
   catalogCombos,
   itemAddonGroups,
   addonOptions,
@@ -113,6 +114,7 @@ export class TenantDeletionService {
       await tx.delete(printAgents).where(eq(printAgents.tenantId, tenantId));
 
       // 10. Combos & Addons
+      await tx.delete(comboAddonGroups).where(eq(comboAddonGroups.tenantId, tenantId));
       await tx.delete(comboItems).where(eq(comboItems.tenantId, tenantId));
       await tx.delete(catalogCombos).where(eq(catalogCombos.tenantId, tenantId));
       await tx.delete(itemAddonGroups).where(eq(itemAddonGroups.tenantId, tenantId));

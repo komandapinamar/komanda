@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";
+import { comboAddonGroups } from "@/db/schema/catalog";
 
 const databaseTest = process.env.DATABASE_TEST_INTEGRATION === "1" ? it : it.skip;
 
@@ -23,6 +24,9 @@ describe("catalog tenant isolation", () => {
     ]) {
       expect(migration).toContain(`ALTER TABLE "${table}" FORCE ROW LEVEL SECURITY`);
     }
+    expect(await readFile("drizzle/0040_combo_addon_groups.sql", "utf8")).toContain(
+      'ALTER TABLE "combo_addon_groups" FORCE ROW LEVEL SECURITY',
+    );
     expect(migration).toContain(
       'FOREIGN KEY ("tenant_id","category_id") REFERENCES "public"."catalog_categories"("tenant_id","id")',
     );
@@ -243,6 +247,133 @@ describe("catalog tenant isolation", () => {
           ],
         })).toThrow();
         expect((await service.listItems(contextA)).map(({ name }) => name)).not.toContain("Té");
+      } finally {
+        await owner.end();
+      }
+    },
+    60_000,
+  );
+
+  databaseTest(
+    "offers combo add-on groups to customers without crossing tenants",
+    async () => {
+      const directUrl = process.env.DATABASE_DIRECT_URL;
+      if (!directUrl) throw new Error("DATABASE_DIRECT_URL is required.");
+      const owner = new Pool({ connectionString: directUrl, max: 1 });
+      const tenantA = randomUUID();
+      const tenantB = randomUUID();
+      const slugA = `combo-a-${randomUUID()}`;
+      const slugB = `combo-b-${randomUUID()}`;
+      const { CatalogNotFoundError, CatalogService } =
+        await import("@/features/catalog/application/catalog.service");
+      const { CartRepository } = await import("@/features/cart/infrastructure/cart.repository");
+      const { revalidateCartSelection } = await import("@/features/cart/domain/cart.rules");
+      const { PublicTenantService } = await import("@/features/tenancy/application/public-tenant.service");
+      const { createVerifiedTenantContext } = await import("@/lib/tenant-context/types");
+      const { withTenantTransaction } = await import("@/db/tenant-transaction");
+      try {
+        await owner.query(
+          `insert into tenants (id, name, slug, normalized_slug, status)
+           values ($1, 'Combo A', $3, $3, 'active'), ($2, 'Combo B', $4, $4, 'active')`,
+          [tenantA, tenantB, slugA, slugB],
+        );
+        for (const tenantId of [tenantA, tenantB]) {
+          await owner.query(
+            `insert into tenant_locations (tenant_id, name, timezone, is_primary) values ($1, 'Local', 'UTC', true)`,
+            [tenantId],
+          );
+          await owner.query(
+            `insert into tenant_entitlement_snapshots
+               (tenant_id, plan_id, plan_version, entitlements, source_request_id)
+             values ($1, 'development', 1, '{"catalog_management":true,"online_payments":true,"printing":true}'::jsonb, $2)`,
+            [tenantId, randomUUID()],
+          );
+        }
+        const context = (tenantId: string) => createVerifiedTenantContext({
+          tenantId,
+          correlationId: randomUUID(),
+          source: "administrative",
+          actor: { kind: "service", serviceId: "combo-addon-test" },
+        });
+        const contextA = context(tenantA);
+        const contextB = context(tenantB);
+        const service = new CatalogService();
+        const category = await service.createCategory(contextA, { name: "Combos", status: "active" });
+        const soda = await service.createAddonGroup(contextA, {
+          name: "Gaseosa",
+          status: "active",
+          minSelected: 1,
+          maxSelected: 1,
+          options: [{ name: "Fanta", priceDelta: "0.00" }, { name: "Sprite", priceDelta: "0.00" }],
+        });
+        const sauces = await service.createAddonGroup(contextA, {
+          name: "Salsas",
+          status: "active",
+          minSelected: 2,
+          maxSelected: 2,
+          options: [{ name: "Alioli", priceDelta: "0.00" }, { name: "Barbacoa", priceDelta: "0.00" }],
+        });
+        const foreign = await service.createAddonGroup(contextB, {
+          name: "Ajena",
+          minSelected: 0,
+          maxSelected: 1,
+          options: [{ name: "Cola", priceDelta: "0.00" }],
+        });
+        const product = await service.createItem(contextA, {
+          categoryId: category.id, name: "Sandwich", price: "10.00", currency: "ARS", status: "active",
+        });
+        const input = {
+          categoryId: category.id,
+          name: "Combo con gaseosa",
+          price: "20.00",
+          currency: "ARS",
+          items: [{ itemId: product.id, quantity: 1 }],
+        };
+        await expect(service.createCombo(contextA, { ...input, addonGroupIds: [foreign.id] }))
+          .rejects.toBeInstanceOf(CatalogNotFoundError);
+        const addonGroupIds = [soda.id, sauces.id];
+        const created = await service.createCombo(contextA, { ...input, addonGroupIds });
+        const published = await service.updateCombo(contextA, created.id, {
+          version: created.version, status: "active",
+        });
+        await expect(service.updateCombo(contextA, created.id, {
+          version: published.version, addonGroupIds: [foreign.id],
+        })).rejects.toBeInstanceOf(CatalogNotFoundError);
+        const editor = await service.loadEditor(contextA, "gastronomy");
+        expect(editor.combos).toMatchObject([{ id: created.id }]);
+        expect([...editor.combos[0].addonGroupIds].sort()).toEqual([...addonGroupIds].sort());
+
+        const storefront = await new PublicTenantService().catalog(slugA);
+        const [publicCombo] = storefront.categories[0].combos;
+        expect(publicCombo.addonGroups).toHaveLength(2);
+        expect(publicCombo.addonGroups).toEqual(expect.arrayContaining([
+          expect.objectContaining({ id: soda.id, minSelected: 1, maxSelected: 1 }),
+          expect.objectContaining({ id: sauces.id, minSelected: 2, maxSelected: 2 }),
+        ]));
+
+        const selection = await withTenantTransaction(contextA, (transaction) =>
+          new CartRepository(transaction, tenantA).loadSelection("combo", created.id));
+        if (!selection) throw new Error("Combo is not sellable.");
+        const request = { kind: "combo" as const, resourceId: created.id, quantity: 2 };
+        const optionId = (name: string) =>
+          selection.addonGroups.flatMap((group) => group.options).find((option) => option.name === name)!.id;
+        const complete = [optionId("Sprite"), optionId("Alioli"), optionId("Barbacoa")];
+        for (const optionIds of [[], complete.slice(0, 1), complete.slice(0, 2), complete.slice(1)]) {
+          expect(() => revalidateCartSelection({ ...request, optionIds }, selection)).toThrow();
+        }
+        const revalidated = revalidateCartSelection({ ...request, optionIds: complete }, selection);
+        expect(revalidated.unitPriceCents).toBe(2000);
+        expect(revalidated.options.map((option) => option.name).sort())
+          .toEqual(["Alioli", "Barbacoa", "Sprite"]);
+
+        // RLS alone, with no tenant filter in the query.
+        const visibleToB = await withTenantTransaction(contextB, (transaction) =>
+          transaction.select().from(comboAddonGroups));
+        expect(visibleToB).toEqual([]);
+
+        await service.updateCombo(contextA, created.id, { version: published.version, addonGroupIds: [] });
+        const cleared = await new PublicTenantService().catalog(slugA);
+        expect(cleared.categories[0].combos).toMatchObject([{ id: created.id, addonGroups: [] }]);
       } finally {
         await owner.end();
       }

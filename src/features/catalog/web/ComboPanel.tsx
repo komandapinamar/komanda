@@ -1,7 +1,7 @@
 import styles from "./CatalogLayout.module.css";
 import { CatalogIndex } from "./CatalogIndex";
 import { type FormEvent, useState, useMemo } from "react";
-import type { Category, Item, Combo, MediaValue } from "./catalog-editor-types";
+import type { Category, Item, Combo, AddonGroup, MediaValue } from "./catalog-editor-types";
 import { catalogHeaders, normalizeMoneyInput, type catalogFetch } from "./catalog-client";
 import { inputClass, MediaUploader } from "./catalog-form";
 
@@ -12,6 +12,7 @@ export function ComboPanel({
   setCombos,
   categories,
   items,
+  groups,
   readOnly,
   onMessage,
 }: {
@@ -21,6 +22,7 @@ export function ComboPanel({
   setCombos: (value: Combo[]) => void;
   categories: Category[];
   items: Item[];
+  groups: AddonGroup[];
   readOnly: boolean;
   onMessage: (value: string) => void;
 }) {
@@ -40,10 +42,12 @@ export function ComboPanel({
   const [selectedQuantities, setSelectedQuantities] = useState<
     Record<string, number>
   >({});
+  const [selectedGroups, setSelectedGroups] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
   const [imageBusy, setImageBusy] = useState(false);
   const busy = saving || imageBusy;
 
+  const availableGroups = groups.filter((group) => group.status !== "archived");
   const availableItems = useMemo(
     () => items.filter((item) => item.status !== "archived"),
     [items],
@@ -61,6 +65,7 @@ export function ComboPanel({
     );
     setImage({ assetId: null, publicUrl: null });
     setSelectedQuantities({});
+    setSelectedGroups([]);
   }
 
   function startEdit(combo: Combo) {
@@ -78,6 +83,7 @@ export function ComboPanel({
       quantities[line.itemId] = Math.max(1, line.quantity);
     }
     setSelectedQuantities(quantities);
+    setSelectedGroups(combo.addonGroupIds ?? []);
   }
 
   function toggleItem(itemId: string, checked: boolean) {
@@ -143,6 +149,7 @@ export function ComboPanel({
               currency: "ARS",
               imageAssetId: image.assetId,
               items: itemsPayload,
+              addonGroupIds: selectedGroups,
             }),
           },
         );
@@ -154,6 +161,7 @@ export function ComboPanel({
                   ...updated,
                   imageAssetId: image.assetId,
                   imageUrl: image.publicUrl,
+                  addonGroupIds: selectedGroups,
                   items: enrichedLines,
                 }
               : entry,
@@ -176,6 +184,7 @@ export function ComboPanel({
               imageAssetId: image.assetId,
               status: "draft",
               items: itemsPayload,
+              addonGroupIds: selectedGroups,
             }),
           },
         );
@@ -185,6 +194,7 @@ export function ComboPanel({
             ...created,
             imageAssetId: image.assetId,
             imageUrl: image.publicUrl,
+            addonGroupIds: selectedGroups,
             items: enrichedLines,
           },
         ]);
@@ -385,6 +395,39 @@ export function ComboPanel({
                 </div>
               );
             })}
+          </div>
+          <div>
+            <p className="mb-2 text-xs font-medium text-[#c2c2cc]">
+              Adicionales disponibles
+            </p>
+            {availableGroups.length ? (
+              <div className="space-y-2 rounded-2xl border border-white/12 bg-[#101013]/90 p-3.5">
+                {availableGroups.map((group) => (
+                  <label
+                    key={group.id}
+                    className="flex items-center gap-2 text-xs text-[#f4f3f1]"
+                  >
+                    <input
+                      type="checkbox"
+                      checked={selectedGroups.includes(group.id)}
+                      onChange={(event) =>
+                        setSelectedGroups((current) =>
+                          event.target.checked
+                            ? [...current, group.id]
+                            : current.filter((id) => id !== group.id),
+                        )
+                      }
+                      className="accent-[#f4f3f1]"
+                    />
+                    {group.name}
+                  </label>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[#9b9ba4]">
+                Creá grupos desde la pestaña Adicionales.
+              </p>
+            )}
           </div>
           <button
             disabled={busy}
