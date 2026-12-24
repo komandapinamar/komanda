@@ -18,10 +18,7 @@ import type {
   OfficialCartLine,
 } from "@/types/types";
 import OfficialCartSkeleton from "@/features/shop/checkout/components/skeleton/Skeleton";
-import {
-  buildCheckoutPayload,
-  normalizeOptionalPhone,
-} from "@/features/shop/checkout/components/checkout-payload";
+import { buildCheckoutPayload } from "@/features/shop/checkout/components/checkout-payload";
 import {
   formatScheduledForDisplay,
   generateScheduledDaysAndSlots,
@@ -35,10 +32,7 @@ import {
 import { buildPublicDirectoryUrl } from "@/features/tenancy/utils/storefront-url";
 
 const initialFormValues: CheckoutFormValues = {
-  customer: {
-    name: "",
-    phone: "",
-  },
+  customer: { name: "" },
   notes: "",
 };
 
@@ -472,10 +466,7 @@ export default function CheckoutPayPage() {
       return;
     }
 
-    const customer = {
-      name: customerName,
-      phone: normalizeOptionalPhone(formValues.customer.phone),
-    };
+    const customer = { name: customerName };
     const orderNotes = formValues.notes.trim();
     const scheduledForValue =
       deliveryTiming === "scheduled" ? selectedSlotIso.trim() : null;
@@ -663,56 +654,23 @@ export default function CheckoutPayPage() {
               Tus datos para retirar
             </h2>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-[#c2c2cc]">
-                  Nombre *
-                </span>
-                <input
-                  required
-                  type="text"
-                  autoComplete="name"
-                  placeholder="Ej: Juan"
-                  value={formValues.customer.name}
-                  onChange={(event) =>
-                    setFormValues((current) => ({
-                      ...current,
-                      customer: {
-                        ...current.customer,
-                        name: event.target.value,
-                      },
-                    }))
-                  }
-                  className={inputClass}
-                />
-              </label>
-
-              <label className="block space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-[#c2c2cc]">
-                    Celular
-                  </span>
-                  <span className="text-[11px] text-[#9b9ba4]">Opcional</span>
-                </div>
-                <input
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  placeholder="Ej: 11 2345 6789"
-                  value={formValues.customer.phone ?? ""}
-                  onChange={(event) =>
-                    setFormValues((current) => ({
-                      ...current,
-                      customer: {
-                        ...current.customer,
-                        phone: event.target.value,
-                      },
-                    }))
-                  }
-                  className={inputClass}
-                />
-              </label>
-            </div>
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-[#c2c2cc]">
+                Nombre *
+              </span>
+              <input
+                required
+                type="text"
+                autoComplete="name"
+                placeholder="Ej: Juan"
+                value={formValues.customer.name}
+                onChange={(event) => {
+                  const name = event.currentTarget.value;
+                  setFormValues((current) => ({ ...current, customer: { name } }));
+                }}
+                className={inputClass}
+              />
+            </label>
 
             <div>
               {!showNotes ? (

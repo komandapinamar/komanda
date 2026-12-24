@@ -15,10 +15,10 @@ describe("checkout without order-ready alerts", () => {
   const customer = { name: "Ana", phone: "1123456789" };
   const previousCustomer = { ...customer, whatsappReadyOptIn: true };
 
-  it("keeps the optional phone field without offering WhatsApp alerts", () => {
+  it("asks for a name without requesting a phone number or offering alerts", () => {
     const html = renderToStaticMarkup(createElement(CheckoutPayPage));
-    expect(html).toContain('type="tel"');
-    expect(html).not.toMatch(/WhatsApp|Avisarme|recibir avisos/i);
+    expect(html).toContain('autoComplete="name"');
+    expect(html).not.toMatch(/type="tel"|autocomplete="tel"|Celular|Teléfono|WhatsApp|Avisarme|recibir avisos/i);
   });
 
   it("drops previous consent when preparing a new checkout", () => {
