@@ -354,6 +354,7 @@ async function applyProviderPayment(input: ProviderPaymentInput) {
           const result = await orders.createFromCartSnapshot({
             cart,
             source: "mercadopago_webhook",
+            tender: "mercadopago",
             paymentStatus: "paid",
             customer: updated.customerSnapshot,
             notes: updated.notes ?? undefined,

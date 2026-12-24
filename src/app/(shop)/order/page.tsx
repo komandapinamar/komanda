@@ -76,6 +76,7 @@ export default async function Order({
         items={items}
         tenantSlug={tenantSlug}
         tenantName={catalog.tenant.name}
+        ownerNotice={catalog.tenant.ownerNotice}
         orderingAvailable={orderingAvailable}
       />
     );
@@ -87,6 +88,7 @@ export default async function Order({
       items={items}
       tenantSlug={tenantSlug}
       tenantName={catalog.tenant.name}
+      ownerNotice={catalog.tenant.ownerNotice}
       orderingAvailable={orderingAvailable}
       preset={preset}
       showReelsLink={menuTheme === "reels" && preset !== "express_retail"}

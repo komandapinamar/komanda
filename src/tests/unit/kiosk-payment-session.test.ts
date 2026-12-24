@@ -2,6 +2,7 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { withTenantTransaction } from "@/db/tenant-transaction";
 import {
   createKioskPaymentSessionSchema,
+  kioskDiscountPreviewSchema,
   type KioskPaymentSessionResponse,
 } from "@/features/payments/domain/kiosk-payment.schemas";
 import {
@@ -100,6 +101,28 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
       const parsed = createKioskPaymentSessionSchema.parse(valid);
       expect(parsed.items).toHaveLength(1);
       expect(parsed.customer.name).toBe("Martín Autoservicio");
+    });
+
+    it("rejects Posnet in both QR sessions and discount previews", () => {
+      const body = {
+        items: [{ catalogItemId: "11111111-1111-4111-8111-111111111111", quantity: 1 }],
+        discountCode: "PROMO10",
+        tender: "posnet",
+      };
+      for (const schema of [createKioskPaymentSessionSchema, kioskDiscountPreviewSchema]) {
+        const result = schema.safeParse(body);
+        expect(result.success).toBe(false);
+        if (!result.success) expect(kioskPaymentErrorResponse(result.error, "corr-test").status).toBe(422);
+      }
+    });
+
+    it.each(["cash", "mercadopago", undefined])("accepts %s in a discount preview", (tender) => {
+      const parsed = kioskDiscountPreviewSchema.parse({
+        items: [{ catalogItemId: "11111111-1111-4111-8111-111111111111", quantity: 1 }],
+        discountCode: "PROMO10",
+        tender,
+      });
+      expect(parsed.tender).toBe(tender);
     });
 
     it("accepts an optional discount code", () => {
@@ -540,7 +563,7 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
       expect(result.paymentId).toBe("mp-pay-9988");
     });
 
-    it("supports weighted scale items with calculatedSubtotal in createSession and previewDiscount", async () => {
+    it.each(["2450.00", "4200.00", "4203.70", "420.37"])("preserves a weighted subtotal of %s in QR and discount preview", async (amount) => {
       mockCurrentMercadoPago.mockResolvedValueOnce({
         id: "acc-1",
         status: "active",
@@ -613,7 +636,7 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
             {
               catalogItemId: "22222222-2222-4222-8222-222222222222",
               quantity: 1,
-              calculatedSubtotal: "2450.00",
+              calculatedSubtotal: amount,
             },
           ],
         },
@@ -621,24 +644,28 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
         baseUrl: "https://kiosk.komanda.test",
       });
 
-      expect(sessionResult.total).toBe("2450.00");
+      expect(sessionResult.total).toBe(amount);
+      expect(mockCreatePaymentAttempt).toHaveBeenCalledWith(expect.objectContaining({ amount }));
+      expect(mockMpClient.createPreference).toHaveBeenCalledWith(
+        expect.objectContaining({ cart: expect.objectContaining({ total: amount }) }),
+      );
       expect(mockCartCreate).toHaveBeenCalledWith(
         expect.objectContaining({
-          subtotal: "2450.00",
-          total: "2450.00",
+          subtotal: amount,
+          total: amount,
           lines: [
             expect.objectContaining({
               resourceId: "22222222-2222-4222-8222-222222222222",
               itemType: "weighted",
               quantity: 1,
-              unitPrice: "2450.00",
-              lineTotal: "2450.00",
+              unitPrice: amount,
+              lineTotal: amount,
             }),
           ],
         }),
       );
 
-      // Verify previewDiscount also uses calculatedSubtotal (2450.00) instead of catalog price (15000.00)
+      // The discount preview must use the same amount as the QR session.
       vi.mocked(withTenantTransaction).mockImplementationOnce(async (_ctx, callback) => {
         const tx = {
           select: vi.fn().mockReturnValue({
@@ -662,15 +689,15 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
             {
               catalogItemId: "22222222-2222-4222-8222-222222222222",
               quantity: 1,
-              calculatedSubtotal: "2450.00",
+              calculatedSubtotal: amount,
             },
           ],
           discountCode: "NOEXISTE",
         },
       });
 
-      expect(preview.subtotal).toBe("2450.00");
-      expect(preview.total).toBe("2450.00");
+      expect(preview.subtotal).toBe(amount);
+      expect(preview.total).toBe(amount);
     });
   });
 });

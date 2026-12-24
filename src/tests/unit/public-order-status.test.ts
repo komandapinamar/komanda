@@ -33,6 +33,7 @@ describe("public order tracking", () => {
       paymentStatus: null,
       tender: null,
       paymentExpiresAt: null,
+      scheduledFor: null,
     });
     expect(response.headers.get("Cache-Control")).toBe("no-store");
     const query = new PgDialect().sqlToQuery(where.mock.calls[0][0]);
@@ -69,6 +70,7 @@ describe("public order tracking", () => {
       paymentStatus: null,
       tender: null,
       paymentExpiresAt: null,
+      scheduledFor: null,
     });
     expect(await ready.json()).toEqual({
       purchaseNumber: "42",
@@ -76,6 +78,7 @@ describe("public order tracking", () => {
       paymentStatus: null,
       tender: null,
       paymentExpiresAt: null,
+      scheduledFor: null,
     });
   });
 

@@ -7,6 +7,9 @@ type RoleAudit = {
   rolbypassrls: boolean;
 };
 
+// Legacy deployments may include this table, but the migrations do not create it.
+// Retain every isolation check when it is present.
+const legacyGastronomy = "tenant_gastronomy_settings";
 export const EXPECTED_PROTECTED_TABLES = [
   "addon_groups",
   "addon_options",
@@ -52,7 +55,6 @@ export const EXPECTED_PROTECTED_TABLES = [
   "storefront_sessions",
   "tenant_counters",
   "tenant_entitlement_snapshots",
-  "tenant_gastronomy_settings",
   "tenant_locations",
   "tenant_memberships",
   "tenant_settings",
@@ -104,7 +106,6 @@ export const REQUIRED_TENANT_NOT_NULL_TABLES = [
   "storefront_sessions",
   "tenant_counters",
   "tenant_entitlement_snapshots",
-  "tenant_gastronomy_settings",
   "tenant_locations",
   "tenant_memberships",
   "tenant_settings",
@@ -145,7 +146,7 @@ async function inspect(connectionString: string) {
         and c.relkind in ('r', 'p')
         and c.relname = any($1::text[])
       order by c.relname
-    `, [EXPECTED_PROTECTED_TABLES]);
+    `, [[...EXPECTED_PROTECTED_TABLES, legacyGastronomy]]);
     const maintenancePolicies = await pool.query<{ tablename: string }>(
       `select tablename
        from pg_policies
@@ -153,7 +154,7 @@ async function inspect(connectionString: string) {
          and tablename = any($1::text[])
          and 'komanda_migration'::name = any(roles)
        order by tablename`,
-      [EXPECTED_PROTECTED_TABLES],
+      [[...EXPECTED_PROTECTED_TABLES, legacyGastronomy]],
     );
     const tenantColumns = await pool.query<{
       tablename: string;
@@ -165,7 +166,7 @@ async function inspect(connectionString: string) {
          and column_name = 'tenant_id'
          and table_name = any($1::text[])
        order by table_name`,
-      [REQUIRED_TENANT_NOT_NULL_TABLES],
+      [[...REQUIRED_TENANT_NOT_NULL_TABLES, legacyGastronomy]],
     );
     const unvalidatedConstraints = await pool.query<{
       tablename: string;
@@ -232,12 +233,14 @@ export async function verifyDatabaseRoles(input?: {
     throw new Error("Runtime role must exist without SUPERUSER or BYPASSRLS.");
   }
   const actualTableNames = new Set(runtime.tables.map((table) => table.tablename));
-  const missingTables = EXPECTED_PROTECTED_TABLES.filter(
+  const legacy = actualTableNames.has(legacyGastronomy) ? [legacyGastronomy] : [];
+  const expected = [...EXPECTED_PROTECTED_TABLES, ...legacy];
+  const missingTables = expected.filter(
     (table) => !actualTableNames.has(table),
   );
   if (
     missingTables.length > 0 ||
-    runtime.tables.length !== EXPECTED_PROTECTED_TABLES.length
+    runtime.tables.length !== expected.length
   ) {
     throw new Error(
       `Protected table inventory mismatch. Missing: ${missingTables.join(", ") || "none"}.`,
@@ -259,7 +262,7 @@ export async function verifyDatabaseRoles(input?: {
   const tenantColumns = new Map(
     runtime.tenantColumns.map((column) => [column.tablename, column]),
   );
-  const missingTenantColumns = REQUIRED_TENANT_NOT_NULL_TABLES.filter(
+  const missingTenantColumns = [...REQUIRED_TENANT_NOT_NULL_TABLES, ...legacy].filter(
     (table) => !tenantColumns.has(table),
   );
   const nullableTenantColumns = runtime.tenantColumns.filter(
@@ -290,7 +293,7 @@ export async function verifyDatabaseRoles(input?: {
   const maintenanceTableNames = new Set(
     migration.maintenancePolicies.map(({ tablename }) => tablename),
   );
-  const missingMaintenancePolicies = EXPECTED_PROTECTED_TABLES.filter(
+  const missingMaintenancePolicies = expected.filter(
     (table) => !maintenanceTableNames.has(table),
   );
   if (missingMaintenancePolicies.length > 0) {

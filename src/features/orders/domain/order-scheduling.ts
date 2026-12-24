@@ -63,6 +63,28 @@ function getZonedParts(date: Date, timezone: string) {
   };
 }
 
+/** A store without configured hours is treated as always open. */
+export function isOpenAt(
+  date: Date,
+  openingHours: OpeningHours | null | undefined,
+  timezone = "America/Argentina/Buenos_Aires",
+): boolean {
+  if (!openingHours || !hasOpeningHours(openingHours)) return true;
+  const { weekday, hhmm } = getZonedParts(date, timezone);
+  const previousDay = getZonedParts(
+    new Date(date.getTime() - 24 * 60 * 60 * 1000),
+    timezone,
+  ).weekday;
+  return (
+    (openingHours[weekday] ?? []).some(({ open, close }) =>
+      open <= close ? hhmm >= open && hhmm <= close : hhmm >= open,
+    ) ||
+    (openingHours[previousDay] ?? []).some(
+      ({ open, close }) => open > close && hhmm <= close,
+    )
+  );
+}
+
 export function validateScheduledPickupTime(
   scheduledForInput: string | Date | null | undefined,
   options?: {
@@ -76,6 +98,17 @@ export function validateScheduledPickupTime(
     scheduledForInput === undefined ||
     (typeof scheduledForInput === "string" && scheduledForInput.trim() === "")
   ) {
+    if (
+      !isOpenAt(
+        options?.now ?? new Date(),
+        options?.openingHours,
+        options?.timezone || undefined,
+      )
+    ) {
+      throw new OrderSchedulingError(
+        "El local está cerrado ahora. Programá tu retiro dentro del horario de atención.",
+      );
+    }
     return null;
   }
 

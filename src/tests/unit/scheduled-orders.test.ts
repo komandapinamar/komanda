@@ -16,6 +16,29 @@ describe("Programar Pedidos (Scheduled Pickup Orders)", () => {
     expect(validateScheduledPickupTime("   ", { now: fixedNow })).toBeNull();
   });
 
+  it("rejects ASAP orders while the store is closed", () => {
+    const openingHours = { thursday: [{ open: "01:00", close: "08:00" }] };
+    expect(() =>
+      validateScheduledPickupTime(null, { now: fixedNow, openingHours }),
+    ).toThrow(OrderSchedulingError);
+    expect(
+      validateScheduledPickupTime(null, {
+        now: new Date("2026-10-29T06:00:00.000Z"), // Thu 03:00
+        openingHours,
+      }),
+    ).toBeNull();
+  });
+
+  it("accepts ASAP orders in a range that crosses midnight", () => {
+    const openingHours = { wednesday: [{ open: "20:00", close: "02:00" }] };
+    expect(
+      validateScheduledPickupTime(null, {
+        now: new Date("2026-10-29T04:00:00.000Z"), // Thu 01:00
+        openingHours,
+      }),
+    ).toBeNull();
+  });
+
   it("accepts a valid future scheduled timestamp between 15m and 7d ahead", () => {
     const validTarget = "2026-10-29T18:30:00.000Z";
     const result = validateScheduledPickupTime(validTarget, { now: fixedNow });

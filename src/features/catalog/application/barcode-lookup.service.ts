@@ -4,8 +4,8 @@ import { globalProductCatalog, type CatalogItemType } from "@/db/schema/catalog"
 import { CatalogRepository } from "@/features/catalog/infrastructure/catalog.repository";
 import { DiscountRepository } from "@/features/discounts/infrastructure/discount.repository";
 import {
-  isScaleEan13Prefix,
-  parseScaleEan13,
+  isScaleBarcode,
+  parseScaleBarcode,
 } from "@/features/catalog/domain/catalog.rules";
 import type { TenantContext } from "@/lib/tenant-context/types";
 
@@ -51,9 +51,9 @@ export class BarcodeLookupService {
     return withTenantTransaction(context, async (transaction) => {
       const repository = new CatalogRepository(transaction, context.tenantId);
 
-      // Scale EAN-13 (20..29 prefix): lookup weighted PLU in tenant and never call global/external APIs
-      if (isScaleEan13Prefix(cleanBarcode)) {
-        const parsedScale = parseScaleEan13(cleanBarcode);
+      // Keep scale labels within the tenant, including invalid or unknown PLUs.
+      if (isScaleBarcode(cleanBarcode, context.tenantPreset)) {
+        const parsedScale = parseScaleBarcode(cleanBarcode, context.tenantPreset);
         if (!parsedScale) {
           return { source: "none", suggestion: null };
         }

@@ -13,6 +13,7 @@ import FloatingCartBar from "./FloatingCartBar";
 import ProductModifierSheet from "./ProductModifierSheet";
 import CartPanel from "@/features/shop/cart/components/CartPanel";
 import { useOptionalCart } from "@/features/shop/cart/context/cart.context";
+import { useStartCheckout } from "@/features/shop/cart/hooks/useStartCheckout";
 import { useReelsMediaLifecycle } from "../hooks/useReelsMediaLifecycle";
 import { useBrowserChromeOffset } from "../hooks/useBrowserChromeOffset";
 
@@ -21,6 +22,7 @@ export interface ReelsMenuViewProps {
   items: MenuItem[];
   tenantSlug?: string;
   tenantName?: string;
+  ownerNotice?: string;
   orderingAvailable?: boolean;
 }
 
@@ -29,12 +31,14 @@ export default function ReelsMenuView({
   items,
   tenantSlug,
   tenantName,
+  ownerNotice,
   orderingAvailable = true,
 }: ReelsMenuViewProps) {
   const cartContext = useOptionalCart();
   const itemCount = cartContext?.itemCount ?? 0;
-  const subtotal = cartContext?.subtotal ?? 0;
+  const total = cartContext?.total ?? 0;
   const addItem = cartContext?.addItem;
+  const startCheckout = useStartCheckout(cartContext?.beginCheckout);
   const chromeOffset = useBrowserChromeOffset();
 
   const [selectedItemForModifiers, setSelectedItemForModifiers] =
@@ -166,6 +170,10 @@ export default function ReelsMenuView({
     setIsCartOpen(false);
   }, []);
 
+  const handleCheckout = useCallback(() => {
+    void startCheckout();
+  }, [startCheckout]);
+
   return (
     <div
       data-testid="reels-menu-view"
@@ -226,6 +234,13 @@ export default function ReelsMenuView({
               </p>
             </div>
           )}
+          {ownerNotice && (
+            <footer className={`shrink-0 snap-end px-5 pt-5 text-center text-xs text-[#c2c2cc] ${
+              itemCount > 0 ? "pb-28" : "pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]"
+            }`}>
+              {ownerNotice}
+            </footer>
+          )}
         </ReelFeedContainer>
 
         <div
@@ -253,8 +268,9 @@ export default function ReelsMenuView({
 
         <FloatingCartBar
           itemCount={itemCount}
-          subtotal={subtotal}
+          total={total}
           onOpenCart={handleOpenCart}
+          onCheckout={handleCheckout}
         />
       </div>
 

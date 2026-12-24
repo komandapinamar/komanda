@@ -116,6 +116,78 @@ describe("catalog tenant isolation", () => {
         expect(retail.addonGroups).toEqual([]);
         expect(retail.combos).toEqual([]);
 
+        const meat = await service.createItem(contextA, {
+          categoryId: categoryA.id, name: "Colita", barcode: "40007", price: "35000.00", currency: "ARS",
+        });
+        const expressA = createVerifiedTenantContext({ ...contextA, tenantPreset: "express_retail" });
+        const expressB = createVerifiedTenantContext({ ...contextB, tenantPreset: "express_retail" });
+        const converted = await service.updateItem(expressA, meat.id, {
+          version: meat.version, itemType: "weighted", barcode: "22543224507500",
+        });
+        const published = await service.updateItem(contextA, meat.id, {
+          version: converted.version, status: "active",
+        });
+        const { BarcodeLookupService } = await import("@/features/catalog/application/barcode-lookup.service");
+        const { DiscountService, DiscountRuleViolationError } = await import("@/features/discounts/application/discount.service");
+        const scanner = new BarcodeLookupService();
+        const discounts = new DiscountService();
+        await expect(scanner.lookup(expressA, "2299954420004", true)).resolves.toEqual({
+          source: "none", suggestion: null,
+        });
+        await expect(service.createItem(expressA, {
+          categoryId: categoryA.id, name: "Unitario", barcode: "2299954420004", price: "1.00", currency: "ARS",
+        })).rejects.toThrow("reservado para etiquetas de balanza");
+        const gummies = await service.createItem(expressA, {
+          categoryId: categoryA.id, name: "Gomitas", itemType: "weighted", barcode: "2299954420004",
+          price: "12000.00", currency: "ARS", status: "active",
+        });
+        const cheese = await service.createItem(expressA, {
+          categoryId: categoryA.id, name: "Queso rallado", itemType: "weighted", barcode: "2278596350009",
+          price: "50000.00", currency: "ARS", status: "active",
+        });
+        for (const [label, id, plu, price] of [
+          ["2299954420004", gummies.id, "99954", gummies.price],
+          ["2278596350009", cheese.id, "78596", cheese.price],
+          ["22785963000004", cheese.id, "78596", cheese.price],
+        ] as const) {
+          expect(await scanner.lookup(expressA, label, true)).toMatchObject({
+            source: "tenant", item: { id, itemType: "weighted", barcode: plu, price },
+          });
+          expect(await scanner.lookup(expressB, label, true)).toEqual({ source: "none", suggestion: null });
+        }
+        for (const label of ["2299954420005", "22785960000004"]) {
+          expect(await scanner.lookup(expressA, label, true)).toEqual({ source: "none", suggestion: null });
+        }
+        for (const label of ["22543224507500", "225432212345678"]) {
+          await expect(discounts.createDiscount(expressA, {
+            name: "Descuento de prueba", code: "TEST", epc: label, discountType: "percentage", discountValue: "5.00",
+          })).rejects.toBeInstanceOf(DiscountRuleViolationError);
+          expect(await scanner.lookup(expressA, label)).toMatchObject({
+            source: "tenant",
+            item: { id: meat.id, itemType: "weighted", barcode: "54322", price: "35000.00" },
+          });
+          expect(await scanner.lookup(expressB, label)).toEqual({ source: "none", suggestion: null });
+        }
+        const edited = await service.updateItem(contextA, meat.id, {
+          version: published.version, price: "35500.00", name: "Colita de cuadril",
+        });
+        expect(edited).toMatchObject({
+          id: meat.id, itemType: "weighted", barcode: "54322", status: "active", price: "35500.00",
+        });
+        await expect(service.updateItem(contextB, meat.id, {
+          version: edited.version, price: "100.00",
+        })).rejects.toBeInstanceOf(CatalogNotFoundError);
+        await expect(service.updateItem(contextA, meat.id, {
+          version: published.version, itemType: "unit",
+        })).rejects.toBeInstanceOf(CatalogConflictError);
+
+        const { catalogErrorResponse } = await import("@/features/catalog/web/catalog-http");
+        const duplicate = await service.updateItem(contextA, product.id, {
+          version: product.version, barcode: "54322",
+        }).then(() => null, (error) => catalogErrorResponse(error, "duplicate-plu"));
+        expect(duplicate?.status).toBe(409);
+        expect(await duplicate?.json()).toMatchObject({ detail: "Duplicate barcode." });
+
         await expect(
           service.updateCategory(contextA, categoryB.id, {
             name: "foreign",

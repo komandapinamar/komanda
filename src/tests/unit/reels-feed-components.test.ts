@@ -14,6 +14,14 @@ import {
 } from "@/features/shop/menu/reels/hooks/useReelsMediaLifecycle";
 import type { Category, MenuItem } from "@/types/types";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
+
 const mockCategory1: Category = {
   documentId: "cat-burgers",
   name: "Burgers",

@@ -82,12 +82,26 @@ describe("owner cash WhatsApp enqueue on direct order creation", () => {
     ]);
   });
 
+  it.each(["posnet", "mercadopago"])("rejects manual %s before order creation or notifications", async (tender) => {
+    await expect(new CreateOrderService().createDirectFromItems(
+      context, { ...request, tender }, "33333333-3333-4333-8333-333333333333",
+    )).rejects.toMatchObject({ issues: [expect.objectContaining({ path: ["tender"] })] });
+    expect(selectCount).toBe(0);
+    expect(state.outbox).toEqual([]);
+  });
+
+  it("defaults manual orders to paid cash when the operator omits the payment fields", async () => {
+    const order = await new CreateOrderService().createDirectFromItems(
+      context, { items: request.items }, "33333333-3333-4333-8333-333333333333",
+    );
+    expect(order).toMatchObject({ tender: "cash", paymentStatus: "paid" });
+  });
+
   it.each([
     ["gastronomy", { preset: "gastronomy" }],
     ["missing phone", { phone: null }],
     ["replayed order", { created: false }],
     ["paid cash order", { request: { ...request, paymentStatus: "paid" } }],
-    ["non-cash order", { request: { ...request, tender: "posnet" } }],
   ])("does not enqueue an owner event for %s", async (_label, override: {
     preset?: string;
     phone?: string | null;

@@ -1,4 +1,6 @@
 import { z } from "zod";
+import type { TenantPreset } from "@/db/schema/platform";
+import { centsToMoney } from "@/features/cart/domain/cart.rules";
 
 export class CatalogRuleViolationError extends Error {}
 
@@ -6,36 +8,57 @@ const moneySchema = z.string().regex(/^\d{1,10}\.\d{2}$/);
 const catalogStatusSchema = z.enum(["draft", "active", "unavailable"]);
 export const catalogItemTypeSchema = z.enum(["unit", "weighted"]);
 
-export function normalizePluCode(barcode: string): string {
-  const digitsOnly = barcode.trim().replace(/\D/g, "");
-  if (!digitsOnly) return "";
-  const candidate = /^(2[0-9])\d{11}$/.test(digitsOnly)
-    ? digitsOnly.slice(2, 7)
-    : digitsOnly.slice(-5).padStart(5, "0");
-  if (!/^(?!00000)\d{5}$/.test(candidate)) return "";
-  return candidate;
+const extendedExpressLabel = /^22\d{12,13}$/;
+
+export function normalizePluCode(barcode: string, tenantPreset?: TenantPreset): string {
+  const clean = barcode.trim();
+  if (clean.startsWith("22") && clean.length > 5) {
+    return parseScaleBarcode(clean, tenantPreset)?.pluCode ?? "";
+  }
+  const candidate = isScaleEan13Prefix(clean) ? clean.slice(2, 7) : clean.padStart(5, "0");
+  return /^(?!00000)\d{5}$/.test(candidate) ? candidate : "";
 }
 
 export function isScaleEan13Prefix(barcode: string): boolean {
   return /^(2[0-9])\d{11}$/.test(barcode.trim());
 }
 
-export function parseScaleEan13(
+export function isScaleBarcode(barcode: string, tenantPreset?: TenantPreset): boolean {
+  return isScaleEan13Prefix(barcode) ||
+    (tenantPreset === "express_retail" && extendedExpressLabel.test(barcode.trim()));
+}
+
+function hasValidEan13CheckDigit(code: string): boolean {
+  const sum = code.slice(0, 12).split("")
+    .reduce((acc, digit, index) => acc + Number(digit) * (index % 2 === 0 ? 1 : 3), 0);
+  return (10 - (sum % 10)) % 10 === Number(code[12]);
+}
+
+export function parseScaleBarcode(
   barcode: string,
+  tenantPreset?: TenantPreset,
 ): { pluCode: string; calculatedSubtotal: string } | null {
   const clean = barcode.trim();
-  if (!/^(2[0-9])\d{11}$/.test(clean)) return null;
-  const digits = clean.split("").map(Number);
-  const sum = digits
-    .slice(0, 12)
-    .reduce((acc, d, idx) => acc + d * (idx % 2 === 0 ? 1 : 3), 0);
-  if ((10 - (sum % 10)) % 10 !== digits[12]) return null;
-  const amountInt = Number.parseInt(clean.slice(7, 12), 10);
-  if (amountInt <= 0) return null;
-  return {
-    pluCode: clean.slice(2, 7),
-    calculatedSubtotal: `${amountInt}.00`,
-  };
+  if (!isScaleBarcode(clean, tenantPreset)) return null;
+  if (clean.length === 13 && !hasValidEan13CheckDigit(clean)) return null;
+
+  // Express 22 stores tenths of a peso. The trailing digit is separate at every length.
+  const pluCode = clean.slice(2, 7);
+  const amount = Number(clean.slice(7, -1));
+  if (pluCode === "00000" || amount === 0) return null;
+
+  const prefix22 = clean.startsWith("22");
+  if (prefix22 && !tenantPreset) return null;
+  const centsPerUnit = prefix22 && tenantPreset === "express_retail" ? 10 : 100;
+  return { pluCode, calculatedSubtotal: centsToMoney(amount * centsPerUnit) };
+}
+
+export function parseScaleEan13(
+  barcode: string,
+  tenantPreset?: TenantPreset,
+): { pluCode: string; calculatedSubtotal: string } | null {
+  const clean = barcode.trim();
+  return clean.length === 13 ? parseScaleBarcode(clean, tenantPreset) : null;
 }
 
 export const categoryInputSchema = z
@@ -52,28 +75,39 @@ export const categoryPatchSchema = categoryInputSchema
   .extend({ version: z.number().int().positive() })
   .strict();
 
-export const catalogItemInputSchema = z
+const catalogItemFields = z
   .object({
     categoryId: z.uuid(),
     name: z.string().trim().min(1).max(160),
     description: z.string().trim().max(2000).nullable().optional(),
     price: moneySchema,
     currency: z.string().regex(/^[A-Z]{3}$/),
-    itemType: catalogItemTypeSchema.default("unit"),
+    itemType: catalogItemTypeSchema,
     imageAssetId: z.uuid().nullable().optional(),
     videoAssetId: z.uuid().nullable().optional(),
     barcode: z.string().trim().min(1).max(64).nullable().optional(),
-    isGeneric: z.boolean().default(false),
+    isGeneric: z.boolean(),
     genericIcon: z.string().trim().max(32).nullable().optional(),
-    trackStock: z.boolean().default(false),
-    stockQuantity: z.number().int().nonnegative().default(0),
-    status: catalogStatusSchema.default("draft"),
-    sortOrder: z.number().int().nonnegative().default(0),
-    addonGroupIds: z.array(z.uuid()).max(20).default([]),
+    trackStock: z.boolean(),
+    stockQuantity: z.number().int().nonnegative(),
+    status: catalogStatusSchema,
+    sortOrder: z.number().int().nonnegative(),
+    addonGroupIds: z.array(z.uuid()).max(20),
   })
   .strict();
 
-export const catalogItemPatchSchema = catalogItemInputSchema
+// Zod applies defaults even inside partial(). Only creation should fill omitted fields.
+export const catalogItemInputSchema = catalogItemFields.extend({
+  itemType: catalogItemFields.shape.itemType.default("unit"),
+  isGeneric: catalogItemFields.shape.isGeneric.default(false),
+  trackStock: catalogItemFields.shape.trackStock.default(false),
+  stockQuantity: catalogItemFields.shape.stockQuantity.default(0),
+  status: catalogItemFields.shape.status.default("draft"),
+  sortOrder: catalogItemFields.shape.sortOrder.default(0),
+  addonGroupIds: catalogItemFields.shape.addonGroupIds.default([]),
+});
+
+export const catalogItemPatchSchema = catalogItemFields
   .partial()
   .extend({
     status: z.enum(["draft", "active", "unavailable", "archived"]).optional(),
