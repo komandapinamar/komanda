@@ -520,10 +520,11 @@ export class OrderRepository {
     expectedVersion: number;
     nextStatus: FulfillmentStatus;
     paymentStatus?: PaymentStatus;
+    clearDelivery?: boolean;
   }) {
     const updateValues: Record<string, unknown> = {
       fulfillmentStatus: input.nextStatus,
-      deliveredAt: input.nextStatus === "delivered" ? new Date() : undefined,
+      deliveredAt: input.nextStatus === "delivered" ? new Date() : input.clearDelivery ? null : undefined,
       version: sql`${tenantOrders.version} + 1`,
       updatedAt: new Date(),
     };
@@ -571,13 +572,17 @@ export class OrderRepository {
     fromStatus: FulfillmentStatus | null;
     toStatus: FulfillmentStatus;
     reason?: string;
+    revertedSequence?: string;
   }) {
     return this.appendEvent({
       orderId: input.orderId,
       eventType: "order.transitioned",
       fromStatus: input.fromStatus,
       toStatus: input.toStatus,
-      metadata: input.reason ? { reason: input.reason } : undefined,
+      metadata: {
+        ...(input.reason ? { reason: input.reason } : {}),
+        ...(input.revertedSequence ? { revertedSequence: input.revertedSequence } : {}),
+      },
     });
   }
 

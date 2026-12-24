@@ -1,4 +1,7 @@
 import { withTenantTransaction } from "@/db/tenant-transaction";
+import { z } from "zod";
+import { revertTarget } from "../domain/order-history";
+import { OrderHistoryRepository } from "../infrastructure/order-history.repository";
 import {
   validPaymentStatuses,
   visibleOrderStatuses,
@@ -10,6 +13,33 @@ import type { TenantContext } from "@/lib/tenant-context/types";
 import { OrderNotFoundError, OrderValidationError } from "./order-errors";
 
 export class OrderQueryService {
+  async history(context: TenantContext, params: URLSearchParams) {
+    const q = z.string().trim().max(100).parse(params.get("q") ?? "");
+    const status = params.get("status");
+    const cursor = params.get("cursor");
+    const position = cursor
+      ? z.tuple([z.iso.datetime(), z.uuid()]).parse(cursor.split("|"))
+      : null;
+    return withTenantTransaction(context, async (transaction) => {
+      const repository = new OrderHistoryRepository(transaction, context.tenantId);
+      const { page, nextCursor } = await repository.recent({
+        q, status: status ? parseStatus(status) : undefined,
+        cursor: position ? { time: position[0], id: position[1] } : undefined,
+      });
+      const history = await repository.changes(page.map(order => order.id));
+      return {
+        data: page.map(order => {
+          const changes = history.get(order.id) ?? [];
+          return {
+            ...order, purchaseNumber: order.purchaseNumber.toString(), updatedAt: order.updatedAt.toISOString(),
+            changes, revert: revertTarget(order, changes),
+          };
+        }),
+        nextCursor,
+      };
+    });
+  }
+
   async list(input: {
     context: TenantContext;
     status?: string | null;
