@@ -63,7 +63,7 @@ export default function ReelOverlay({
           {/* 1. PRECIO */}
           <div
             data-testid="reel-price"
-            className="inline-flex items-baseline gap-0.5 rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-0.5 text-lg leading-tight font-semibold tracking-tight text-[#f4f3f1] tabular-nums"
+            className="inline-flex items-baseline gap-0.5 whitespace-nowrap rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-0.5 text-lg leading-tight font-semibold tracking-tight text-[#f4f3f1] tabular-nums"
           >
             <span className="text-sm font-medium text-[#9ec4b5]">$</span>
             <span>{formattedPrice}</span>
