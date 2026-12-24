@@ -1,11 +1,16 @@
 "use client";
 
 import { useRef, useState } from "react";
-import {
-  catalogFetch,
-  CatalogRequestError,
-} from "@/features/catalog/web/catalog-client";
+import { MEDIA_VIDEO_MAX_BYTES, mediaImageMimeTypes, mediaVideoMimeTypes } from "../domain/catalog.rules";
+import { catalogFetch } from "./catalog-client";
 import type { MediaValue } from "./catalog-editor-types";
+import { optimizeProductImage } from "./product-image";
+
+const progress = {
+  optimize: "Optimizando imagen…",
+  upload: "Subiendo…",
+  background: "Quitando el fondo…",
+};
 
 type CompletedMedia = {
   assetId: string;
@@ -44,14 +49,14 @@ export function MediaUploader({
 }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [localImage, setLocalImage] = useState<{ assetId: string; file: File } | null>(null);
-  const [busy, setBusy] = useState<"upload" | "background" | null>(null);
+  const [busy, setBusy] = useState<keyof typeof progress | null>(null);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [originalImage, setOriginalImage] = useState<MediaValue | null>(null);
-  const accept =
-    kind === "image"
-      ? "image/jpeg,image/png,image/webp"
-      : "video/mp4,video/webm";
+  const blocked = disabled || Boolean(busy);
+  const types: readonly string[] = kind === "image" ? mediaImageMimeTypes : mediaVideoMimeTypes;
   const label = kind === "image" ? "Imagen" : "Video corto";
+  const noun = kind === "image" ? "imagen" : "video";
 
   async function uploadFile(file: File): Promise<MediaValue> {
     const result = await catalogFetch<{
@@ -84,23 +89,45 @@ export function MediaUploader({
     return { assetId: completed.assetId, publicUrl: completed.publicUrl };
   }
 
-  async function runMediaAction(action: "upload" | "background", run: () => Promise<void>) {
+  async function runMediaAction(action: keyof typeof progress, run: () => Promise<void>) {
+    if (blocked) return;
+    setDragging(false);
     setBusy(action);
     onBusyChange?.(true);
     setError(null);
     try {
       await run();
     } catch (cause) {
-      setError(
-        cause instanceof CatalogRequestError || cause instanceof Error
-          ? cause.message
-          : "No se pudo subir el archivo.",
-      );
+      setError(cause instanceof Error ? cause.message : "No se pudo subir el archivo.");
     } finally {
       setBusy(null);
       onBusyChange?.(false);
       if (inputRef.current) inputRef.current.value = "";
     }
+  }
+
+  function handleFiles(files: FileList | null) {
+    if (!files?.length || blocked) return;
+    const file = files[0];
+    void runMediaAction(kind === "image" ? "optimize" : "upload", async () => {
+      if (files.length !== 1) throw new Error("Elegí un solo archivo por vez.");
+      if (!types.includes(file.type)) {
+        throw new Error(kind === "image" ? "Elegí una imagen JPG, PNG o WebP." : "Elegí un video MP4 o WebM.");
+      }
+      if (!file.size) throw new Error("El archivo está vacío.");
+      if (kind === "video" && file.size > MEDIA_VIDEO_MAX_BYTES) {
+        throw new Error("El video no puede superar los 50 MB.");
+      }
+
+      const prepared = kind === "image" ? await optimizeProductImage(file) : file;
+      setBusy("upload");
+      const uploaded = await uploadFile(prepared);
+      if (allowBackgroundRemoval && uploaded.assetId) {
+        setLocalImage({ assetId: uploaded.assetId, file: prepared });
+      }
+      setOriginalImage(null);
+      onChange(uploaded);
+    });
   }
 
   async function removeBackground() {
@@ -126,13 +153,45 @@ export function MediaUploader({
   }
 
   return (
-    <div className="space-y-2">
-      <div className="flex items-center justify-between gap-3">
-        <span className="text-xs font-medium text-[#c2c2cc]">{label}</span>
-        {value.assetId ? (
+    <div
+      role="group"
+      aria-label={label}
+      aria-busy={Boolean(busy)}
+      className="relative space-y-2"
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes("Files")) return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = blocked ? "none" : "copy";
+        setDragging(!blocked);
+      }}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
+          setDragging(false);
+        }
+      }}
+      onDrop={(event) => {
+        event.preventDefault();
+        setDragging(false);
+        handleFiles(event.dataTransfer.files);
+      }}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <span className="mr-auto text-xs font-medium text-[#c2c2cc]">{label}</span>
+        {busy ? <span role="status" className="text-xs text-[#c2c2cc]">{progress[busy]}</span> : null}
+        {value.publicUrl && !busy ? (
           <button
             type="button"
-            disabled={disabled || Boolean(busy)}
+            disabled={blocked}
+            onClick={() => inputRef.current?.click()}
+            className="text-xs font-medium text-[#f4f3f1] underline underline-offset-4 hover:opacity-80 disabled:opacity-40"
+          >
+            Cambiar
+          </button>
+        ) : null}
+        {value.assetId && !busy ? (
+          <button
+            type="button"
+            disabled={blocked}
             onClick={() => {
               setOriginalImage(null);
               setError(null);
@@ -163,19 +222,23 @@ export function MediaUploader({
       ) : (
         <button
           type="button"
-          disabled={disabled || Boolean(busy)}
+          disabled={blocked}
+          aria-label={`Seleccionar ${noun}`}
           onClick={() => inputRef.current?.click()}
           className="flex h-24 w-full items-center justify-center rounded-2xl border border-dashed border-white/20 bg-[#101013]/90 text-xs font-medium text-[#c2c2cc] transition hover:border-white/40 hover:text-[#f4f3f1] disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {busy
-            ? "Subiendo…"
-            : `Seleccionar ${kind === "image" ? "imagen" : "video"}`}
+          Arrastrá {kind === "image" ? "una imagen" : "un video"} o hacé clic para elegir
         </button>
       )}
+      {dragging && !blocked ? (
+        <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-2xl border-2 border-dashed border-emerald-300 bg-[#101013]/95 text-sm font-medium text-emerald-200">
+          Soltá {kind === "image" ? "la imagen" : "el video"} acá
+        </div>
+      ) : null}
       {allowBackgroundRemoval && kind === "image" && value.assetId && (value.publicUrl || localImage?.assetId === value.assetId) ? (
         <button
           type="button"
-          disabled={disabled || Boolean(busy)}
+          disabled={blocked}
           onClick={() => {
             if (originalImage) {
               onChange(originalImage);
@@ -190,29 +253,17 @@ export function MediaUploader({
           {originalImage ? "Restaurar original" : "Quitar fondo"}
         </button>
       ) : null}
-      {busy === "background" ? <p role="status" className="text-xs text-[#c2c2cc]">Quitando el fondo…</p> : null}
       <input
         ref={inputRef}
         type="file"
-        accept={accept}
+        accept={types.join(",")}
         className="hidden"
-        disabled={disabled || Boolean(busy)}
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-          if (!file) return;
-          void runMediaAction("upload", async () => {
-            const uploaded = await uploadFile(file);
-            if (allowBackgroundRemoval && uploaded.assetId) {
-              setLocalImage({ assetId: uploaded.assetId, file });
-            }
-            setOriginalImage(null);
-            onChange(uploaded);
-          });
-        }}
+        disabled={blocked}
+        onChange={(event) => handleFiles(event.target.files)}
       />
       <p className="text-xs text-[#9b9ba4]">
         {kind === "image"
-          ? "JPG, PNG o WebP. Máximo 10 MB."
+          ? "JPG, PNG o WebP. Las imágenes grandes se optimizan automáticamente."
           : "MP4 o WebM. Máximo 50 MB."}
       </p>
       {error ? (
