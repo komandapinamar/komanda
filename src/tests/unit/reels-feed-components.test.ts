@@ -105,10 +105,12 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
       expect(html).toContain("muted");
       expect(html.toLowerCase()).toContain("playsinline");
       expect(html).toContain("loop");
-      expect(html).not.toContain('data-testid="reel-blur-backdrop"');
+      expect(html).toContain("object-cover");
+      expect(html).toContain("object-center");
+      expect(html).not.toContain("<img");
     });
 
-    it("renders blur backdrop with 24px blur and sharp object-contain image when videoUrl is absent", () => {
+    it("fills the reel with one centered image without blurred side bands", () => {
       const html = renderToStaticMarkup(
         React.createElement(ReelMedia, {
           image: mockItemWithoutVideo.image,
@@ -117,12 +119,31 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
         })
       );
 
-      expect(html).toContain('data-testid="reel-blur-backdrop"');
+      expect(html.match(/<img\b/g)).toHaveLength(1);
       expect(html).not.toContain('data-testid="reel-video"');
-      expect(html).toContain("blur(24px)");
-      expect(html).toContain("brightness(0.45)");
-      expect(html).toContain("object-contain");
+      expect(html).toContain("object-cover");
+      expect(html).toContain("object-center");
+      expect(html).not.toContain("object-contain");
       expect(html).toContain(`alt="${mockItemWithoutVideo.name}"`);
+    });
+
+    it("crops both photos and videos to their own cells in a combo", () => {
+      const html = renderToStaticMarkup(
+        React.createElement(ReelMedia, {
+          image: "",
+          alt: "Combo",
+          comboMedia: [mockItemWithVideo, mockItemWithoutVideo].map((item) => ({
+            itemId: item.documentId,
+            name: item.name,
+            quantity: 1,
+            image: item.image,
+            videoUrl: item.videoUrl ?? null,
+          })),
+        })
+      );
+
+      expect(html).toMatch(/<video\b[^>]*object-cover/);
+      expect(html).toMatch(/<img\b[^>]*object-cover/);
     });
   });
 
