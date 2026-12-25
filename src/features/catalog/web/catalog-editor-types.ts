@@ -30,6 +30,8 @@ export type AddonOption = {
   id: string;
   name: string;
   description?: string | null;
+  imageAssetId?: string | null;
+  imageUrl?: string | null;
   priceDelta: string;
   status: string;
   sortOrder?: number;

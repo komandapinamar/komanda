@@ -17,6 +17,8 @@ import {
   CatalogRuleViolationError,
   catalogItemInputSchema,
   catalogItemPatchSchema,
+  catalogOrderSchema,
+  mediaImageMimeTypes,
   categoryInputSchema,
   categoryPatchSchema,
   comboInputSchema,
@@ -77,6 +79,19 @@ async function recordMutation(
   });
 }
 
+async function optionImages(repository: CatalogRepository, options: { imageAssetId?: string | null }[]) {
+  const ids = [...new Set(options.flatMap(option => option.imageAssetId ? [option.imageAssetId] : []))];
+  const assets = ids.length ? await repository.listOptionImages(ids) : [];
+  if (assets.length !== ids.length || assets.some(asset =>
+    !asset.publicUrl || !mediaImageMimeTypes.some(type => type === asset.mimeType))) {
+    throw new CatalogConflictError("Invalid add-on image.");
+  }
+  const urls = new Map(assets.map(asset => [asset.id, asset.publicUrl]));
+  return <T extends { imageAssetId: string | null }>(option: T) => ({
+    ...option, imageUrl: option.imageAssetId ? urls.get(option.imageAssetId) ?? null : null,
+  });
+}
+
 function versionedArchiveInput(value: unknown) {
   return z
     .object({ version: z.number().int().positive() })
@@ -85,6 +100,22 @@ function versionedArchiveInput(value: unknown) {
 }
 
 export class CatalogService {
+  reorder(context: TenantContext, value: unknown) {
+    const { entries, categoryId } = catalogOrderSchema.parse(value);
+    return withTenantTransaction(context, async (transaction) => {
+      const repository = new CatalogRepository(transaction, context.tenantId);
+      await requireCatalogManagement(repository);
+      const data = await repository.reorder(entries, categoryId);
+      if (!data) throw new CatalogConflictError("Catalog order conflict.");
+      await recordMutation(transaction, context, {
+        action: categoryId ? "catalog.items.reordered" : "catalog.categories.reordered",
+        resourceType: categoryId ? "catalog_category" : "tenant",
+        resourceId: categoryId ?? context.tenantId,
+      });
+      return { data };
+    });
+  }
+
   listCategories(context: TenantContext) {
     return withTenantTransaction(context, async (transaction) => {
       const repository = new CatalogRepository(transaction, context.tenantId);
@@ -463,6 +494,7 @@ export class CatalogService {
             : {}),
         },
         addonGroupIds ? [...new Set(addonGroupIds)] : undefined,
+        input.categoryId !== current.categoryId ? input.categoryId : undefined,
       );
       if (!updatedItem) throw new CatalogConflictError("Item version conflict.");
       await recordMutation(transaction, context, {
@@ -499,13 +531,14 @@ export class CatalogService {
       const repository = new CatalogRepository(transaction, context.tenantId);
       await requireCatalogManagement(repository);
       const { options, ...group } = input;
+      const withImage = await optionImages(repository, options);
       const created = await repository.createAddonGroup({ group, options });
       await recordMutation(transaction, context, {
         action: "catalog.addon_group.created",
         resourceType: "addon_group",
         resourceId: created.id,
       });
-      return created;
+      return { ...created, options: created.options.map(withImage) };
     });
   }
 
@@ -517,6 +550,7 @@ export class CatalogService {
       if (!(await repository.findAddonGroup(groupId))) {
         throw new CatalogNotFoundError("Add-on group not found.");
       }
+      const withImage = await optionImages(repository, options ?? []);
       const updated = await repository.updateAddonGroup(
         groupId,
         version,
@@ -530,7 +564,7 @@ export class CatalogService {
         resourceType: "addon_group",
         resourceId: updated.id,
       });
-      return updated;
+      return "options" in updated ? { ...updated, options: updated.options.map(withImage) } : updated;
     });
   }
 

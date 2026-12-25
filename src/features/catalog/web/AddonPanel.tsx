@@ -134,7 +134,10 @@ export function AddonPanel({ mutate, tenantId, groups, setGroups, readOnly, onMe
             <ul className="divide-y divide-separator-border" aria-label="Opciones">
               {selected.options.map(option => (
                 <li key={option.id} className="flex items-center justify-between gap-4 py-4">
-                  <div className="min-w-0 [overflow-wrap:anywhere]">
+                  {option.imageUrl && (
+                    <img alt="" src={option.imageUrl} className="size-14 shrink-0 rounded-xl object-cover" loading="lazy" />
+                  )}
+                  <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                     <p className="text-body-medium">{option.name}</p>
                     {option.description && <p className="mt-0.5 text-body-2-regular text-neutral-400">{option.description}</p>}
                     {option.status === "unavailable" && <Chip variant="caption" color="orange">No disponible</Chip>}
@@ -170,6 +173,7 @@ export function AddonPanel({ mutate, tenantId, groups, setGroups, readOnly, onMe
       </div>
       {dialog && !readOnly && (
         <AddonGroupDialog
+          tenantId={tenantId}
           group={dialog === "create" ? null : selected}
           append={dialog === "append"}
           onSave={save}

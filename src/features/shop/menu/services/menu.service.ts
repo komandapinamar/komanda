@@ -25,6 +25,7 @@ function mapModifierGroups(
       id: option.id,
       name: option.name,
       description: option.description ?? null,
+      imageUrl: option.imageUrl ?? null,
       priceDelta: Number(option.priceDelta),
     })),
   }));

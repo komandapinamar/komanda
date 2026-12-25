@@ -239,7 +239,7 @@ export class PublicTenantService {
               eq(catalogCategories.status, "active"),
             ),
           )
-          .orderBy(asc(catalogCategories.sortOrder)),
+          .orderBy(asc(catalogCategories.sortOrder), asc(catalogCategories.name), asc(catalogCategories.id)),
         transaction
           .select({
             item: catalogItems,
@@ -267,7 +267,7 @@ export class PublicTenantService {
               eq(catalogItems.status, "active"),
             ),
           )
-          .orderBy(asc(catalogItems.sortOrder)),
+          .orderBy(asc(catalogItems.sortOrder), asc(catalogItems.name), asc(catalogItems.id)),
         transaction
           .select({ combo: catalogCombos, media: mediaAssets })
           .from(catalogCombos)
@@ -292,15 +292,22 @@ export class PublicTenantService {
             and(eq(addonGroups.tenantId, tenant.id), eq(addonGroups.status, "active")),
           ),
         transaction
-          .select()
+          .select({ option: addonOptions, imageUrl: mediaAssets.publicUrl })
           .from(addonOptions)
+          .leftJoin(mediaAssets, and(
+            eq(mediaAssets.tenantId, addonOptions.tenantId),
+            eq(mediaAssets.id, addonOptions.imageAssetId),
+            eq(mediaAssets.status, "ready"),
+          ))
           .where(
             and(eq(addonOptions.tenantId, tenant.id), eq(addonOptions.status, "active")),
-          ),
+          )
+          .orderBy(asc(addonOptions.sortOrder), asc(addonOptions.name)),
         transaction
           .select()
           .from(itemAddonGroups)
-          .where(eq(itemAddonGroups.tenantId, tenant.id)),
+          .where(eq(itemAddonGroups.tenantId, tenant.id))
+          .orderBy(asc(itemAddonGroups.sortOrder)),
         transaction
           .select()
           .from(comboItems)
@@ -357,7 +364,9 @@ export class PublicTenantService {
                   return [
                     {
                       ...group,
-                      options: options.filter(({ groupId }) => groupId === group.id),
+                      options: options
+                        .filter(({ option }) => option.groupId === group.id)
+                        .map(({ option, imageUrl }) => ({ ...option, imageUrl })),
                     },
                   ];
                 }),

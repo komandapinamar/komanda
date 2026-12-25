@@ -217,6 +217,7 @@ export const addonOptions = pgTable(
     groupId: uuid("group_id").notNull(),
     name: text("name").notNull(),
     description: text("description"),
+    imageAssetId: uuid("image_asset_id"),
     priceDelta: numeric("price_delta", { precision: 12, scale: 2 })
       .default("0")
       .notNull(),
@@ -234,6 +235,11 @@ export const addonOptions = pgTable(
       columns: [table.tenantId, table.groupId],
       foreignColumns: [addonGroups.tenantId, addonGroups.id],
       name: "addon_options_group_fk",
+    }).onDelete("restrict"),
+    foreignKey({
+      columns: [table.tenantId, table.imageAssetId],
+      foreignColumns: [mediaAssets.tenantId, mediaAssets.id],
+      name: "addon_options_image_fk",
     }).onDelete("restrict"),
     unique("addon_options_tenant_id_id_key").on(table.tenantId, table.id),
     index("addon_options_tenant_group_sort_idx").on(
