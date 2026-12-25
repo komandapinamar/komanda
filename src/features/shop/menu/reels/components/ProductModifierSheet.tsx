@@ -81,6 +81,7 @@ export default function ProductModifierSheet({
   }, [onClose]);
 
   const dialog = useRef<HTMLDialogElement>(null);
+  const swipeStart = useRef<number | null>(null);
   useEffect(() => {
     const element = dialog.current;
     if (!element || !isOpen) return;
@@ -188,17 +189,26 @@ export default function ProductModifierSheet({
     >
       <div
         data-testid="product-modifier-sheet"
-        className={`${styles.modifierSheet} flex w-full max-w-md flex-col overflow-hidden rounded-[28px] bg-[#161822] text-[#f4f3f1] shadow-2xl motion-safe:transition-transform ${isClosing ? "translate-y-4" : ""}`}
+        className={`${styles.modifierSheet} flex w-full max-w-md flex-col overflow-hidden rounded-[28px] border-t border-white/15 bg-[#161822] text-[#f4f3f1] shadow-2xl motion-safe:transition-transform ${isClosing ? "translate-y-4" : ""}`}
         onClick={(event: MouseEvent) => event.stopPropagation()}
       >
-        <header className={`${styles.modifierHeader} flex shrink-0 items-center justify-between gap-3 pb-3`}>
+        <header
+          className={`${styles.modifierHeader} flex shrink-0 touch-pan-x items-center justify-between gap-3 pb-3`}
+          onTouchStart={event => { swipeStart.current = event.touches.length === 1 ? event.touches[0].clientY : null; }}
+          onTouchCancel={() => { swipeStart.current = null; }}
+          onTouchEnd={event => {
+            const start = swipeStart.current;
+            swipeStart.current = null;
+            if (start !== null && event.changedTouches[0].clientY - start > 56) triggerAnimatedClose();
+          }}
+        >
           <h2 id="modifier-sheet-title" data-testid="modifier-sheet-title"
-            className="line-clamp-2 text-xl leading-tight font-semibold tracking-tight">
+            className="line-clamp-2 text-xl leading-tight font-extrabold tracking-tight">
             {item.name}
           </h2>
           <button type="button" data-testid="modifier-sheet-close-btn" aria-label="Cerrar opciones"
             onClick={triggerAnimatedClose}
-            className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-white/8 hover:bg-white/15">
+            className="grid size-11 shrink-0 cursor-pointer place-items-center rounded-full bg-current/5 hover:bg-current/10">
             <RiCloseLine size={22} />
           </button>
         </header>
@@ -215,12 +225,12 @@ export default function ProductModifierSheet({
             return (
               <section key={group.id} data-testid={`modifier-group-${group.id}`}
                 aria-labelledby={`group-${group.id}`}>
-                <div className="mb-3 flex items-baseline justify-between gap-2">
-                  <h3 id={`group-${group.id}`} className="text-base font-medium">{group.name}</h3>
-                  <span className="shrink-0 text-sm text-[#c2c2cc]">{hint}</span>
+                <div className="mb-2 flex items-center justify-between gap-2">
+                  <h3 id={`group-${group.id}`} className="text-lg font-bold tracking-tight">{group.name}</h3>
+                  <span className="shrink-0 text-sm text-slate-300">{hint}</span>
                 </div>
                 <div data-testid="modifier-options-group"
-                  className={visual ? "grid grid-cols-2 gap-3" : "divide-y divide-white/10"}>
+                  className="flex flex-col divide-y divide-current/15">
                   {group.options.map(option => {
                     const selected = current.includes(option.id);
                     const disabled = max !== 1 && !selected && current.length >= max;
@@ -229,26 +239,22 @@ export default function ProductModifierSheet({
                         disabled={disabled} data-testid={`modifier-option-${option.id}`}
                         data-selected={String(selected)}
                         onClick={() => handleToggleOption(group, option.id, max === 1)}
-                        className={`relative flex min-w-0 cursor-pointer text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${
-                          visual ? "flex-col overflow-hidden rounded-[18px] bg-white/5 aria-pressed:bg-[#fff6e7] aria-pressed:text-[#161822]"
-                            : "min-h-14 w-full items-center gap-3 py-3 hover:bg-white/5"
-                        }`}>
-                        {visual && option.imageUrl && (
+                        className={`flex min-h-14 w-full cursor-pointer items-center gap-2.5 py-3 text-left transition-colors hover:bg-current/5 focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${visual ? styles.photoRow : ""}`}>
+                        {option.imageUrl && (
                           <img src={option.imageUrl} alt="" loading="lazy" decoding="async"
-                            className="aspect-square w-full bg-[#f5ebdc] object-cover" />
+                            className="shrink-0 rounded-full object-cover shadow-sm" />
                         )}
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-base leading-tight font-semibold tracking-tight">
+                            {option.name}
+                          </span>
+                          {option.description && <span className="mt-1 block text-sm leading-snug text-slate-300">{option.description}</span>}
+                        </span>
+                        <span className="max-w-[32%] text-sm font-semibold tabular-nums">{optionPrice(option)}</span>
                         <span aria-hidden="true"
-                          className={`grid size-7 shrink-0 place-items-center rounded-full ${
-                            visual ? "absolute top-2 right-2 shadow-sm" : ""
-                          } ${selected ? "bg-[#2457cd] text-white" : "bg-[#272832]/85 text-white ring-1 ring-white/20"}`}>
+                          className={`grid size-7 shrink-0 place-items-center rounded-full border ${selected ? "border-white bg-white text-[#141416]" : "border-white/30"}`}>
                           {selected ? <RiCheckLine size={18} /> : <RiAddLine size={18} />}
                         </span>
-                        <span className={visual ? `flex w-full flex-1 flex-col px-3 py-2.5 ${option.imageUrl ? "" : "justify-end pt-12"}` : "min-w-0 flex-1"}>
-                          <span className="block text-[15px] leading-tight font-semibold">{option.name}</span>
-                          {option.description && <span className="mt-1 block text-[13px] leading-snug opacity-75">{option.description}</span>}
-                          {visual && <span className="mt-1 block text-sm tabular-nums opacity-80">{optionPrice(option)}</span>}
-                        </span>
-                        {!visual && <span className="shrink-0 text-sm tabular-nums opacity-80">{optionPrice(option)}</span>}
                       </button>
                     );
                   })}
@@ -260,9 +266,9 @@ export default function ProductModifierSheet({
         <footer className={`${styles.modifierFooter} shrink-0 pt-4`}>
           <button type="button" data-testid="modifier-confirm-btn" disabled={!isValid || isClosing}
             onClick={handleConfirm}
-            className="flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-2 rounded-full bg-[#f4f3f1] px-5 text-base font-semibold text-[#141416] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45">
+            className="flex min-h-[52px] w-full cursor-pointer items-center justify-between gap-2 rounded-full bg-[#ff4d2d] px-5 text-base font-bold text-[#141416] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-45">
             <span>Agregar al pedido</span>
-            <span aria-live="polite" className="shrink-0 tabular-nums">${formatReelPrice(calculatedPrice)}</span>
+            <span aria-live="polite" className="shrink-0 text-lg font-extrabold tracking-tight tabular-nums">${formatReelPrice(calculatedPrice)}</span>
           </button>
         </footer>
       </div>

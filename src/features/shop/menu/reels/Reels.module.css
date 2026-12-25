@@ -160,6 +160,46 @@
   overflow-wrap: anywhere;
 }
 
+@media (max-width: 480px) and (min-height: 501px) {
+  .modifierOverlay {
+    align-items: flex-end;
+    padding: max(12px, env(safe-area-inset-top, 0px)) 0 0;
+  }
+
+  .modifierSheet {
+    max-width: none;
+    border-radius: 28px 28px 0 0;
+    padding: 0 16px max(16px, env(safe-area-inset-bottom, 0px));
+  }
+
+  .modifierHeader::before {
+    content: "";
+    position: absolute;
+    top: 10px;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 36px;
+    height: 4px;
+    border-radius: 9999px;
+    background: rgb(255 255 255 / 28%);
+  }
+
+  .modifierHeader {
+    position: relative;
+    padding-top: 20px;
+  }
+}
+
+.photoRow {
+  gap: clamp(8px, 3vw, 16px);
+  padding-block: clamp(8px, 1.35dvh, 14px);
+}
+
+.photoRow img {
+  width: clamp(52px, min(20vw, 10dvh), 88px);
+  aspect-ratio: 1;
+}
+
 @starting-style {
   .modifierOverlay { opacity: 0; }
   .modifierSheet { translate: 0 1.25rem; scale: 0.95; }
