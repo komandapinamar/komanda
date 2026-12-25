@@ -61,8 +61,26 @@ test("Reels keeps the selected dish and touch controls in view across resizes", 
 
   await pills.last().tap();
   await expectActivePill(pills.last(), "center");
+  const reels = page.getByTestId("reel-item");
+  await expect(reels.last()).toBeInViewport({ ratio: 0.99 });
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const selectionChanges = await pills.first().evaluateHandle((pill) => {
+    let changes = 0;
+    const observer = new MutationObserver((records) => { changes += records.length; });
+    observer.observe(pill, { attributeFilter: ["aria-pressed"] });
+    return () => {
+      observer.disconnect();
+      return changes;
+    };
+  });
   await pills.first().tap();
+  await expect(reels.first()).toBeInViewport({ ratio: 0.99 });
   await expectActivePill(pills.first(), "left");
+  expect(await selectionChanges.evaluate((read) => read())).toBe(1);
+
+  await item.evaluate((node) => node.scrollIntoView({ behavior: "instant", block: "start" }));
+  await expectActivePill(category, "center");
 
   await bar.tap();
   await expect(page.getByTestId("cart-ticket")).toBeInViewport();
