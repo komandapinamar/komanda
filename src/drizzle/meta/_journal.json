@@ -274,6 +274,13 @@
       "when": 1797897600000,
       "tag": "0039_member_usernames",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798142400000,
+      "tag": "0040_addon_option_image",
+      "breakpoints": true
     }
   ]
 }
