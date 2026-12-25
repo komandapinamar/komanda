@@ -29,6 +29,7 @@ export default async function OrderStatusPage({
     paymentStatus?: string | null;
     tender?: string | null;
     paymentExpiresAt?: string | null;
+    scheduledFor?: string | null;
     pickupPin?: string | null;
   } | null = null;
 
@@ -42,6 +43,7 @@ export default async function OrderStatusPage({
             paymentStatus: tenantOrders.paymentStatus,
             tender: tenantOrders.tender,
             paymentExpiresAt: tenantOrders.paymentExpiresAt,
+            scheduledFor: tenantOrders.scheduledFor,
           })
           .from(tenantOrders)
           .where(and(eq(tenantOrders.tenantId, tenantId), eq(tenantOrders.id, orderId)))
@@ -57,6 +59,7 @@ export default async function OrderStatusPage({
           paymentExpiresAt: order.paymentExpiresAt
             ? new Date(order.paymentExpiresAt).toISOString()
             : null,
+          scheduledFor: order.scheduledFor?.toISOString() ?? null,
           pickupPin: pinParam || null,
         };
       }
