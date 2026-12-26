@@ -2,7 +2,7 @@ import "server-only";
 
 import { z } from "zod";
 import { config } from "@/lib/config";
-import { InvoiceError, type InvoiceRecord } from "@/features/billing/domain/manual-invoice";
+import { FACTURA_B, InvoiceError, type invoiceAmounts, type InvoiceRecord } from "@/features/billing/domain/manual-invoice";
 
 export function billingConfig(tenantId: string) {
   const { environment, issuerCuit, token, allowedTenant } = config.facturaSdk();
@@ -24,7 +24,7 @@ const providerResponse = z.object({
   id: z.uuid(),
   idempotency_key: z.string(),
   verification: z.literal(false).optional(),
-  invoice_type: z.literal(11),
+  invoice_type: z.literal(FACTURA_B),
   currency: z.literal("PES"),
   total_amount: z.number().positive(),
   issuer: z.object({ tax_id: z.string() }),
@@ -44,11 +44,12 @@ type Request = {
   token: string;
   key: string;
   total: string;
+  amounts: ReturnType<typeof invoiceAmounts>;
   record: InvoiceRecord;
   lookup: boolean;
 };
 
-export async function requestInvoice({ token, key, total, record, lookup }: Request) {
+export async function requestInvoice({ token, key, total, amounts, record, lookup }: Request) {
   const amount = Number(total);
   const base = "https://app.afipsdk.com/api/v1/invoices";
   const response = await fetch(lookup ? `${base}/${record.providerId}` : base, {
@@ -63,11 +64,14 @@ export async function requestInvoice({ token, key, total, record, lookup }: Requ
     body: lookup ? undefined : JSON.stringify({
       sync: true,
       issuer_cuit: record.issuerCuit,
-      invoice_type: 11,
+      invoice_type: FACTURA_B,
       concept: 1,
       currency: "PES",
       receiver: { doc_type: 99, doc_number: "0", vat_condition: 5, name: "A CONSUMIDOR FINAL", address: "NR" },
-      amounts: { net: amount, total: amount },
+      amounts: { net: Number(amounts.netAmount), vat: Number(amounts.vatAmount), total: amount },
+      vat_items: amounts.vatBreakdown.map(item => ({
+        id: item.aliquotId, base: Number(item.baseAmount), amount: Number(item.vatAmount),
+      })),
       sale_condition: record.saleCondition,
       items: record.items,
     }),

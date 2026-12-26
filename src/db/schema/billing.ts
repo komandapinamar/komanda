@@ -143,7 +143,7 @@ export const billingDocuments = pgTable(
       "billing_documents_authorization_check",
       sql`(${table.pointOfSale} is not null and ${table.documentNumber} is not null) or
         (${table.pointOfSale} is null and ${table.documentNumber} is null and
-         ${table.documentType} = 'factura_c' and ${table.facturaSdk} is not null and
+         ${table.documentType} = 'factura_b' and ${table.facturaSdk} is not null and
          ${table.fiscalStatus} in ('pending_arca', 'rejected_arca'))`,
     ),
     index("billing_documents_tenant_issued_idx").on(

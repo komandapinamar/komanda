@@ -21,7 +21,7 @@ const ctx = { params: Promise.resolve({ tenantId, orderId }) };
 const headers = { Authorization: "Bearer local-test" };
 const url = `https://komanda.test/api/v1/tenants/${tenantId}/orders/${orderId}/invoice`;
 const confirmation = {
-  confirmed: true, expectedOrderId: orderId, invoiceType: "C", docType: "FINAL", expectedTotal: "99.00",
+  confirmed: true, expectedOrderId: orderId, invoiceType: "B", docType: "FINAL", expectedTotal: "99.00", expectedVatAmount: "17.18",
   expectedIssuerCuit: "20111111112", expectedStatus: "ready", environment: "dev",
 };
 
@@ -44,7 +44,7 @@ describe("POS invoice contract", () => {
     expect(manualInvoice).not.toHaveBeenCalled();
   });
 
-  it.each([{}, { expectedOrderId: undefined }, { expectedOrderId: "invalid" }, { confirmed: false }, { invoiceType: "B" }, { docType: "CUIT" }, { orderIds: [orderId] },
+  it.each([{}, { expectedOrderId: undefined }, { expectedOrderId: "invalid" }, { confirmed: false }, { invoiceType: "C" }, { expectedVatAmount: undefined }, { docType: "CUIT" }, { orderIds: [orderId] },
     { total: "1.00" }, { expectedStatus: "approved" }, { issuerCuit: "20111111112" }])("rejects %o", async change => {
     const body = Object.keys(change).length ? { ...confirmation, ...change } : {};
     const response = await POST(new Request(url, { headers, method: "POST", body: JSON.stringify(body) }), ctx);

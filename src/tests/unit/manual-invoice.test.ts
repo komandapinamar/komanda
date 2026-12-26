@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import {
-  fiscalQr, invoiceItems, type InvoiceRecord, validateSale,
+  fiscalQr, invoiceAmounts, invoiceItems, type InvoiceRecord, validateSale,
 } from "@/features/billing/domain/manual-invoice";
 import { billingConfig, requestInvoice } from "@/features/billing/infrastructure/factura-sdk";
 
@@ -13,15 +13,15 @@ const record: InvoiceRecord = {
   environment: "dev", issuerCuit, status: "pending", saleCondition: "Contado",
   items: invoiceItems([{ name: "Café", quantity: 3, lineTotal: "300.00" }], "299.99", "0.01"),
 };
-const request = { token, key, total: "299.99", record, lookup: false };
+const request = { token, key, total: "299.99", amounts: invoiceAmounts("299.99"), record, lookup: false };
 const invoice = {
-  id, issuer: { tax_id: issuerCuit }, invoice_type: 11, idempotency_key: key,
+  id, issuer: { tax_id: issuerCuit }, invoice_type: 6, idempotency_key: key,
   total_amount: 299.99, currency: "PES", status: "approved", number: 48, sales_point: 2,
   cae: "76412345678901", cae_expiration: "2026-12-30", invoice_date: "2026-12-20",
   pdf_url: `https://app.afipsdk.com/api/v1/invoices/${id}/pdf?token=simulated`,
 };
 
-describe("manual Factura C", () => {
+describe("manual Factura B", () => {
   beforeEach(() => {
     vi.stubEnv("KOMANDA_ENV", "test");
     vi.stubEnv("KOMANDA_TEST_MODE", "1");
@@ -53,7 +53,7 @@ describe("manual Factura C", () => {
     expect(() => billingConfig(tenant)).toThrow();
   });
 
-  it("uses the paid total with no itemized VAT or buyer PII and preserves cents", async () => {
+  it("reports the VAT in the discounted total and keeps item prices inclusive without buyer PII", async () => {
     const fetcher = vi.fn().mockResolvedValue(Response.json(invoice));
     vi.stubGlobal("fetch", fetcher);
     expect(await requestInvoice(request)).toMatchObject({ status: "approved", pdfUrl: invoice.pdf_url });
@@ -62,9 +62,11 @@ describe("manual Factura C", () => {
     expect(init.method).toBe("POST");
     expect(init.headers).toMatchObject({ "Idempotency-Key": key, Authorization: `Bearer ${token}` });
     expect(JSON.parse(init.body)).toEqual({
-      sync: true, issuer_cuit: issuerCuit, invoice_type: 11, currency: "PES", concept: 1,
+      sync: true, issuer_cuit: issuerCuit, invoice_type: 6, currency: "PES", concept: 1,
       receiver: { doc_type: 99, doc_number: "0", vat_condition: 5, name: "A CONSUMIDOR FINAL", address: "NR" },
-      amounts: { total: 299.99, net: 299.99 }, sale_condition: "Contado",
+      amounts: { total: 299.99, net: 247.93, vat: 52.06 },
+      vat_items: [{ id: 5, base: 247.93, amount: 52.06 }],
+      sale_condition: "Contado",
       items: [
         { description: "Café", quantity: 1, unit_price: 99.99, subtotal: 99.99 },
         { description: "Café", quantity: 2, unit_price: 100, subtotal: 200 },
@@ -80,6 +82,17 @@ describe("manual Factura C", () => {
       expect(result).not.toHaveProperty("pdfUrl", expect.any(String));
     },
   );
+
+  it.each([
+    ["1210.00", "1000.00", "210.00"],
+    ["149.90", "123.88", "26.02"],
+    ["0.01", "0.01", "0.00"],
+    ["299.99", "247.93", "52.06"],
+  ])("extracts 21 percent VAT from %s without increasing the total", (total, netAmount, vatAmount) => {
+    expect(invoiceAmounts(total)).toEqual({
+      netAmount, vatAmount, vatBreakdown: [{ aliquotId: 5, baseAmount: netAmount, vatAmount }],
+    });
+  });
 
   it("validates line totals and allocates discounts across products", () => {
     const lines = [
@@ -103,7 +116,7 @@ describe("manual Factura C", () => {
   });
 
   it.each([
-    { idempotency_key: "another" }, { total_amount: 1 }, { invoice_type: 6 }, { verification: true },
+    { idempotency_key: "another" }, { total_amount: 1 }, { invoice_type: 11 }, { verification: true },
     { issuer: { tax_id: "20333333334" } }, { cae: "" }, { cae_expiration: "2026-02-30" },
   ])("discards unverified approvals %o", async (change) => {
     vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ ...invoice, ...change })));
@@ -126,7 +139,7 @@ describe("manual Factura C", () => {
     });
     expect(qr).toMatch(/^https:\/\/www\.arca\.gob\.ar\/fe\/qr\/\?p=/);
     expect(JSON.parse(Buffer.from(qr.split("?p=")[1], "base64").toString())).toEqual({
-      ver: 1, cuit: Number(issuerCuit), fecha: "2026-12-20", ptoVta: 2, tipoCmp: 11, nroCmp: 48,
+      ver: 1, cuit: Number(issuerCuit), fecha: "2026-12-20", ptoVta: 2, tipoCmp: 6, nroCmp: 48,
       importe: 299.99, moneda: "PES", ctz: 1, tipoCodAut: "E", codAut: Number(invoice.cae),
     });
   });

@@ -7,24 +7,24 @@ import { appendAuditEvent } from "@/lib/audit/audit.service";
 import type { TenantContext } from "@/lib/tenant-context/types";
 import { ForbiddenRoleError, OrderNotFoundError } from "@/features/orders/application/order-errors";
 import {
-  fiscalQr, invoiceItems, InvoiceError, validateSale, type Confirmation, type InvoiceRecord,
+  fiscalQr, invoiceAmounts, invoiceItems, InvoiceError, validateSale, type Confirmation, type InvoiceRecord,
 } from "../domain/manual-invoice";
 import { billingConfig, requestInvoice } from "../infrastructure/factura-sdk";
 
 type Document = typeof billingDocuments.$inferSelect;
 type Order = typeof tenantOrders.$inferSelect;
 
-function summary(order: Order, issuer: Pick<InvoiceRecord, "environment" | "issuerCuit">) {
+function summary(order: Order, issuer: Pick<InvoiceRecord, "environment" | "issuerCuit">, vatAmount: string) {
   return {
     orderId: order.id, purchaseNumber: String(order.purchaseNumber),
-    total: order.total, currency: order.currency, invoiceType: "C",
+    total: order.total, vatAmount, currency: order.currency, invoiceType: "B",
     environment: issuer.environment, issuerCuit: issuer.issuerCuit,
   };
 }
 
 function view(order: Order, document: Document) {
   const record = document.facturaSdk!;
-  const base = summary(order, record);
+  const base = summary(order, record, document.vatAmount);
   if (record.status !== "approved") {
     if (record.status === "submitting") {
       const interrupted = Date.now() - document.updatedAt.getTime() > 30_000;
@@ -54,7 +54,8 @@ export async function manualInvoice(context: TenantContext, orderId: string, con
   if (context.source !== "administrative" || context.actor.kind !== "user" ||
       !["owner", "admin", "employee"].includes(context.actor.role)) throw new ForbiddenRoleError();
   const { tenantId } = context;
-  if (confirmation && (confirmation.confirmed !== true || confirmation.expectedOrderId !== orderId)) stalePreview();
+  if (confirmation && (confirmation.confirmed !== true || confirmation.invoiceType !== "B" ||
+      confirmation.expectedOrderId !== orderId)) stalePreview();
   const issuer = billingConfig(tenantId);
   const whereOrder = and(eq(tenantOrders.tenantId, tenantId), eq(tenantOrders.id, orderId));
   const whereInvoice = and(eq(billingDocuments.tenantId, tenantId),
@@ -65,9 +66,11 @@ export async function manualInvoice(context: TenantContext, orderId: string, con
     if (!order) throw new OrderNotFoundError();
     const [saved] = await tx.select().from(billingDocuments).where(whereInvoice).for("update");
     const previous = saved?.facturaSdk;
-    if (previous && (previous.issuerCuit !== issuer.issuerCuit || previous.environment !== issuer.environment ||
+    if (previous && (saved.documentType !== "factura_b" ||
+        previous.issuerCuit !== issuer.issuerCuit || previous.environment !== issuer.environment ||
         saved.totalAmount !== order.total)) stalePreview();
-    const current = saved ? view(order, saved) : { ...summary(order, issuer), status: "ready" as const };
+    const amounts = invoiceAmounts(order.total);
+    const current = saved ? view(order, saved) : { ...summary(order, issuer, amounts.vatAmount), status: "ready" as const };
     if (current.status === "approved" || current.status === "rejected" || current.status === "cancelled") {
       return { result: current };
     }
@@ -77,6 +80,7 @@ export async function manualInvoice(context: TenantContext, orderId: string, con
     validateSale(order);
     if (!confirmation) return { result: current };
     if (confirmation.environment !== issuer.environment || confirmation.expectedIssuerCuit !== issuer.issuerCuit ||
+        confirmation.expectedVatAmount !== current.vatAmount ||
         confirmation.expectedTotal !== order.total || confirmation.expectedStatus !== current.status) stalePreview();
 
     const now = new Date();
@@ -97,9 +101,9 @@ export async function manualInvoice(context: TenantContext, orderId: string, con
         saleCondition: { cash: "Contado", mercadopago: "Mercado Pago", posnet: "Tarjeta" }[order.tender],
       };
       [claim] = await tx.insert(billingDocuments).values({
-        tenantId, orderId, locationId: order.locationId, documentType: "factura_c",
+        tenantId, orderId, locationId: order.locationId, documentType: "factura_b",
         pointOfSale: null, documentNumber: null, fiscalStatus: "pending_arca", facturaSdk: record,
-        currency: order.currency, netAmount: order.total, totalAmount: order.total,
+        currency: order.currency, ...amounts, totalAmount: order.total,
         discountAmount: order.discountTotal, customerDocType: "CF", updatedAt: now,
       }).returning();
     }
@@ -114,7 +118,7 @@ export async function manualInvoice(context: TenantContext, orderId: string, con
   const { order, saved, lookup } = action;
   const record = saved.facturaSdk!;
   const result = await requestInvoice({
-    token: issuer.token, key: `komanda:${tenantId}:${order.id}`, total: order.total, record, lookup,
+    token: issuer.token, key: `komanda:${tenantId}:${order.id}`, total: saved.totalAmount, amounts: saved, record, lookup,
   }).catch(() => {
     if (lookup) throw new InvoiceError(502, "INVOICE_LOOKUP_FAILED", "No se pudo consultar la factura.");
     return record.providerId

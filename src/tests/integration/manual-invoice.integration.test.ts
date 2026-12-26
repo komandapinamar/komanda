@@ -22,13 +22,13 @@ databaseTest("only confirms the selected order, serializes double clicks and rec
   vi.stubEnv("AFIPSDK_ENV", "dev");
   const confirmOrder = (expectedOrderId: string) => ({
     expectedOrderId,
-    confirmed: true, invoiceType: "C", docType: "FINAL", expectedIssuerCuit: issuerCuit,
-    environment: "dev", expectedTotal: "149.90", expectedStatus: "ready",
+    confirmed: true, invoiceType: "B", docType: "FINAL", expectedIssuerCuit: issuerCuit,
+    environment: "dev", expectedTotal: "149.90", expectedVatAmount: "26.02", expectedStatus: "ready",
   } as const);
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
   const providerInvoice = (id: string, orderId: string, number: number) => ({
-    id, issuer: { tax_id: issuerCuit }, invoice_type: 11, idempotency_key: `komanda:${tenantId}:${orderId}`,
+    id, issuer: { tax_id: issuerCuit }, invoice_type: 6, idempotency_key: `komanda:${tenantId}:${orderId}`,
     total_amount: 149.90, currency: "PES", status: "approved", number, sales_point: 1,
     cae: "76412345678901", cae_expiration: "2026-12-30", invoice_date: "2026-12-20",
   });
@@ -57,8 +57,10 @@ databaseTest("only confirms the selected order, serializes double clicks and rec
     await expect(manualInvoice(context, selected, { ...confirmation, expectedTotal: "150.00" }))
       .rejects.toMatchObject({ code: "INVOICE_PREVIEW_CHANGED" });
     await expect(manualInvoice(context, ignored, confirmation)).rejects.toMatchObject({ code: "INVOICE_PREVIEW_CHANGED" });
+    await expect(manualInvoice(context, selected, { ...confirmation, expectedVatAmount: "0.00" }))
+      .rejects.toMatchObject({ code: "INVOICE_PREVIEW_CHANGED" });
     expect(await manualInvoice(context, ignored)).toMatchObject({ status: "ready" });
-    expect(await manualInvoice(context, selected)).toMatchObject({ status: "ready", total: "149.90" });
+    expect(await manualInvoice(context, selected)).toMatchObject({ status: "ready", total: "149.90", invoiceType: "B", vatAmount: "26.02" });
     expect(fetcher).not.toHaveBeenCalled();
     expect((await db.query("SELECT * FROM billing_documents WHERE tenant_id=$1", [tenantId])).rows).toEqual([]);
 
@@ -71,8 +73,17 @@ databaseTest("only confirms the selected order, serializes double clicks and rec
     expect(result).toMatchObject({ status: "approved", invoice: { invoiceNumber: 1, cae: first.cae, caeDueDate: "2026-12-30" } });
     expect(await manualInvoice(context, selected, confirmation)).toEqual(result);
     expect(fetcher).toHaveBeenCalledTimes(1);
-    const persisted = await db.query("SELECT order_id,document_type,fiscal_status,vat_amount,net_amount FROM billing_documents WHERE tenant_id=$1", [tenantId]);
-    expect(persisted.rows).toEqual([{ order_id: selected, document_type: "factura_c", fiscal_status: "approved_arca", vat_amount: "0.00", net_amount: "149.90" }]);
+    const persisted = await db.query("SELECT order_id,document_type,fiscal_status,vat_amount,net_amount,vat_breakdown FROM billing_documents WHERE tenant_id=$1", [tenantId]);
+    expect(persisted.rows).toEqual([{
+      order_id: selected, document_type: "factura_b", fiscal_status: "approved_arca",
+      vat_amount: "26.02", net_amount: "123.88",
+      vat_breakdown: [{ aliquotId: 5, baseAmount: "123.88", vatAmount: "26.02" }],
+    }]);
+    expect(JSON.parse(fetcher.mock.calls[0][1].body)).toMatchObject({
+      invoice_type: 6, amounts: { net: 123.88, vat: 26.02, total: 149.9 },
+      vat_items: [{ id: 5, base: 123.88, amount: 26.02 }],
+      items: [{ description: "Tostado", subtotal: 149.9, unit_price: 149.9, quantity: 1 }],
+    });
 
     fetcher.mockRejectedValueOnce(new Error("timeout"));
     expect(await manualInvoice(context, timeout, confirmOrder(timeout))).toMatchObject({ status: "uncertain" });
