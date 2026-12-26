@@ -70,6 +70,7 @@ export class DatabaseSessionRepository implements SessionRepository {
         if (!user) return null;
         return {
           sessionId: session.id,
+          client: typeof session.metadata.client === "string" ? session.metadata.client : undefined,
           userId: user.id,
           email: user.email,
           username: user.username,

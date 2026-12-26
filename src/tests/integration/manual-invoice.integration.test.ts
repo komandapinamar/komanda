@@ -20,10 +20,11 @@ databaseTest("only confirms the selected order, serializes double clicks and rec
   vi.stubEnv("AFIPSDK_ACCESS_TOKEN", "fsk_dev_simulated");
   vi.stubEnv("AFIPSDK_CUIT", issuerCuit);
   vi.stubEnv("AFIPSDK_ENV", "dev");
-  const confirmation = {
+  const confirmOrder = (expectedOrderId: string) => ({
+    expectedOrderId,
     confirmed: true, invoiceType: "C", docType: "FINAL", expectedIssuerCuit: issuerCuit,
     environment: "dev", expectedTotal: "149.90", expectedStatus: "ready",
-  } as const;
+  } as const);
   const fetcher = vi.fn();
   vi.stubGlobal("fetch", fetcher);
   const providerInvoice = (id: string, orderId: string, number: number) => ({
@@ -47,13 +48,15 @@ databaseTest("only confirms the selected order, serializes double clicks and rec
        SELECT tenant_id,id,'Tostado',1,150,150 FROM orders WHERE tenant_id=$1`, [tenantId]);
     const [selected, ignored, timeout, pending, rejected, unpaid] = orders.rows.map(row => row.id);
     await db.query("UPDATE orders SET payment_status='pending' WHERE id=$1", [unpaid]);
+    const confirmation = confirmOrder(selected);
     const otherTenant = createVerifiedTenantContext({ ...context, tenantId: randomUUID() });
     await expect(manualInvoice(otherTenant, selected, confirmation)).rejects.toMatchObject({ status: 404 });
     const worker = createVerifiedTenantContext({ ...context, actor: { kind: "system", process: "payments" } });
     await expect(manualInvoice(worker, selected, confirmation)).rejects.toMatchObject({ code: "FORBIDDEN_ROLE" });
-    await expect(manualInvoice(context, unpaid, confirmation)).rejects.toMatchObject({ code: "ORDER_NOT_BILLABLE" });
+    await expect(manualInvoice(context, unpaid, confirmOrder(unpaid))).rejects.toMatchObject({ code: "ORDER_NOT_BILLABLE" });
     await expect(manualInvoice(context, selected, { ...confirmation, expectedTotal: "150.00" }))
       .rejects.toMatchObject({ code: "INVOICE_PREVIEW_CHANGED" });
+    await expect(manualInvoice(context, ignored, confirmation)).rejects.toMatchObject({ code: "INVOICE_PREVIEW_CHANGED" });
     expect(await manualInvoice(context, ignored)).toMatchObject({ status: "ready" });
     expect(await manualInvoice(context, selected)).toMatchObject({ status: "ready", total: "149.90" });
     expect(fetcher).not.toHaveBeenCalled();
@@ -72,12 +75,12 @@ databaseTest("only confirms the selected order, serializes double clicks and rec
     expect(persisted.rows).toEqual([{ order_id: selected, document_type: "factura_c", fiscal_status: "approved_arca", vat_amount: "0.00", net_amount: "149.90" }]);
 
     fetcher.mockRejectedValueOnce(new Error("timeout"));
-    expect(await manualInvoice(context, timeout, confirmation)).toMatchObject({ status: "uncertain" });
+    expect(await manualInvoice(context, timeout, confirmOrder(timeout))).toMatchObject({ status: "uncertain" });
     expect(await manualInvoice(context, timeout)).toMatchObject({ status: "uncertain" });
-    await expect(manualInvoice(context, timeout, confirmation)).rejects.toMatchObject({ code: "INVOICE_PREVIEW_CHANGED" });
+    await expect(manualInvoice(context, timeout, confirmOrder(timeout))).rejects.toMatchObject({ code: "INVOICE_PREVIEW_CHANGED" });
     expect(fetcher).toHaveBeenCalledTimes(2);
     fetcher.mockResolvedValueOnce(Response.json(providerInvoice(randomUUID(), timeout, 2)));
-    expect(await manualInvoice(context, timeout, { ...confirmation, expectedStatus: "uncertain" })).toMatchObject({ status: "approved" });
+    expect(await manualInvoice(context, timeout, { ...confirmOrder(timeout), expectedStatus: "uncertain" })).toMatchObject({ status: "approved" });
     const [, original, retry] = fetcher.mock.calls;
     expect(original[1].headers["Idempotency-Key"]).toBe(`komanda:${tenantId}:${timeout}`);
     expect(retry[1].headers).toEqual(original[1].headers);
@@ -85,14 +88,14 @@ databaseTest("only confirms the selected order, serializes double clicks and rec
 
     const queued = providerInvoice(randomUUID(), pending, 3);
     fetcher.mockResolvedValueOnce(Response.json({ ...queued, status: "queued" }, { status: 202 }));
-    expect(await manualInvoice(context, pending, confirmation)).toMatchObject({ status: "pending" });
+    expect(await manualInvoice(context, pending, confirmOrder(pending))).toMatchObject({ status: "pending" });
     fetcher.mockResolvedValueOnce(Response.json(queued));
     expect(await manualInvoice(context, pending)).toMatchObject({ status: "approved" });
     expect(fetcher.mock.calls.at(-1)?.[1].method).toBe("GET");
 
     fetcher.mockResolvedValueOnce(Response.json({ ...providerInvoice(randomUUID(), rejected, 4), status: "rejected" }));
-    expect(await manualInvoice(context, rejected, confirmation)).toMatchObject({ status: "rejected" });
-    expect(await manualInvoice(context, rejected, confirmation)).toMatchObject({ status: "rejected" });
+    expect(await manualInvoice(context, rejected, confirmOrder(rejected))).toMatchObject({ status: "rejected" });
+    expect(await manualInvoice(context, rejected, confirmOrder(rejected))).toMatchObject({ status: "rejected" });
     expect(fetcher).toHaveBeenCalledTimes(6);
     expect((await db.query("SELECT * FROM billing_documents WHERE order_id=$1", [ignored])).rowCount).toBe(0);
     expect((await db.query("SELECT * FROM audit_events WHERE tenant_id=$1 AND action='order.invoice.confirm' AND actor_user_id=$2",

@@ -2,6 +2,7 @@ import { z } from "zod";
 
 export const invoiceConfirmation = z.strictObject({
   confirmed: z.literal(true),
+  expectedOrderId: z.uuid().toLowerCase(),
   invoiceType: z.literal("C"),
   docType: z.literal("FINAL"),
   expectedTotal: z.string().regex(/^\d+\.\d{2}$/),

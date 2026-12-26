@@ -37,7 +37,7 @@ const authorization = z.object({
   invoice_date: z.iso.date(),
   cae: z.string().regex(/^\d{14}$/),
   cae_expiration: z.iso.date(),
-  pdf_url: z.url().nullish(),
+  pdf_url: z.url().optional().catch(undefined),
 });
 
 type Request = {
@@ -89,7 +89,7 @@ export async function requestInvoice({ token, key, total, record, lookup }: Requ
   const approved = authorization.parse(raw);
   const pdf = approved.pdf_url && new URL(approved.pdf_url);
   const pdfUrl = pdf && pdf.origin === "https://app.afipsdk.com" &&
-    pdf.pathname === `/api/v1/invoices/${result.id}/pdf` && !pdf.username && !pdf.password
+    pdf.pathname === `/api/v1/invoices/${result.id}/pdf` && !pdf.username && !pdf.password && pdf.searchParams.get("token")
     ? pdf.href : undefined;
   return { status, providerId: result.id, approved, pdfUrl } as const;
 }

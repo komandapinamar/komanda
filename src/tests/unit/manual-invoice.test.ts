@@ -72,6 +72,15 @@ describe("manual Factura C", () => {
     });
   });
 
+  it.each([null, "invalid", "https://untrusted.test/pdf", `https://app.afipsdk.com/api/v1/invoices/${id}/pdf`])(
+    "preserves the authorization without exposing an invalid PDF link %s", async (pdf_url) => {
+      vi.stubGlobal("fetch", vi.fn().mockResolvedValue(Response.json({ ...invoice, pdf_url })));
+      const result = await requestInvoice(request);
+      expect(result).toMatchObject({ status: "approved", approved: { cae: invoice.cae } });
+      expect(result).not.toHaveProperty("pdfUrl", expect.any(String));
+    },
+  );
+
   it("validates line totals and allocates discounts across products", () => {
     const lines = [
       { name: "Pan", quantity: 1, lineTotal: "33.00" },

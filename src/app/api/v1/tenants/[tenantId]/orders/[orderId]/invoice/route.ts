@@ -19,7 +19,7 @@ async function handle(request: Request, route: RouteContext, issue: boolean) {
     if (!bearerToken(request)) {
       return problemResponse({ status: 401, title: "Unauthorized", code: "INVALID_SESSION", correlationId });
     }
-    const context = await administrativeTenantContext(request, tenantId.toLowerCase(), correlationId);
+    const context = await administrativeTenantContext(request, tenantId.toLowerCase(), correlationId, "android");
     const confirmation = issue ? invoiceConfirmation.parse(await request.json().catch(() => null)) : undefined;
     const data = await manualInvoice(context, orderId.toLowerCase(), confirmation);
     return Response.json(data, { headers: { "Cache-Control": "no-store", "X-Correlation-Id": correlationId } });

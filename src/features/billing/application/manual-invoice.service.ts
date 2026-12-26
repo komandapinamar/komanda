@@ -54,6 +54,7 @@ export async function manualInvoice(context: TenantContext, orderId: string, con
   if (context.source !== "administrative" || context.actor.kind !== "user" ||
       !["owner", "admin", "employee"].includes(context.actor.role)) throw new ForbiddenRoleError();
   const { tenantId } = context;
+  if (confirmation && (confirmation.confirmed !== true || confirmation.expectedOrderId !== orderId)) stalePreview();
   const issuer = billingConfig(tenantId);
   const whereOrder = and(eq(tenantOrders.tenantId, tenantId), eq(tenantOrders.id, orderId));
   const whereInvoice = and(eq(billingDocuments.tenantId, tenantId),
