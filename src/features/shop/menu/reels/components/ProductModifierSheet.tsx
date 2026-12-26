@@ -213,7 +213,10 @@ export default function ProductModifierSheet({
           </button>
         </header>
 
-        <div className="min-h-0 space-y-6 overflow-y-auto overscroll-contain">
+        <div
+          data-testid="modifier-groups"
+          className="min-h-0 space-y-6 overflow-y-auto overscroll-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        >
           {groups.map(group => {
             const current = selectedOptions[group.id] ?? [];
             const min = groupMinSelect(group);

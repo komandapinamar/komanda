@@ -55,6 +55,9 @@ test("creates, extends and publishes a sauce group and lets customers combine tw
   await page.goto("/order");
   await page.getByTestId("action-btn-add").first().click();
   const sheet = page.getByTestId("product-modifier-sheet");
+  const groups = sheet.getByTestId("modifier-groups");
+  await expect(groups).toHaveCSS("overflow-y", "auto");
+  await expect(groups).toHaveCSS("scrollbar-width", "none");
   await sheet.getByText("Alioli").click();
   await sheet.getByText("Barbacoa").click();
   const choices = sheet.getByTestId(/^modifier-option-/);
