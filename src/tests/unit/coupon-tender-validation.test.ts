@@ -127,17 +127,6 @@ describe("Story 4.2: Coupon tender validation", () => {
   ];
 
   describe("Discount engine", () => {
-    it("rejects cash coupon when tender is posnet", () => {
-      const result = evaluateCouponEligibility(
-        cashCoupon,
-        500000,
-        fixedNow,
-        "posnet",
-      );
-      expect(result.isEligible).toBe(false);
-      expect(result.ineligibilityReason).toBe("COUPON_TENDER_MISMATCH");
-    });
-
     it("rejects cash coupon when tender is mercadopago", () => {
       const result = evaluateCouponEligibility(
         cashCoupon,
@@ -168,13 +157,13 @@ describe("Story 4.2: Coupon tender validation", () => {
       expect(result.isEligible).toBe(true);
     });
 
-    it("admits universal coupon on any digital tender", () => {
+    it("admits universal coupon on Mercado Pago and cash", () => {
       expect(
         evaluateCouponEligibility(allCoupon, 500000, fixedNow, "mercadopago")
           .isEligible,
       ).toBe(true);
       expect(
-        evaluateCouponEligibility(allCoupon, 500000, fixedNow, "posnet")
+        evaluateCouponEligibility(allCoupon, 500000, fixedNow, "cash")
           .isEligible,
       ).toBe(true);
     });

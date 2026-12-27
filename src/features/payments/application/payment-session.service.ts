@@ -26,12 +26,8 @@ import {
 import { IdempotencyService } from "@/lib/idempotency/idempotency.service";
 import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
 import { normalizeWhatsAppRecipient } from "@/features/orders/domain/whatsapp-consent";
-import {
-  OrderSchedulingError,
-  validateScheduledPickupTime,
-} from "@/features/orders/domain/order-scheduling";
-import type { MercadoPagoTokens } from "@/features/payments/infrastructure/mercadopago-oauth.client";
-
+import { validateScheduledPickupTime } from "@/features/orders/domain/order-scheduling";
+import { InvalidOwnerAccountError } from "@/features/payments/infrastructure/mercadopago-owner";
 import { isDeployedEnvironment } from "@/lib/config/environment";
 
 export class PaymentSessionCartUnavailableError extends Error {}
@@ -88,7 +84,7 @@ type PreparedPaymentSession =
       attemptId: string;
       integrationAccountId: string;
       webhookRoutingKey: string;
-      tokens: MercadoPagoTokens;
+      tokens: { accessToken: string };
       idempotencyRecordId: string;
     };
 
@@ -612,6 +608,15 @@ export class PaymentSessionService {
           },
         );
 
+        let tokens;
+        try {
+          tokens = integrations.decryptTokens(account);
+        } catch (error) {
+          if (error instanceof InvalidOwnerAccountError) {
+            throw new PaymentSessionProviderUnavailableError("Mercado Pago is not available.");
+          }
+          throw error;
+        }
         let attempt;
         try {
           attempt = await integrations.createPaymentAttempt({
@@ -639,7 +644,7 @@ export class PaymentSessionService {
           attemptId: attempt.id,
           integrationAccountId: account.id,
           webhookRoutingKey: account.webhookRoutingKey,
-          tokens: integrations.decryptTokens(account),
+          tokens,
           idempotencyRecordId: claim.recordId,
         };
       },

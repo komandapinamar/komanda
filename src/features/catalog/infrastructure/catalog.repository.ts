@@ -33,6 +33,38 @@ export class CatalogRepository {
     return snapshot?.entitlements.catalog_management === true;
   }
 
+  async reorder(entries: { id: string; version: number }[], categoryId?: string) {
+    const table = categoryId ? catalogItems : catalogCategories;
+    const scope = and(
+      eq(table.tenantId, this.tenantId),
+      ne(table.status, "archived"),
+      categoryId ? eq(catalogItems.categoryId, categoryId) : undefined,
+    );
+    // Lock in stable order so two simultaneous drops cannot interleave.
+    const current = await this.transaction
+      .select({ id: table.id, version: table.version, sortOrder: table.sortOrder })
+      .from(table).where(scope).orderBy(asc(table.id)).for("update");
+    const byId = new Map(current.map(row => [row.id, row]));
+    if (entries.length !== current.length ||
+        entries.some(row => byId.get(row.id)?.version !== row.version)) return null;
+
+    const ordered = entries.map(({ id, version }, sortOrder) => ({
+      id, sortOrder, version: byId.get(id)?.sortOrder === sortOrder ? version : version + 1,
+    }));
+    const changes = ordered.filter((row, index) => row.version !== entries[index].version);
+    if (changes.length) {
+      const positions = sql.join(changes.map(row => sql`when ${row.id}::uuid then ${row.sortOrder}::integer`), sql` `);
+      await this.transaction.update(table)
+        .set({
+          sortOrder: sql`case ${table.id} ${positions} end`,
+          version: sql`${table.version} + 1`,
+          updatedAt: new Date(),
+        })
+        .where(and(scope, inArray(table.id, changes.map(row => row.id))));
+    }
+    return ordered;
+  }
+
   listCategories() {
     return this.transaction
       .select()
@@ -111,6 +143,16 @@ export class CatalogRepository {
         ),
       );
     return Number(items?.value ?? 0) + Number(combos?.value ?? 0);
+  }
+
+  listOptionImages(ids: string[]) {
+    return this.transaction
+      .select({ id: mediaAssets.id, mimeType: mediaAssets.mimeType, publicUrl: mediaAssets.publicUrl })
+      .from(mediaAssets)
+      .where(and(
+        eq(mediaAssets.tenantId, this.tenantId), eq(mediaAssets.status, "ready"),
+        inArray(mediaAssets.id, ids),
+      ));
   }
 
   async findMedia(id: string | null | undefined) {
@@ -201,13 +243,23 @@ export class CatalogRepository {
       );
   }
 
+  private nextItemPosition(categoryId: string) {
+    return sql<number>`(select coalesce(max(sort_order), -1) + 1
+      from ${catalogItems}
+      where tenant_id = ${this.tenantId} and category_id = ${categoryId} and status <> 'archived')`;
+  }
+
   async createItem(
     values: Omit<typeof catalogItems.$inferInsert, "tenantId">,
     addonGroupIds: string[],
   ) {
     const [item] = await this.transaction
       .insert(catalogItems)
-      .values({ ...values, tenantId: this.tenantId })
+      .values({
+        ...values,
+        tenantId: this.tenantId,
+        sortOrder: values.sortOrder ?? this.nextItemPosition(values.categoryId),
+      })
       .returning();
     if (addonGroupIds.length > 0) {
       await this.transaction.insert(itemAddonGroups).values(
@@ -227,11 +279,13 @@ export class CatalogRepository {
     version: number,
     values: Partial<typeof catalogItems.$inferInsert>,
     addonGroupIds?: string[],
+    movedToCategory?: string,
   ) {
     const [item] = await this.transaction
       .update(catalogItems)
       .set({
         ...values,
+        ...(movedToCategory && values.sortOrder == null ? { sortOrder: this.nextItemPosition(movedToCategory) } : {}),
         version: sql`${catalogItems.version} + 1`,
         updatedAt: new Date(),
       })
@@ -514,7 +568,7 @@ export class CatalogRepository {
 
   async listAddonGroupsWithOptions() {
     const rows = await this.transaction
-      .select({ group: addonGroups, option: addonOptions })
+      .select({ group: addonGroups, option: addonOptions, imageUrl: mediaAssets.publicUrl })
       .from(addonGroups)
       .leftJoin(
         addonOptions,
@@ -524,17 +578,22 @@ export class CatalogRepository {
           ne(addonOptions.status, "archived"),
         ),
       )
+      .leftJoin(mediaAssets, and(
+        eq(mediaAssets.tenantId, addonOptions.tenantId),
+        eq(mediaAssets.id, addonOptions.imageAssetId),
+        eq(mediaAssets.status, "ready"),
+      ))
       .where(eq(addonGroups.tenantId, this.tenantId))
       .orderBy(
         asc(addonGroups.sortOrder), asc(addonGroups.name), asc(addonGroups.id),
         asc(addonOptions.sortOrder), asc(addonOptions.name),
       );
     const groups = new Map<string, typeof addonGroups.$inferSelect & {
-      options: Array<typeof addonOptions.$inferSelect>;
+      options: Array<typeof addonOptions.$inferSelect & { imageUrl: string | null }>;
     }>();
-    for (const { group, option } of rows) {
+    for (const { group, option, imageUrl } of rows) {
       const entry = groups.get(group.id) ?? { ...group, options: [] };
-      if (option) entry.options.push(option);
+      if (option) entry.options.push({ ...option, imageUrl });
       groups.set(group.id, entry);
     }
     return [...groups.values()];

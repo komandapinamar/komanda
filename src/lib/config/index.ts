@@ -194,6 +194,12 @@ const identity = {
 } satisfies Record<string, VariableSpec>;
 
 const payments = {
+  MERCADOPAGO_OWNER_TENANT_ID: { description: "UUID del negocio que puede cobrar con la cuenta de la aplicación." },
+  MERCADOPAGO_OWNER_SELLER_ID: { description: "ID del vendedor titular de la aplicación." },
+  MERCADOPAGO_OWNER_ACCESS_TOKEN: {
+    secret: true,
+    description: "Access Token de la cuenta titular de Mercado Pago.",
+  },
   MERCADOPAGO_CLIENT_ID: { description: "Client ID de Mercado Pago." },
   MERCADOPAGO_CLIENT_SECRET: {
     secret: true,
@@ -210,7 +216,9 @@ const payments = {
     secret: true,
     description: "Token de AFIP SDK.",
   },
-  AFIPSDK_CUIT: { description: "CUIT emisor para AFIP." },
+  AFIPSDK_CUIT: { description: "CUIT emisor para Factura SDK." },
+  AFIPSDK_TENANT_ID: { description: "Único comercio habilitado para facturar desde el POS." },
+  AFIPSDK_ENV: { description: "Ambiente de Factura SDK (dev o prod)." },
 } satisfies Record<string, VariableSpec>;
 
 const messaging = {
@@ -332,6 +340,12 @@ function samplingRatio(): number {
 export const config = {
   environment: (): Environment => resolveEnvironment(),
   isProduction: () => resolveEnvironment() === "prod",
+  facturaSdk: () => ({
+    environment: optional("AFIPSDK_ENV"),
+    allowedTenant: optional("AFIPSDK_TENANT_ID")?.toLowerCase(),
+    issuerCuit: optional("AFIPSDK_CUIT"),
+    token: optional("AFIPSDK_ACCESS_TOKEN"),
+  }),
   core: {
     publicBaseUrl: () => optional("KOMANDA_PUBLIC_BASE_URL"),
     coreUrl: () => optional("KOMANDA_CORE_URL"),

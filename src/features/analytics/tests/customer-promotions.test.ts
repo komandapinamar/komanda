@@ -1,5 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 
+vi.mock("../infrastructure/analytics-collection", async (importOriginal) => ({
+  ...await importOriginal<typeof import("../infrastructure/analytics-collection")>(),
+  analyticsState: async () => ({ analyticsPaused: false }),
+}));
+
 vi.mock("@/db/tenant-transaction", () => ({
   withTenantTransaction: vi.fn(
     async (_context: unknown, callback: (tx: unknown) => Promise<unknown>) => {
@@ -592,6 +597,7 @@ describe("Customer Recurrence & Promotions Analytics (Pista 3)", () => {
       vi.spyOn(BillingRepository.prototype, "getRevenueTimeline").mockResolvedValueOnce([]);
       vi.spyOn(BillingRepository.prototype, "getTopSellingProducts").mockResolvedValue([]);
       vi.spyOn(AnalyticsRepository.prototype, "getFinancialSummary").mockResolvedValueOnce({
+        tenderBreakdown: [],
         totalRevenue: "0.00",
         subtotal: "0.00",
         totalDiscounts: "0.00",

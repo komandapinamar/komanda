@@ -14,6 +14,14 @@ import {
 } from "@/features/shop/menu/reels/hooks/useReelsMediaLifecycle";
 import type { Category, MenuItem } from "@/types/types";
 
+vi.mock("next/navigation", () => ({
+  useRouter: () => ({
+    push: vi.fn(),
+    replace: vi.fn(),
+    refresh: vi.fn(),
+  }),
+}));
+
 const mockCategory1: Category = {
   documentId: "cat-burgers",
   name: "Burgers",
@@ -52,7 +60,7 @@ const mockItemWithoutVideo: MenuItem = {
 
 describe("Reels Immersive Feed Components (Epic 2)", () => {
   describe("ReelFeedContainer (Story 2.1)", () => {
-    it("renders with 100dvh height and scroll-snap-type: y mandatory for mobile", () => {
+    it("fills the visible frame and snaps one reel at a time", () => {
       const html = renderToStaticMarkup(
         React.createElement(
           ReelFeedContainer,
@@ -62,22 +70,22 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
       );
 
       expect(html).toContain('data-testid="reel-feed-container"');
-      expect(html).toContain("h-[100dvh]");
+      expect(html).toContain("h-full");
       expect(html).toContain("overflow-y-scroll");
       expect(html).toContain("scroll-snap-type:y mandatory");
     });
 
-    it("applies max-w-md responsive framing on desktop screens", () => {
+    it("sizes the menu once, including the feed and floating controls", () => {
       const html = renderToStaticMarkup(
-        React.createElement(
-          ReelFeedContainer,
-          null,
-          React.createElement("div", null, "Child 1")
-        )
+        React.createElement(ReelsMenuView, {
+          categories: [mockCategory1],
+          items: [mockItemWithVideo],
+        })
       );
 
-      expect(html).toContain("md:max-w-md");
-      expect(html).toContain("md:h-[92vh]");
+      expect(html).toContain("height:min(100dvh, calc(100% - 0px))");
+      expect(html.match(/100dvh/g)).toHaveLength(1);
+      expect(html).toContain('data-testid="floating-cart-bar"');
     });
   });
 
@@ -97,10 +105,12 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
       expect(html).toContain("muted");
       expect(html.toLowerCase()).toContain("playsinline");
       expect(html).toContain("loop");
-      expect(html).not.toContain('data-testid="reel-blur-backdrop"');
+      expect(html).toContain("object-cover");
+      expect(html).toContain("object-center");
+      expect(html).not.toContain("<img");
     });
 
-    it("renders blur backdrop with 24px blur and sharp object-contain image when videoUrl is absent", () => {
+    it("fills the reel with one centered image without blurred side bands", () => {
       const html = renderToStaticMarkup(
         React.createElement(ReelMedia, {
           image: mockItemWithoutVideo.image,
@@ -109,12 +119,31 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
         })
       );
 
-      expect(html).toContain('data-testid="reel-blur-backdrop"');
+      expect(html.match(/<img\b/g)).toHaveLength(1);
       expect(html).not.toContain('data-testid="reel-video"');
-      expect(html).toContain("blur(24px)");
-      expect(html).toContain("brightness(0.45)");
-      expect(html).toContain("object-contain");
+      expect(html).toContain("object-cover");
+      expect(html).toContain("object-center");
+      expect(html).not.toContain("object-contain");
       expect(html).toContain(`alt="${mockItemWithoutVideo.name}"`);
+    });
+
+    it("crops both photos and videos to their own cells in a combo", () => {
+      const html = renderToStaticMarkup(
+        React.createElement(ReelMedia, {
+          image: "",
+          alt: "Combo",
+          comboMedia: [mockItemWithVideo, mockItemWithoutVideo].map((item) => ({
+            itemId: item.documentId,
+            name: item.name,
+            quantity: 1,
+            image: item.image,
+            videoUrl: item.videoUrl ?? null,
+          })),
+        })
+      );
+
+      expect(html).toMatch(/<video\b[^>]*object-cover/);
+      expect(html).toMatch(/<img\b[^>]*object-cover/);
     });
   });
 
@@ -157,7 +186,7 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
       expect(html).toContain("14.500");
     });
 
-    it("renders scrim-bottom gradient with height of at least 340px", () => {
+    it("limits the bottom gradient on short screens", () => {
       const html = renderToStaticMarkup(
         React.createElement(ReelOverlay, {
           price: 5000,
@@ -167,7 +196,7 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
       );
 
       expect(html).toContain('data-testid="reel-scrim-bottom"');
-      expect(html).toContain("min-h-[340px]");
+      expect(html).toContain("h-[min(380px,66%)]");
     });
   });
 
@@ -231,7 +260,7 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
   });
 
   describe("ReelItem Component Composition", () => {
-    it("renders 100dvh container with scroll-snap-align: start and ARIA semantics", () => {
+    it("fills the feed with scroll-snap-align: start and ARIA semantics", () => {
       const html = renderToStaticMarkup(
         React.createElement(ReelItem, {
           item: mockItemWithVideo,
@@ -244,7 +273,7 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
       expect(html).toContain(
         `aria-label="Plato: ${mockItemWithVideo.name}, Precio: $${mockItemWithVideo.price}"`
       );
-      expect(html).toContain("h-[100dvh]");
+      expect(html).toContain("h-full");
       expect(html).toContain("scroll-snap-align:start");
       expect(html).toContain(`data-id="${mockItemWithVideo.documentId}"`);
       expect(html).toContain(`data-category-id="${mockCategory1.documentId}"`);
@@ -402,4 +431,22 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
       expect(mockDisconnect).toHaveBeenCalled();
     });
   });
+});
+
+it("hides the whole lower overlay and disables its controls during a media hold", () => {
+  const render = (hiddenForMedia: boolean) => renderToStaticMarkup(
+    React.createElement(ReelOverlay, {
+      price: 100,
+      title: "Papas",
+      hiddenForMedia,
+      actionRailSlot: React.createElement("button", null, "Agregar"),
+    }),
+  );
+  const held = render(true);
+  expect(held).toContain("opacity-0");
+  expect(held).toContain('inert=""');
+  expect(held).toContain("Agregar");
+  const restored = render(false);
+  expect(restored).toContain("opacity-100");
+  expect(restored).not.toContain('inert=""');
 });

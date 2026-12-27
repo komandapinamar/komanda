@@ -1,15 +1,12 @@
 import bcrypt from "bcrypt";
 import { z } from "zod";
+import { InvalidCredentialsError, SessionService } from "@/features/identity/application/session.service";
+import { operatorLoginSchema } from "@/features/identity/domain/credentials";
 import { DatabaseSessionRepository } from "@/features/identity/infrastructure/session.repository";
 import { correlationIdFromRequest } from "@/lib/observability/request-context";
 import { problemResponse } from "@/lib/http/problem";
 
-const verifyStaffSchema = z
-  .object({
-    email: z.string().email().max(320),
-    password: z.string().min(1).max(128),
-  })
-  .strict();
+const verifyStaffSchema = operatorLoginSchema(1);
 
 type RouteContext = { params: Promise<{ tenantId: string }> };
 
@@ -21,28 +18,10 @@ export async function POST(request: Request, route: RouteContext) {
     const body = verifyStaffSchema.parse(await request.json());
     const repo = new DatabaseSessionRepository();
 
-    const credential = await repo.findCredentialByEmail(body.email.toLowerCase().trim());
-    if (!credential?.passwordHash || credential.status !== "active") {
-      return problemResponse({
-        status: 401,
-        title: "Unauthorized",
-        code: "INVALID_CREDENTIALS",
-        correlationId,
-      });
-    }
-
-    const passwordValid = await bcrypt.compare(body.password, credential.passwordHash);
-    if (!passwordValid) {
-      return problemResponse({
-        status: 401,
-        title: "Unauthorized",
-        code: "INVALID_CREDENTIALS",
-        correlationId,
-      });
-    }
+    const userId = await new SessionService(repo, bcrypt.compare).verifyCredentials(body);
 
     // Verify active membership in this specific tenant
-    const membership = await repo.findLiveMembership(credential.userId, tenantId);
+    const membership = await repo.findLiveMembership(userId, tenantId);
     if (!membership || membership.status !== "active") {
       return problemResponse({
         status: 403,
@@ -70,7 +49,7 @@ export async function POST(request: Request, route: RouteContext) {
     return Response.json(
       {
         authorized: true,
-        userId: credential.userId,
+        userId,
         role: membership.role,
       },
       {
@@ -79,6 +58,14 @@ export async function POST(request: Request, route: RouteContext) {
       },
     );
   } catch (error) {
+    if (error instanceof InvalidCredentialsError) {
+      return problemResponse({
+        status: 401,
+        title: "Unauthorized",
+        code: "INVALID_CREDENTIALS",
+        correlationId,
+      });
+    }
     if (error instanceof z.ZodError) {
       return problemResponse({
         status: 422,

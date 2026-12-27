@@ -6,6 +6,7 @@ import {
   MercadoPagoOAuthStateError,
 } from "@/features/payments/application/integration.service";
 import { MercadoPagoAuthorizationError, MercadoPagoDependencyError } from "@/features/payments/infrastructure/mercadopago-oauth.client";
+import { InvalidOwnerAccountError } from "@/features/payments/infrastructure/mercadopago-owner";
 import { TenantAccessDeniedError } from "@/features/identity/application/session.service";
 import { nonDisclosingNotFound, problemResponse } from "@/lib/http/problem";
 import {
@@ -40,6 +41,15 @@ export function integrationErrorResponse(error: unknown, correlationId: string) 
     (error instanceof Error && error.message === "INVALID_SESSION")
   ) {
     return nonDisclosingNotFound(correlationId);
+  }
+
+  if (error instanceof InvalidOwnerAccountError) {
+    return problemResponse({
+      status: 422,
+      title: "Mercado Pago account verification failed",
+      code: "MERCADO_PAGO_OWNER_INVALID",
+      correlationId,
+    });
   }
 
   if (error instanceof MercadoPagoAccountAlreadyLinkedError) {

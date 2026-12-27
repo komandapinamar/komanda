@@ -29,6 +29,8 @@ const ERROR_MESSAGES: Record<string, string> = {
 };
 
 const CONFLICT_DETAILS: Record<string, string> = {
+  "Invalid add-on image.": "La foto del adicional no está disponible. Volvé a subirla.",
+  "Catalog order conflict.": "La carta cambió. Revisá el orden actualizado y volvé a intentar.",
   "Item category must be active.":
     "Publicá la categoría antes de publicar este producto.",
   "Item media must be ready.":

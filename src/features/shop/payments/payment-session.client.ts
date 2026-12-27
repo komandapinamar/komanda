@@ -40,7 +40,11 @@ export async function createPaymentSession(
         "Idempotency-Key": crypto.randomUUID(),
       },
       body: JSON.stringify({
-        customer: payload.customer,
+        customer: {
+          name: payload.customer.name,
+          email: payload.customer.email,
+          phone: payload.customer.phone,
+        },
         notes: payload.notes,
         ...(payload.scheduledFor ? { scheduledFor: payload.scheduledFor } : {}),
         cartVersion: payload.cartVersion,

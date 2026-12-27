@@ -184,9 +184,21 @@ async function withOwnerClient<T>(operation: (client: PoolClient) => Promise<T>)
   }
 }
 
+export function createOptionMedia(tenantId: string, mimeType = "image/png", status = "ready") {
+  return withOwnerClient(async client => {
+    const id = randomUUID();
+    await client.query(
+      `insert into media_assets (id, tenant_id, storage_key, public_url, checksum_sha256, mime_type, byte_size, status)
+       values ($1, $2, $3, '/images/mercado-pago.png', repeat('a', 64), $4, 1, $5)`,
+      [id, tenantId, `test/${id}`, mimeType, status],
+    );
+    return id;
+  });
+}
+
 export function setTenantOperational(
   tenantId: string,
-  options: { active?: boolean; printing?: boolean } = {},
+  options: { active?: boolean; printing?: boolean; menuTheme?: "classic" | "reels" } = {},
 ) {
   return withOwnerClient(async (client) => {
     await client.query(
@@ -199,9 +211,10 @@ export function setTenantOperational(
     );
     await client.query(
       `update tenant_settings
-       set sales_enabled = $2, printing_enabled = $3, updated_at = now()
+       set sales_enabled = $2, printing_enabled = $3,
+           menu_theme = coalesce($4, menu_theme), updated_at = now()
        where tenant_id = $1`,
-      [tenantId, options.active !== false, options.printing === true],
+      [tenantId, options.active !== false, options.printing === true, options.menuTheme ?? null],
     );
   });
 }

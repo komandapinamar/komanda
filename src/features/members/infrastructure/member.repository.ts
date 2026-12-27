@@ -5,13 +5,11 @@ import { tenantMemberships, users } from "@/db/schema";
 import type { TenantTransaction } from "@/db/tenant-transaction";
 import type { MemberOutput } from "@/features/members/domain/member.schemas";
 
-export type MembershipWithUser = {
-  id: string;
-  userId: string;
-  email: string;
-  role: "owner" | "admin" | "employee";
-  status: "active" | "revoked";
-  createdAt: Date;
+const membershipFields = {
+  id: tenantMemberships.id,
+  role: tenantMemberships.role,
+  status: tenantMemberships.status,
+  createdAt: tenantMemberships.createdAt,
 };
 
 export class MemberRepository {
@@ -20,134 +18,56 @@ export class MemberRepository {
     private readonly tenantId: string,
   ) {}
 
-  async listRawMemberships() {
-    const rows = await this.transaction
-      .select({
-        id: tenantMemberships.id,
-        userId: tenantMemberships.userId,
-        role: tenantMemberships.role,
-        status: tenantMemberships.status,
-        createdAt: tenantMemberships.createdAt,
-      })
+  async list(): Promise<MemberOutput[]> {
+    return this.transaction
+      .select({ ...membershipFields, username: users.username, email: users.email })
       .from(tenantMemberships)
-      .where(
-        and(
-          eq(tenantMemberships.tenantId, this.tenantId),
-          eq(tenantMemberships.status, "active"),
-        ),
-      );
-    return rows;
+      .innerJoin(users, eq(tenantMemberships.userId, users.id))
+      .where(and(
+        eq(tenantMemberships.tenantId, this.tenantId),
+        eq(tenantMemberships.status, "active"),
+      ))
+      .orderBy(tenantMemberships.createdAt);
   }
 
-  async findByUserEmail(email: string): Promise<{ id: string } | null> {
-    const [user] = await this.transaction
-      .select({ id: users.id })
-      .from(users)
-      .where(eq(users.normalizedEmail, email.trim().toLowerCase()))
-      .limit(1);
-    return user ?? null;
-  }
-
-  async findIdentityByNormalizedEmail(
-    normalizedEmail: string,
-  ): Promise<{ id: string; email: string; status: string } | null> {
+  async findIdentity(username: string) {
     const [identity] = await this.transaction
       .select({
         id: users.id,
-        email: users.email,
         status: users.status,
+        membershipStatus: tenantMemberships.status,
       })
       .from(users)
-      .where(eq(users.normalizedEmail, normalizedEmail))
+      .leftJoin(tenantMemberships, and(
+        eq(tenantMemberships.tenantId, this.tenantId),
+        eq(tenantMemberships.userId, users.id),
+      ))
+      .where(eq(users.username, username))
       .limit(1);
-    return identity ?? null;
+    return identity;
   }
 
-  async createIdentity(input: {
-    id: string;
-    email: string;
-    normalizedEmail: string;
-    passwordHash: string;
-  }): Promise<void> {
-    await this.transaction.insert(users).values({
-      id: input.id,
-      email: input.email,
-      normalizedEmail: input.normalizedEmail,
-      passwordHash: input.passwordHash,
-      // Only a bcrypt digest is persisted. Komanda has no password recovery
-      // flow that needs a retrievable secret, so a plaintext column must never
-      // be reintroduced here.
-      status: "active",
-    });
+  async createIdentity(username: string, passwordHash: string) {
+    const [user] = await this.transaction
+      .insert(users)
+      .values({ username, passwordHash, status: "active" })
+      .onConflictDoNothing({ target: users.username })
+      .returning({ id: users.id });
+    return user;
   }
 
-  async findByUserId(userId: string): Promise<{ id: string; status: string } | null> {
-    const [membership] = await this.transaction
-      .select({ id: tenantMemberships.id, status: tenantMemberships.status })
-      .from(tenantMemberships)
-      .where(
-        and(
-          eq(tenantMemberships.tenantId, this.tenantId),
-          eq(tenantMemberships.userId, userId),
-        ),
-      )
-      .limit(1);
-    return membership ?? null;
-  }
-
-  async create(input: {
-    userId: string;
-    email: string;
-    role: "owner" | "admin" | "employee";
-  }): Promise<MemberOutput> {
-    const [existing] = await this.transaction
-      .select()
-      .from(tenantMemberships)
-      .where(
-        and(
-          eq(tenantMemberships.tenantId, this.tenantId),
-          eq(tenantMemberships.userId, input.userId),
-        ),
-      )
-      .limit(1);
-
-    if (existing) {
-      const [updated] = await this.transaction
-        .update(tenantMemberships)
-        .set({
-          role: input.role,
-          status: "active",
-          updatedAt: new Date(),
-        })
-        .where(eq(tenantMemberships.id, existing.id))
-        .returning();
-
-      return {
-        id: updated.id,
-        email: input.email,
-        role: updated.role,
-        status: updated.status,
-        createdAt: updated.createdAt,
-      };
-    }
-
+  async create(userId: string, role: "admin" | "employee") {
+    // A concurrent invitation must never change an active member's role.
     const [membership] = await this.transaction
       .insert(tenantMemberships)
-      .values({
-        tenantId: this.tenantId,
-        userId: input.userId,
-        role: input.role,
-        status: "active",
+      .values({ tenantId: this.tenantId, userId, role, status: "active" })
+      .onConflictDoUpdate({
+        target: [tenantMemberships.tenantId, tenantMemberships.userId],
+        set: { role, status: "active", updatedAt: new Date() },
+        setWhere: eq(tenantMemberships.status, "revoked"),
       })
-      .returning();
-
-    return {
-      id: membership.id,
-      email: input.email,
-      role: membership.role,
-      status: membership.status,
-      createdAt: membership.createdAt,
-    };
+      .returning(membershipFields);
+    return membership;
   }
 
   async updateRole(

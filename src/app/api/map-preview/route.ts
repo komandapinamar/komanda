@@ -149,7 +149,6 @@ export async function GET(request: Request) {
   if (!coordinates) {
     return NextResponse.json({ error: "INVALID_COORDINATES" }, { status: 400 });
   }
-  if (now < tilesUnavailableUntil) return tilesUnavailable();
 
   const key = `${coordinates.lat},${coordinates.lng}`;
   const cached = previewCache.get(key);
@@ -161,6 +160,7 @@ export async function GET(request: Request) {
 
   let inflight = previewInflight.get(key);
   if (!inflight) {
+    if (now < tilesUnavailableUntil) return tilesUnavailable();
     inflight = composePreview(coordinates.lat, coordinates.lng).finally(() => {
       previewInflight.delete(key);
     });

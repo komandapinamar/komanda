@@ -270,6 +270,8 @@ describe("Menu Theme & Video Asset Foundation (Epic 1)", () => {
                           tenantId: "tenant-1",
                           groupId: "group-1",
                           name: "Queso extra",
+                          imageAssetId: "asset-queso",
+                          imageUrl: "/media/queso.jpg",
                           description: "Doble porción de queso derretido",
                           priceDelta: "500.00",
                           status: "active",
@@ -305,6 +307,7 @@ describe("Menu Theme & Video Asset Foundation (Epic 1)", () => {
               id: "opt-queso",
               name: "Queso extra",
               description: "Doble porción de queso derretido",
+              imageUrl: "/media/queso.jpg",
               priceDelta: 500,
             },
           ],
@@ -465,6 +468,16 @@ describe("Menu Theme & Video Asset Foundation (Epic 1)", () => {
       expect(element.props.categories).toBeDefined();
       expect(element.props.items).toBeDefined();
       expect(element.type).not.toBe(ReelsMenuView);
+    });
+
+    it.each(["classic", "reels"] as const)("passes the public owner notice to the %s menu", async (menuTheme) => {
+      const catalog = createMockCatalog({ menuTheme });
+      catalog.tenant.ownerNotice = "Titular de Mi Resto: EMPRESA EJEMPLO";
+      const lookup = vi.spyOn(PublicTenantService.prototype, "catalog").mockResolvedValue(catalog);
+
+      const element = await Order();
+      expect(lookup).toHaveBeenCalledWith("mi-resto", { includeOwnerNotice: true });
+      expect(element.props.ownerNotice).toBe(catalog.tenant.ownerNotice);
     });
 
     it("triggers notFound when tenant slug header is missing", async () => {

@@ -1,8 +1,8 @@
 import { env, InferenceSession, Tensor } from "onnxruntime-web/wasm";
+import { canvasContext, productImageCanvas } from "./product-image";
 
 const modelSize = 320;
 const pixels = modelSize * modelSize;
-const maxImageEdge = 1600;
 // U²-NetP (Apache-2.0); browser inference keeps the original photo local.
 const modelUrl = "https://huggingface.co/Heliosoph/u2net-onnx/resolve/7fc34deee10329bc039c10a73b98090d0c6f5c59/u2netp.onnx";
 let session: Promise<InferenceSession> | undefined;
@@ -17,15 +17,6 @@ function getSession() {
     throw error;
   });
   return session;
-}
-
-function canvasContext(width: number, height: number) {
-  const canvas = document.createElement("canvas");
-  canvas.width = width;
-  canvas.height = height;
-  const context = canvas.getContext("2d");
-  if (!context) throw new Error("El navegador no pudo procesar la imagen.");
-  return context;
 }
 
 export async function removeProductBackground(image: Blob) {
@@ -65,13 +56,8 @@ export async function removeProductBackground(image: Blob) {
     }
     mask.putImageData(data, 0, 0);
 
-    const scale = Math.min(1, maxImageEdge / Math.max(bitmap.width, bitmap.height));
-    const output = canvasContext(
-      Math.max(1, Math.round(bitmap.width * scale)),
-      Math.max(1, Math.round(bitmap.height * scale)),
-    );
+    const output = productImageCanvas(bitmap);
     const { width, height } = output.canvas;
-    output.drawImage(bitmap, 0, 0, width, height);
     output.globalCompositeOperation = "destination-in";
     output.drawImage(mask.canvas, 0, 0, width, height);
 

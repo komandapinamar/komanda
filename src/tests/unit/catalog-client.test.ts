@@ -7,6 +7,18 @@ import { catalogErrorResponse } from "@/features/catalog/web/catalog-http";
 afterEach(() => vi.unstubAllGlobals());
 
 describe("product publishing conflicts", () => {
+  it.each([
+    ["catalog_items_tenant_barcode_uidx", "Duplicate barcode."],
+    ["catalog_items_tenant_name_active_uidx", "Duplicate item name."],
+  ])("reports %s without leaking database details", async (constraint, detail) => {
+    const pg = { code: "23505", constraint, detail: "private data" };
+    for (const error of [pg, new Error("failed query", { cause: pg })]) {
+      const response = catalogErrorResponse(error, "test");
+      expect(response.status).toBe(409);
+      expect(await response.json()).toMatchObject({ code: "CATALOG_CONFLICT", detail });
+    }
+  });
+
   it("explains an unpublished category instead of blaming another operator", async () => {
     const response = catalogErrorResponse(
       new CatalogRuleViolationError("Item category must be active."), "test-correlation",

@@ -154,6 +154,7 @@ export class PaymentReconciliationService {
             const createResult = await orders.createFromCartSnapshot({
               cart,
               source: "mercadopago_webhook",
+              tender: "mercadopago",
               paymentStatus: "paid",
               customer: attempt.customerSnapshot,
               notes: attempt.notes ?? undefined,

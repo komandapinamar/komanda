@@ -20,27 +20,37 @@ describe("Member schemas", () => {
     expect(() => RoleSchema.parse(123)).toThrow();
   });
 
-  it("validates AddMemberSchema", () => {
-    const valid = AddMemberSchema.parse({
-      email: "user@test.com",
-      password: "password123",
-      role: "admin",
+  it("normalizes usernames and distinguishes new and existing accounts", () => {
+    const fields = { username: "  Lucia.Caja_1-2  ", role: "employee" };
+    expect(AddMemberSchema.parse({ ...fields, password: "initial-password" })).toEqual({
+      username: "lucia.caja_1-2", role: "employee", password: "initial-password",
     });
-    expect(valid.email).toBe("user@test.com");
-    expect(valid.password).toBe("password123");
-    expect(valid.role).toBe("admin");
+    expect(AddMemberSchema.parse({ ...fields, existing: true })).toEqual({
+      username: "lucia.caja_1-2", role: "employee", existing: true,
+    });
+  });
 
-    expect(() =>
-      AddMemberSchema.parse({ email: "not-an-email", password: "password123", role: "admin" }),
-    ).toThrow();
+  it.each(["", "   ", "ab", "a".repeat(33), "user@test.com", "caja 1", "_lucia", "a/b"])(
+    "rejects invalid username %j",
+    (username) => {
+      expect(AddMemberSchema.safeParse({ username, password: "password123", role: "admin" }).success).toBe(false);
+    },
+  );
 
-    expect(() =>
-      AddMemberSchema.parse({ email: "user@test.com", password: "short", role: "admin" }),
-    ).toThrow();
-
-    expect(() =>
-      AddMemberSchema.parse({ email: "user@test.com", password: "password123", role: "superadmin" }),
-    ).toThrow();
+  it("rejects email invitations, ambiguous requests, invalid passwords and elevated roles", () => {
+    const fields = { username: "lucia", role: "admin", password: "password123" };
+    for (const input of [
+      { email: "user@test.com", password: "password123", role: "admin" },
+      { ...fields, email: "user@test.com" },
+      { ...fields, existing: true },
+      { ...fields, password: undefined },
+      { ...fields, password: "short" },
+      { ...fields, password: "x".repeat(129) },
+      { ...fields, role: "owner" },
+      { ...fields, role: "superadmin" },
+    ]) {
+      expect(AddMemberSchema.safeParse(input).success).toBe(false);
+    }
   });
 
   it("validates ChangeRoleSchema", () => {
@@ -63,6 +73,7 @@ describe("Member schemas", () => {
     const valid = DeleteMemberSchema.parse({
       membershipId: "00000000-0000-4000-8000-000000000001",
     });
+    expect(RevokeMemberSchema.parse(valid)).toEqual(valid);
     expect(valid.membershipId).toBe("00000000-0000-4000-8000-000000000001");
 
     expect(() =>

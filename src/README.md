@@ -14,6 +14,18 @@ convenience bootstrap that refuses any non-local host; it has no production gate
 
 > For the full database lifecycle, manual RLS policies, security barrier views, and reproducible setup guide, see `docs/base-de-datos.md` in the workspace.
 
+## Database retention
+
+The daily GitHub Actions workflow runs `npm run db:maintenance:retention` at
+15:00 UTC when the repository has a `DATABASE_DIRECT_URL` Actions secret.
+Use a direct connection that can perform cross-tenant maintenance. For a
+private database, schedule the command inside its network instead.
+
+Without the secret, scheduled runs post a warning and skip pruning. Manual
+runs fail with a configuration error. A configured run still fails on any
+connection or SQL error. Core CI exercises the same command against its
+temporary PostgreSQL database without using production credentials.
+
 ## Tenant Boundary
 
 All operational routes use the versioned tenant-aware APIs. There is no initial-tenant

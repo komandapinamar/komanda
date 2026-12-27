@@ -16,6 +16,7 @@ export interface ClassicMenuViewProps {
   items: MenuItem[];
   tenantSlug?: string;
   tenantName?: string;
+  ownerNotice?: string;
   orderingAvailable?: boolean;
   preset?: TenantPreset;
   showReelsLink?: boolean;
@@ -26,6 +27,7 @@ export default function ClassicMenuView({
   items,
   tenantSlug,
   tenantName,
+  ownerNotice,
   orderingAvailable = true,
   preset = "gastronomy",
   showReelsLink = false,
@@ -219,6 +221,11 @@ export default function ClassicMenuView({
             </section>
           ))}
         </div>
+        {ownerNotice && (
+          <footer className="mt-8 text-center text-xs text-[#c2c2cc]">
+            {ownerNotice}
+          </footer>
+        )}
       </main>
     </OrderShell>
   );

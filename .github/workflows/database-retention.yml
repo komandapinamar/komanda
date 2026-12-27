@@ -21,18 +21,44 @@ permissions:
   contents: read
 
 jobs:
+  configuration:
+    name: Check retention configuration
+    runs-on: ubuntu-latest
+    outputs:
+      configured: ${{ steps.check.outputs.configured }}
+    steps:
+      - id: check
+        name: Check for the direct database connection
+        env:
+          CONFIGURED: ${{ secrets.DATABASE_DIRECT_URL != '' }}
+        run: |
+          echo "configured=$CONFIGURED" >> "$GITHUB_OUTPUT"
+          if [[ "$CONFIGURED" == "true" ]]; then
+            exit 0
+          fi
+
+          message="Retention skipped. Configure the DATABASE_DIRECT_URL Actions secret to enable pruning."
+          echo "$message" >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$GITHUB_EVENT_NAME" == "workflow_dispatch" ]]; then
+            echo "::error::$message"
+            exit 1
+          fi
+          echo "::warning::$message"
+
   retention:
     name: Prune aged rows
+    needs: configuration
+    if: needs.configuration.outputs.configured == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     defaults:
       run:
         working-directory: src
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: "20"
+          node-version: 24
           cache: npm
           cache-dependency-path: src/package-lock.json
       - run: npm ci

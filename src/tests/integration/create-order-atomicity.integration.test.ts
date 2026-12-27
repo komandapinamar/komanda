@@ -95,6 +95,9 @@ describe("Create order atomicity and admin direct order contracts", () => {
     expect(order.id).toBe("order-123");
     expect(mockEnqueue).toHaveBeenCalledTimes(1);
     expect(mockIssueDocument).toHaveBeenCalledTimes(1);
+    expect(mockIssueDocument).toHaveBeenCalledWith(expect.objectContaining({
+      documentType: "ticket_interno", orderId: "order-123",
+    }));
   });
 
   it("rejects without returning ghost order if billing document issuance fails", async () => {

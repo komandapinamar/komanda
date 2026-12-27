@@ -3,6 +3,9 @@
 import { useState } from "react";
 import type { ComboMediaSlot } from "@/types/types";
 
+const mediaClassName =
+  "pointer-events-none absolute inset-0 h-full w-full object-cover object-center select-none";
+
 export interface ReelMediaProps {
   image: string;
   videoUrl?: string | null;
@@ -76,13 +79,13 @@ export default function ReelMedia({
                       [slot.itemId]: true,
                     }))
                   }
-                  className="pointer-events-none absolute inset-0 h-full w-full object-cover select-none"
+                  className={mediaClassName}
                 />
               ) : slot.image ? (
                 <img
                   src={slot.image}
                   alt={slot.name}
-                  className="h-full w-full object-cover"
+                  className={mediaClassName}
                 />
               ) : null}
 
@@ -97,17 +100,14 @@ export default function ReelMedia({
     );
   }
 
-  const hasImage = Boolean(image);
-  const shouldRenderVideo = Boolean(videoUrl && !hasVideoError);
-
-  if (shouldRenderVideo) {
-    return (
-      <div className="absolute inset-0 z-[1] h-full w-full overflow-hidden bg-[#141416]">
+  return (
+    <div className="absolute inset-0 z-[1] h-full w-full overflow-hidden bg-[#141416]">
+      {videoUrl && !hasVideoError ? (
         <video
           ref={videoRef}
           data-testid="reel-video"
-          src={videoUrl!}
-          poster={hasImage ? image : undefined}
+          src={videoUrl}
+          poster={image || undefined}
           muted
           playsInline
           loop
@@ -117,34 +117,10 @@ export default function ReelMedia({
           controlsList="nodownload nofullscreen noremoteplayback"
           preload="none"
           onError={() => setHasVideoError(true)}
-          className="pointer-events-none absolute inset-0 h-full w-full object-cover select-none"
+          className={mediaClassName}
         />
-      </div>
-    );
-  }
-
-  return (
-    <div
-      data-testid="reel-blur-backdrop"
-      className="absolute inset-0 z-[1] flex h-full w-full items-center justify-center overflow-hidden bg-[#141416]"
-    >
-      {hasImage ? (
-        <>
-          {/* Blurred background replicating image */}
-          <img
-            src={image}
-            alt=""
-            aria-hidden="true"
-            className="pointer-events-none absolute -inset-5 h-[calc(100%+40px)] w-[calc(100%+40px)] scale-110 object-cover blur-[24px] brightness-[45%]"
-            style={{ filter: "blur(24px) brightness(0.45)" }}
-          />
-          {/* Sharp centered foreground image */}
-          <img
-            src={image}
-            alt={alt}
-            className="relative z-[2] h-full w-full object-contain"
-          />
-        </>
+      ) : image ? (
+        <img src={image} alt={alt} className={mediaClassName} />
       ) : null}
     </div>
   );

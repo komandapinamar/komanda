@@ -1,4 +1,4 @@
-import type { Role } from "@/db/schema/platform";
+import type { Role, TenantPreset } from "@/db/schema/platform";
 
 export type TenantContextSource =
   | "public"
@@ -24,6 +24,7 @@ const trustedTenantContext: unique symbol = Symbol("trustedTenantContext");
 
 export type TenantContext = Readonly<{
   tenantId: string;
+  tenantPreset?: TenantPreset;
   correlationId: string;
   source: TenantContextSource;
   actor: TenantActor;

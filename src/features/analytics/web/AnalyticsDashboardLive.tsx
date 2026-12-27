@@ -1,8 +1,8 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useRef, useState, useTransition } from "react";
 import type { DashboardAnalyticsData, DatePreset } from "./analytics-types";
-import { fetchDashboardAnalytics } from "./analytics-http";
+import { fetchDashboardAnalytics, updateAnalyticsPause } from "./analytics-http";
 import { BackofficeLoader } from "@/features/tenancy/web/BackofficeLoader";
 import KpiCards from "./KpiCards";
 import RevenueTimelineChart from "./RevenueTimelineChart";
@@ -74,6 +74,26 @@ export default function AnalyticsDashboardLive({
   const [customTo, setCustomTo] = useState<string>("");
   const [isPending, startTransition] = useTransition();
 
+  const pauseRevision = useRef(0);
+  const [savingPause, setSavingPause] = useState(false);
+  const [pauseError, setPauseError] = useState(false);
+
+  const legacyPause = !!data.mpAnalyticsPaused && !data.analyticsPaused;
+
+  async function toggleAnalytics() {
+    setSavingPause(true);
+    setPauseError(false);
+    try {
+      const analyticsPaused = await updateAnalyticsPause(tenantId, !data.analyticsPaused && !legacyPause);
+      pauseRevision.current++;
+      setData((previous) => ({ ...previous, analyticsPaused, mpAnalyticsPaused: analyticsPaused }));
+    } catch {
+      setPauseError(true);
+    } finally {
+      setSavingPause(false);
+    }
+  }
+
   const handlePresetChange = (newPreset: DatePreset) => {
     setPreset(newPreset);
     if (newPreset !== "custom") {
@@ -119,6 +139,7 @@ export default function AnalyticsDashboardLive({
     granularity: "hour" | "day" | "week" | "month";
     source: "all" | "mercadopago_webhook" | "admin_direct";
   }) => {
+    const revision = pauseRevision.current;
     startTransition(async () => {
       try {
         const result = await fetchDashboardAnalytics({
@@ -128,7 +149,12 @@ export default function AnalyticsDashboardLive({
           granularity: params.granularity,
           source: params.source,
         });
-        setData(result);
+        // A filter request started before a successful toggle may carry stale state.
+        const superseded = revision !== pauseRevision.current;
+        setData((previous) => superseded
+          ? { ...result, analyticsPaused: previous.analyticsPaused, mpAnalyticsPaused: previous.mpAnalyticsPaused }
+          : result,
+        );
       } catch (err) {
         console.error("Failed to refresh analytics:", err);
       }
@@ -137,6 +163,35 @@ export default function AnalyticsDashboardLive({
 
   return (
     <div className="font-[family-name:var(--font-instrument-sans)] space-y-6">
+      <section
+        aria-label="Analíticas del negocio"
+        className="flex flex-col gap-3 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-4 shadow-card sm:flex-row sm:items-center sm:justify-between"
+      >
+        <div className="space-y-1">
+          <h2 className="text-body-2-medium text-text-primary" role="status">
+            {legacyPause ? "Pausa anterior de Mercado Pago" : data.analyticsPaused ? "Analíticas pausadas" : "Analíticas activas"}
+          </h2>
+          <p className="text-body-2-regular text-text-secondary">
+            {legacyPause
+              ? "Reanudá la medición de Mercado Pago para volver a registrar todos los canales."
+              : "La pausa deja fuera de los informes toda la actividad del negocio durante ese período, incluso al reanudar. Los pedidos, los cobros y la caja siguen funcionando."}
+          </p>
+          {pauseError && (
+            <p role="alert" className="text-body-2-medium text-red-500">
+              No se pudo confirmar el cambio. Volvé a intentarlo.
+            </p>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={toggleAnalytics}
+          disabled={savingPause || isPending}
+          className="inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-border-button-default bg-background-primary-default px-4 text-body-2-medium text-text-primary shadow-xs transition hover:bg-background-primary-hover disabled:opacity-50"
+        >
+          {savingPause ? "Guardando…" : data.analyticsPaused || legacyPause ? "Reanudar analíticas" : "Pausar analíticas"}
+        </button>
+      </section>
+
       {/* Controls Bar */}
       <div className="flex flex-col gap-4 rounded-2xl border border-border-component-detail-container bg-background-secondary-default p-4 shadow-card sm:flex-row sm:items-center sm:justify-between" data-business-tour-area="Filtros de analítica" data-business-tour-description="Elegí un período y un canal de venta o exportá los resultados en CSV.">
         {/* Date presets */}

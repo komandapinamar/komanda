@@ -26,6 +26,11 @@ type OrderLineOptionRecord = typeof orderLineOptions.$inferSelect;
 
 export type OrderSource = "mercadopago_webhook" | "admin_direct" | "storefront_cash";
 
+type OrderPayment =
+  | { source: "mercadopago_webhook"; tender: "mercadopago" }
+  | { source: "admin_direct"; tender: "cash" }
+  | { source: "storefront_cash"; tender: "cash" };
+
 export type OrderView = {
   id: string;
   tenantId: string;
@@ -35,7 +40,7 @@ export type OrderView = {
   purchaseNumber: string;
   fulfillmentStatus: FulfillmentStatus;
   paymentStatus: PaymentStatus;
-  tender: "cash" | "posnet";
+  tender: OrderRecord["tender"];
   source: OrderSource;
   customer: Record<string, unknown>;
   notes: string | null;
@@ -116,7 +121,7 @@ function serializeOrder(
     purchaseNumber: order.purchaseNumber.toString(),
     fulfillmentStatus: order.fulfillmentStatus,
     paymentStatus: order.paymentStatus,
-    tender: (order.tender as "cash" | "posnet") ?? "cash",
+    tender: order.tender,
     source: order.source,
     customer: order.customerSnapshot,
     notes: order.notes,
@@ -307,11 +312,9 @@ export class OrderRepository {
     };
   }
 
-  async createFromCartSnapshot(input: {
+  async createFromCartSnapshot(input: OrderPayment & {
     cart: StoredCart;
-    source: OrderSource;
     paymentStatus: PaymentStatus;
-    tender?: "cash" | "posnet";
     customer: Record<string, unknown>;
     notes?: string;
     idempotencyKey: string;
@@ -381,7 +384,7 @@ export class OrderRepository {
         source: input.source,
         fulfillmentStatus: "approved",
         paymentStatus: input.paymentStatus,
-        tender: input.tender ?? "cash",
+        tender: input.tender,
         customerSnapshot: input.customer,
         notes: input.notes,
         subtotal: input.cart.subtotal,
@@ -517,10 +520,11 @@ export class OrderRepository {
     expectedVersion: number;
     nextStatus: FulfillmentStatus;
     paymentStatus?: PaymentStatus;
+    clearDelivery?: boolean;
   }) {
     const updateValues: Record<string, unknown> = {
       fulfillmentStatus: input.nextStatus,
-      deliveredAt: input.nextStatus === "delivered" ? new Date() : undefined,
+      deliveredAt: input.nextStatus === "delivered" ? new Date() : input.clearDelivery ? null : undefined,
       version: sql`${tenantOrders.version} + 1`,
       updatedAt: new Date(),
     };
@@ -568,13 +572,17 @@ export class OrderRepository {
     fromStatus: FulfillmentStatus | null;
     toStatus: FulfillmentStatus;
     reason?: string;
+    revertedSequence?: string;
   }) {
     return this.appendEvent({
       orderId: input.orderId,
       eventType: "order.transitioned",
       fromStatus: input.fromStatus,
       toStatus: input.toStatus,
-      metadata: input.reason ? { reason: input.reason } : undefined,
+      metadata: {
+        ...(input.reason ? { reason: input.reason } : {}),
+        ...(input.revertedSequence ? { revertedSequence: input.revertedSequence } : {}),
+      },
     });
   }
 

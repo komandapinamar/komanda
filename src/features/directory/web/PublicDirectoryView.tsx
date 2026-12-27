@@ -17,6 +17,7 @@ import styles from "./DirectoryLanding.module.css";
 
 export type DirectoryTenantItem = PublicDirectoryTenant & {
   storefrontUrl: string;
+  ownerNotice?: string;
 };
 
 type Props = {
@@ -347,15 +348,19 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
                           </div>
                         </div>
 
-                        {/* Primary Pill Action */}
-                        <div className="mt-6 flex items-center justify-between gap-3">
+                        <footer className="mt-6 space-y-3">
                           <a
                             href={storefrontUrl}
                             className={`${styles.primaryAction} inline-flex h-10 w-full items-center justify-center gap-2 bg-[#f4f3f1] px-5 text-sm font-medium text-[#141416] transition duration-200 ease-out hover:bg-white active:scale-[0.98]`}
                           >
                             <span>Ver carta y pedir</span>
                           </a>
-                        </div>
+                          {directoryTenant?.ownerNotice && (
+                            <p className="text-center text-xs text-[#c2c2cc]">
+                              {directoryTenant.ownerNotice}
+                            </p>
+                          )}
+                        </footer>
                       </article>
                     );
                   })}

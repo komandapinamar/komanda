@@ -1,12 +1,62 @@
-import { buildMapPreviewUrl } from "@/features/location/application/map-preview";
+"use client";
 
-/**
- * Decorative dark map loupe for the directory cards. The tiles are composed
- * server-side into one cacheable same-origin WebP (`/api/map-preview`), so a
- * first visit no longer downloads dozens of cross-origin tiles from France.
- * The pin, vignette and attribution stay in markup; if the preview fails to
- * load, the dark background and the "Cómo llegar" link keep the card usable.
- */
+import { useState } from "react";
+import {
+  buildMapPreviewUrl,
+  MAP_PREVIEW_HEIGHT,
+  MAP_PREVIEW_WIDTH,
+  MAP_PREVIEW_TILE_SIZE,
+  MAP_PREVIEW_ZOOM,
+  mapPreviewTiles,
+} from "@/features/location/application/map-preview";
+
+function MapImage({ lat, lng }: { lat: number; lng: number }) {
+  const [fallbackWidth, setFallbackWidth] = useState<number | null>(null);
+  if (fallbackWidth === null) {
+    return (
+      // Keep one projected pixel per CSS pixel so street names remain readable.
+      // eslint-disable-next-line @next/next/no-img-element
+      <img
+        src={buildMapPreviewUrl(lat, lng)}
+        alt=""
+        loading="lazy"
+        decoding="async"
+        draggable={false}
+        width={MAP_PREVIEW_WIDTH}
+        height={MAP_PREVIEW_HEIGHT}
+        className="absolute inset-0 h-full w-full max-w-none select-none object-none object-center"
+        onError={(event) => setFallbackWidth(event.currentTarget.clientWidth || MAP_PREVIEW_WIDTH)}
+      />
+    );
+  }
+
+  // Include a margin for resizing while avoiding requests for distant tiles.
+  const halfWidth = Math.max(320, fallbackWidth / 2);
+  return mapPreviewTiles(lat, lng).filter(({ left, top, cropWidth, cropHeight }) =>
+    left < MAP_PREVIEW_WIDTH / 2 + halfWidth &&
+    left + cropWidth > MAP_PREVIEW_WIDTH / 2 - halfWidth &&
+    top < MAP_PREVIEW_HEIGHT / 2 + 88 &&
+    top + cropHeight > MAP_PREVIEW_HEIGHT / 2 - 88
+  ).map(({ x, y, left, top, cropLeft, cropTop }) => (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      key={`${x}:${y}`}
+      src={`https://${"abc"[(x + y) % 3]}.tile.openstreetmap.fr/osmfr/${MAP_PREVIEW_ZOOM}/${x}/${y}.png`}
+      alt=""
+      loading="lazy"
+      draggable={false}
+      width={MAP_PREVIEW_TILE_SIZE}
+      height={MAP_PREVIEW_TILE_SIZE}
+      className="absolute max-w-none select-none"
+      style={{
+        left: `calc(50% + ${left - cropLeft - MAP_PREVIEW_WIDTH / 2}px)`,
+        top: `calc(50% + ${top - cropTop - MAP_PREVIEW_HEIGHT / 2}px)`,
+      }}
+      onError={(event) => { event.currentTarget.hidden = true; }}
+    />
+  ));
+}
+
 export function LocationMapPreview({ lat, lng, name }: { lat: number; lng: number; name: string }) {
   return (
     <div
@@ -19,18 +69,7 @@ export function LocationMapPreview({ lat, lng, name }: { lat: number; lng: numbe
       </span>
 
       <div className="pointer-events-none absolute inset-0 [filter:invert(1)_hue-rotate(180deg)_saturate(0.35)_brightness(0.88)_contrast(0.95)]">
-        {/* Preview is decorative; coordinates and directions remain available in the card. */}
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={buildMapPreviewUrl(lat, lng)}
-          alt=""
-          loading="lazy"
-          decoding="async"
-          draggable={false}
-          width={640}
-          height={176}
-          className="pointer-events-none absolute inset-0 h-full w-full max-w-none select-none object-cover"
-        />
+        <MapImage key={buildMapPreviewUrl(lat, lng)} lat={lat} lng={lng} />
       </div>
 
       {/* Subtle dark vignette + bottom fade for CTA legibility */}

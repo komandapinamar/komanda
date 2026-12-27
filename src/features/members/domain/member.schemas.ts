@@ -1,15 +1,17 @@
 import { z } from "zod";
+import { usernameSchema } from "@/features/identity/domain/credentials";
 
 export const RoleSchema = z.enum(["owner", "admin", "employee"]);
 
-export const AddMemberSchema = z.object({
-  email: z.string().email(),
-  // Required so that a brand new identity can be created in one request. It is
-  // discarded when the email already identifies somebody: adding a membership
-  // must never change another tenant's credentials.
-  password: z.string().min(8).max(128),
-  role: RoleSchema,
-});
+const memberFields = {
+  username: usernameSchema,
+  role: RoleSchema.exclude(["owner"]),
+};
+
+export const AddMemberSchema = z.union([
+  z.strictObject({ ...memberFields, password: z.string().min(8).max(128) }),
+  z.strictObject({ ...memberFields, existing: z.literal(true) }),
+]);
 
 export const ChangeRoleSchema = z.object({
   membershipId: z.string().uuid(),
@@ -29,7 +31,8 @@ export type RevokeMemberInput = DeleteMemberInput;
 
 export type MemberOutput = {
   id: string;
-  email: string;
+  username: string | null;
+  email: string | null;
   role: "owner" | "admin" | "employee";
   status: "active" | "revoked";
   createdAt: Date;

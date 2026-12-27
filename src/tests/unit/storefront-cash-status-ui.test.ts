@@ -63,6 +63,7 @@ describe("Story 1.2: Storefront Cash Status UI & Enriched Endpoint", () => {
         paymentStatus: "pending",
         tender: "cash",
         paymentExpiresAt: "2026-10-05T13:00:00.000Z",
+        scheduledFor: null,
       });
     });
 
@@ -99,6 +100,7 @@ describe("Story 1.2: Storefront Cash Status UI & Enriched Endpoint", () => {
         paymentStatus: "paid",
         tender: "cash",
         paymentExpiresAt: "2026-10-05T13:00:00.000Z",
+        scheduledFor: null,
       });
     });
 
@@ -131,6 +133,7 @@ describe("Story 1.2: Storefront Cash Status UI & Enriched Endpoint", () => {
         paymentStatus: null,
         tender: null,
         paymentExpiresAt: null,
+        scheduledFor: null,
       });
     });
 
@@ -281,7 +284,7 @@ describe("Story 1.2: Storefront Cash Status UI & Enriched Endpoint", () => {
   });
 
   describe("UI & State Gating Invariants", () => {
-    it("renders pending cash card with PIN, warning, and suppresses 'Cocina preparando'", () => {
+    it("renders pending cash card with PIN, warning, and suppresses 'Estamos preparando tu pedido'", () => {
       const pendingCashOrder: PublicOrderStatusData = {
         purchaseNumber: "1084",
         fulfillmentStatus: "preparing",
@@ -303,10 +306,10 @@ describe("Story 1.2: Storefront Cash Status UI & Enriched Endpoint", () => {
       expect(html).toContain("PIN DE COBRO EN CAJA");
       expect(html).toContain("7428");
       expect(html).toContain(
-        "Acercate a la caja para abonar. Tu pedido comenzará a prepararse únicamente una vez confirmado el pago.",
+        "Tu pedido comenzará a prepararse cuando se confirme el pago.",
       );
-      expect(html).not.toContain("Cocina preparando");
-      expect(html).not.toContain("¡Pago acreditado!");
+      expect(html).not.toContain("Estamos preparando tu pedido");
+      expect(html).not.toContain("¡Gracias por tu compra!");
     });
 
     it("renders paid confirmation and enables preparing when paymentStatus is 'paid'", () => {
@@ -327,8 +330,8 @@ describe("Story 1.2: Storefront Cash Status UI & Enriched Endpoint", () => {
         }),
       );
 
-      expect(html).toContain("¡Pago acreditado! Tu pedido ya está en preparación");
-      expect(html).toContain("Cocina preparando");
+      expect(html).toContain("¡Gracias por tu compra!");
+      expect(html).toContain("Estamos preparando tu pedido");
       expect(html).not.toContain("PIN DE COBRO EN CAJA");
       expect(html).not.toContain("Acercate a la caja para abonar");
     });
@@ -354,6 +357,9 @@ describe("Story 1.2: Storefront Cash Status UI & Enriched Endpoint", () => {
 
       expect(html).toContain("Tiempo de pago expirado");
       expect(html).toContain("El tiempo límite para abonar este pedido en caja ha expirado.");
+      expect(html).toContain("Cancelar pedido");
+      expect(html).not.toContain("7428");
+      expect(html).not.toContain("¡Gracias por tu compra!");
     });
   });
 });

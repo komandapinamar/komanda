@@ -1,7 +1,7 @@
 "use client";
 
 import { useCart } from "@/features/shop/cart/context/cart.context";
-import { useRouter } from "next/navigation";
+import { useStartCheckout } from "@/features/shop/cart/hooks/useStartCheckout";
 import CartItem from "./item/CartItem";
 import DiscountCouponInput from "./DiscountCouponInput";
 
@@ -30,13 +30,7 @@ export default function CartPanel() {
     syncStatus,
     tenantSlug,
   } = useCart();
-  const router = useRouter();
-
-  const handleCheckout = async () => {
-    const cart = await beginCheckout();
-    if (!cart) return;
-    router.push("/checkout/pay");
-  };
+  const startCheckout = useStartCheckout(beginCheckout);
 
   const syncErrorMessage =
     "No se pudo validar el carrito con backend. Vas a poder revisar el estado en checkout, pero no confirmar hasta que exista un carrito oficial.";
@@ -148,7 +142,7 @@ export default function CartPanel() {
 
         <button
           type="button"
-          onClick={handleCheckout}
+          onClick={() => void startCheckout()}
           disabled={items.length === 0 || syncStatus === "syncing"}
           className="inline-flex h-11 w-full items-center justify-center rounded-full bg-[#f4f3f1] px-5 font-sans text-sm font-medium text-[#141416] transition duration-200 hover:bg-white active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 cursor-pointer"
         >

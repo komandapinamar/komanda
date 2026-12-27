@@ -1,3 +1,4 @@
+import { includedAt, includedCashMovement, includedOrder, includedMpSettlement } from "./analytics-collection";
 import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import {
   cashRegisterMovements,
@@ -79,7 +80,7 @@ export class AnalyticsRepository {
     private readonly tenantId: string,
   ) {}
 
-  async upsertSession(input: RecordStorefrontSessionInput) {
+  async upsertSession(input: RecordStorefrontSessionInput, resumedAt?: number | null) {
     const [row] = await this.transaction
       .insert(storefrontSessions)
       .values({
@@ -96,6 +97,7 @@ export class AnalyticsRepository {
       })
       .onConflictDoUpdate({
         target: [storefrontSessions.tenantId, storefrontSessions.sessionKey],
+        setWhere: resumedAt ? gte(storefrontSessions.createdAt, new Date(resumedAt)) : undefined,
         set: {
           dwellTimeSeconds: sql`greatest(${storefrontSessions.dwellTimeSeconds}, ${input.dwellTimeSeconds})`,
           deviceType: input.deviceType !== "unknown" ? input.deviceType : storefrontSessions.deviceType,
@@ -110,7 +112,7 @@ export class AnalyticsRepository {
       })
       .returning();
 
-    return row;
+    return row ?? { id: null };
   }
 
   async getDwellMetrics(from: Date, to: Date) {
@@ -127,6 +129,7 @@ export class AnalyticsRepository {
       .where(
         and(
           eq(storefrontSessions.tenantId, this.tenantId),
+          includedAt(this.tenantId, storefrontSessions.createdAt),
           gte(storefrontSessions.createdAt, from),
           lte(storefrontSessions.createdAt, to),
         ),
@@ -172,6 +175,7 @@ export class AnalyticsRepository {
       .where(
         and(
           eq(storefrontSessions.tenantId, this.tenantId),
+          includedAt(this.tenantId, storefrontSessions.createdAt),
           gte(storefrontSessions.createdAt, from),
           lte(storefrontSessions.createdAt, to),
         ),
@@ -185,6 +189,7 @@ export class AnalyticsRepository {
   async getCashLedgerSummary(from: Date, to: Date, locationId?: string) {
     const conditions = [
       eq(cashRegisterMovements.tenantId, this.tenantId),
+      includedCashMovement(this.tenantId),
       gte(cashRegisterMovements.occurredAt, from),
       lte(cashRegisterMovements.occurredAt, to),
     ];
@@ -227,6 +232,7 @@ export class AnalyticsRepository {
   async getMpFinancialSummary(from: Date, to: Date, locationId?: string) {
     const conditions = [
       eq(mpFinancialRecords.tenantId, this.tenantId),
+      includedMpSettlement(this.tenantId),
       gte(mpFinancialRecords.settlementDate, from),
       lte(mpFinancialRecords.settlementDate, to),
     ];
@@ -249,6 +255,7 @@ export class AnalyticsRepository {
 
     const releaseConditions = [
       eq(mpFinancialRecords.tenantId, this.tenantId),
+      includedMpSettlement(this.tenantId),
       eq(mpFinancialRecords.moneyReleaseStatus, "pending"),
     ];
     if (locationId) {
@@ -297,6 +304,7 @@ export class AnalyticsRepository {
   }) {
     const orderConditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       gte(tenantOrders.createdAt, input.from),
       lte(tenantOrders.createdAt, input.to),
       eq(tenantOrders.paymentStatus, "paid"),
@@ -335,6 +343,17 @@ export class AnalyticsRepository {
       .where(and(...orderConditions))
       .groupBy(tenantOrders.source);
 
+    const tenderBreakdown = await this.transaction
+      .select({
+        tender: tenantOrders.tender,
+        revenue: sql<string>`coalesce(sum(${tenantOrders.total}), 0)::text`,
+        ordersCount: sql<number>`count(*)::int`,
+      })
+      .from(tenantOrders)
+      // Legacy tenders stay in sales totals and exports, outside the active payment channels.
+      .where(and(...orderConditions, inArray(tenantOrders.tender, ["cash", "mercadopago"])))
+      .groupBy(tenantOrders.tender);
+
     const cashLedger = await this.getCashLedgerSummary(
       input.from,
       input.to,
@@ -363,6 +382,7 @@ export class AnalyticsRepository {
       totalDiscounts: orderSummary?.totalDiscounts ?? "0.00",
       paidOrdersCount: orderSummary?.paidOrdersCount ?? 0,
       avgOrderValue: orderSummary?.avgOrderValue ?? "0.00",
+      tenderBreakdown,
       revenueBySource: revenueBySource.map((r) => ({
         source: r.source,
         revenue: r.totalRevenue,
@@ -402,6 +422,7 @@ export class AnalyticsRepository {
   ): Promise<KitchenDelaysSummary> {
     const conditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       gte(tenantOrders.createdAt, from),
       lte(tenantOrders.createdAt, to),
     ];
@@ -435,6 +456,7 @@ export class AnalyticsRepository {
             .where(
               and(
                 eq(orderEvents.tenantId, this.tenantId),
+                includedAt(this.tenantId, orderEvents.occurredAt),
                 inArray(orderEvents.orderId, orderIds),
               ),
             )
@@ -498,6 +520,7 @@ export class AnalyticsRepository {
     // Pending orders in approved or preparing status not yet ready
     const pendingConditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       sql`${tenantOrders.fulfillmentStatus} in ('approved', 'preparing')`,
       sql`${tenantOrders.fulfillmentStatus} != 'cancelled'`,
     ];
@@ -578,6 +601,7 @@ export class AnalyticsRepository {
 
     const orderConditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       gte(tenantOrders.createdAt, from),
       lte(tenantOrders.createdAt, to),
       eq(tenantOrders.paymentStatus, "paid"),
@@ -666,6 +690,7 @@ export class AnalyticsRepository {
   ): Promise<UnconvertedProduct[]> {
     const viewConditions = [
       eq(storefrontItemEvents.tenantId, this.tenantId),
+      includedAt(this.tenantId, storefrontItemEvents.occurredAt),
       eq(storefrontItemEvents.eventType, "qualified_view"),
       gte(storefrontItemEvents.occurredAt, from),
       lte(storefrontItemEvents.occurredAt, to),
@@ -712,6 +737,7 @@ export class AnalyticsRepository {
 
     const purchaseConditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       eq(tenantOrders.paymentStatus, "paid"),
       sql`${tenantOrders.fulfillmentStatus} != 'cancelled'`,
       gte(tenantOrders.createdAt, from),
@@ -786,6 +812,7 @@ export class AnalyticsRepository {
   ): Promise<CustomerRecurrenceSummary> {
     const periodConditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       gte(tenantOrders.createdAt, from),
       lte(tenantOrders.createdAt, to),
       eq(tenantOrders.paymentStatus, "paid"),
@@ -831,6 +858,7 @@ export class AnalyticsRepository {
     if (periodCustomerIds.size > 0) {
       const priorConditions = [
         eq(tenantOrders.tenantId, this.tenantId),
+        includedOrder(this.tenantId),
         lt(tenantOrders.createdAt, from),
         eq(tenantOrders.paymentStatus, "paid"),
         sql`${tenantOrders.fulfillmentStatus} != 'cancelled'`,
@@ -998,6 +1026,7 @@ export class AnalyticsRepository {
   ): Promise<PromotionsSummary> {
     const conditions = [
       eq(tenantOrders.tenantId, this.tenantId),
+      includedOrder(this.tenantId),
       gte(tenantOrders.createdAt, from),
       lte(tenantOrders.createdAt, to),
       eq(tenantOrders.paymentStatus, "paid"),

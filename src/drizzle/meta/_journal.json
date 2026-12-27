@@ -250,8 +250,50 @@
     {
       "idx": 36,
       "version": "7",
-      "when": 1797458400000,
-      "tag": "0036_telegram_cash_alerts",
+      "when": 1797552000000,
+      "tag": "0036_analytics_exclusions",
+      "breakpoints": true
+    },
+    {
+      "idx": 37,
+      "version": "7",
+      "when": 1797555600000,
+      "tag": "0037_pause_all_analytics",
+      "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1797559200000,
+      "tag": "0038_mercadopago_tender",
+      "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797897600000,
+      "tag": "0039_member_usernames",
+      "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798142400000,
+      "tag": "0040_addon_option_image",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798322400000,
+      "tag": "0041_manual_invoice",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798412400000,
+      "tag": "0042_telegram_cash_alerts",
       "breakpoints": true
     }
   ]

@@ -15,6 +15,8 @@ export const recordStorefrontSessionSchema = z.object({
 
 export type RecordStorefrontSessionInput = z.infer<typeof recordStorefrontSessionSchema>;
 
+export const analyticsPauseSchema = z.strictObject({ paused: z.boolean() });
+
 export const analyticsDateFilterSchema = z.object({
   from: z.string().datetime().optional(),
   to: z.string().datetime().optional(),

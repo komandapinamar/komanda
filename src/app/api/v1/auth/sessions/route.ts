@@ -1,5 +1,6 @@
 import bcrypt from "bcrypt";
-import { z, ZodError } from "zod";
+import { ZodError } from "zod";
+import { webLoginSchema } from "@/features/identity/domain/credentials";
 import { NextResponse } from "next/server";
 import { cookies } from "next/headers";
 import { googleCookie, googleLink, readGoogleCookie } from "@/features/identity/web/google-oauth";
@@ -17,24 +18,17 @@ import { correlationIdFromRequest } from "@/lib/observability/request-context";
 import { logUnexpectedError } from "@/lib/observability/unexpected-error";
 import { problemResponse } from "@/lib/http/problem";
 
-const loginSchema = z
-  .object({
-    email: z.string().trim().email().max(320),
-    password: z.string().min(8).max(128),
-    linkGoogle: z.literal(true).optional(),
-  })
-  .strict();
-
 export async function POST(request: Request) {
   const correlationId = correlationIdFromRequest(request);
   try {
-    const credentials = loginSchema.parse(await request.json());
+    const credentials = webLoginSchema.parse(await request.json());
+    const linkGoogle = "linkGoogle" in credentials && credentials.linkGoogle;
     const service = new SessionService(
       new DatabaseSessionRepository(),
       bcrypt.compare,
     );
     const userId = await service.verifyCredentials(credentials);
-    if (credentials.linkGoogle) {
+    if (linkGoogle) {
       const cookie = (await cookies()).get(googleCookie("link").name);
       const proof = await readGoogleCookie("link", cookie?.value).catch(() => null);
       const link = googleLink.safeParse(proof);
@@ -57,7 +51,7 @@ export async function POST(request: Request) {
       session.token,
       sessionCookieOptions(),
     );
-    if (credentials.linkGoogle) {
+    if (linkGoogle) {
       const { name, options } = googleCookie("link");
       response.cookies.set(name, "", { ...options, maxAge: 0 });
     }
@@ -68,7 +62,7 @@ export async function POST(request: Request) {
         status: 422,
         title: "Validation failed",
         code: "VALIDATION_FAILED",
-        detail: error.issues[0]?.message ?? "Formato de credenciales inválido",
+        detail: "Ingresá un usuario o correo válido y una contraseña de al menos 8 caracteres.",
         correlationId,
       });
     }
@@ -78,7 +72,7 @@ export async function POST(request: Request) {
         status: 401,
         title: "Credenciales incorrectas",
         code: "INVALID_CREDENTIALS",
-        detail: "El correo electrónico o la contraseña ingresada no son correctos.",
+        detail: "Revisá el usuario o correo y la contraseña.",
         correlationId,
       });
     }

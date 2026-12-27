@@ -8,7 +8,7 @@ El pedido sigue pendiente hasta que un operador recibe el dinero y confirma el c
 
 1. Creá un bot exclusivo para cada ambiente con [BotFather](https://core.telegram.org/bots/tutorial#obtain-your-bot-token) y `/newbot`. Usá un bot distinto al de monitoreo. Telegram asocia un único [webhook](https://core.telegram.org/bots/api#setwebhook) a cada bot.
 2. Cargá las variables en el [almacén de secretos del ambiente](secrets/README.md). Las plantillas están en `secrets/komanda/*.env.example`. Mantené los secretos fuera de Git, del navegador y de los registros.
-3. Aplicá las migraciones hasta `0036_telegram_cash_alerts.sql`. Desplegá la misma versión de `web` y `worker-outbox` y retirá cualquier proceso anterior que envíe avisos de efectivo por WhatsApp.
+3. Aplicá las migraciones hasta `0042_telegram_cash_alerts.sql`. Desplegá la misma versión de `web` y `worker-outbox` y retirá cualquier proceso anterior que envíe avisos de efectivo por WhatsApp.
 4. Verificá que `POST /api/v1/integrations/telegram/webhook` esté accesible por HTTPS y que el proxy conserve `X-Telegram-Bot-Api-Secret-Token`. Sin ese encabezado debe devolver `401`.
 5. Con las variables del ambiente disponibles, ejecutá `npm run telegram:setup` desde `src/`. En Compose podés usar `docker compose -f docker-compose.prod.yml exec worker-outbox npm run telegram:setup` desde la raíz del repo. El comando verifica el usuario del bot mediante `getMe` y registra el webhook para mensajes. Si cambia el dominio, el bot o el secreto, reiniciá `web` y `worker-outbox` con los valores actualizados antes de repetir el registro.
 

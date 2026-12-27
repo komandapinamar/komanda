@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   foreignKey,
   index,
   integer,
@@ -32,6 +33,10 @@ export type TenantPreset = "gastronomy" | "express_retail";
 export type UserStatus = "pending_verification" | "active" | "disabled";
 export type MembershipStatus = "active" | "revoked";
 
+const timestampRanges = customType<{ data: string }>({
+  dataType: () => "tstzmultirange",
+});
+
 export const tenants = pgTable(
   "tenants",
   {
@@ -39,6 +44,12 @@ export const tenants = pgTable(
     name: text("name").notNull(),
     slug: text("slug").notNull(),
     normalizedSlug: text("normalized_slug").notNull(),
+    analyticsExclusions: timestampRanges("analytics_exclusions")
+      .default(sql`'{}'::tstzmultirange`)
+      .notNull(),
+    mpAnalyticsExclusions: timestampRanges("mp_analytics_exclusions")
+      .default(sql`'{}'::tstzmultirange`)
+      .notNull(),
     status: text("status").$type<TenantStatus>().default("onboarding").notNull(),
     preset: text("preset").$type<TenantPreset>().default("gastronomy").notNull(),
     defaultCurrency: text("default_currency").default("ARS").notNull(),
@@ -95,8 +106,9 @@ export const users = pgTable(
   "users",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    email: text("email").notNull(),
-    normalizedEmail: text("normalized_email").notNull(),
+    username: text("username"),
+    email: text("email"),
+    normalizedEmail: text("normalized_email"),
     passwordHash: text("password_hash"),
     businessWelcomeSeen: boolean("business_welcome_seen").default(false).notNull(),
     businessTourSeen: boolean("business_tour_seen").default(false).notNull(),
@@ -111,7 +123,15 @@ export const users = pgTable(
     }),
     ...timestamps,
   },
-  (table) => [uniqueIndex("users_normalized_email_uidx").on(table.normalizedEmail)],
+  (table) => [
+    uniqueIndex("users_normalized_email_uidx").on(table.normalizedEmail),
+    uniqueIndex("users_username_uidx").on(table.username),
+    check("users_identifier_check", sql`
+      (${table.email} is null) = (${table.normalizedEmail} is null)
+      and (${table.email} is not null or ${table.username} is not null)
+    `),
+    check("users_username_check", sql`${table.username} ~ '^[a-z0-9][a-z0-9._-]{2,31}$'`),
+  ],
 );
 
 export const userSessions = pgTable(

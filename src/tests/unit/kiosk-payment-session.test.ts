@@ -2,16 +2,21 @@ import { describe, expect, it, vi, beforeEach } from "vitest";
 import { withTenantTransaction } from "@/db/tenant-transaction";
 import {
   createKioskPaymentSessionSchema,
+  kioskDiscountPreviewSchema,
   type KioskPaymentSessionResponse,
 } from "@/features/payments/domain/kiosk-payment.schemas";
 import {
   kioskPaymentErrorResponse,
   PaymentGatewayNotConfiguredError,
-  KioskPaymentCartUnavailableError,
   KioskPaymentItemUnavailableError,
 } from "@/features/payments/web/kiosk-payment-http";
 import { KioskPaymentService } from "@/features/payments/application/kiosk-payment.service";
 import { createVerifiedTenantContext, type TenantContext } from "@/lib/tenant-context/types";
+
+const reconcile = vi.hoisted(() => vi.fn());
+vi.mock("@/features/payments/application/mercadopago-webhook.service", () => ({
+  reconcileKioskPayment: reconcile,
+}));
 
 // Mock db and transaction
 vi.mock("@/db", () => ({
@@ -96,6 +101,28 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
       const parsed = createKioskPaymentSessionSchema.parse(valid);
       expect(parsed.items).toHaveLength(1);
       expect(parsed.customer.name).toBe("Martín Autoservicio");
+    });
+
+    it("rejects Posnet in both QR sessions and discount previews", () => {
+      const body = {
+        items: [{ catalogItemId: "11111111-1111-4111-8111-111111111111", quantity: 1 }],
+        discountCode: "PROMO10",
+        tender: "posnet",
+      };
+      for (const schema of [createKioskPaymentSessionSchema, kioskDiscountPreviewSchema]) {
+        const result = schema.safeParse(body);
+        expect(result.success).toBe(false);
+        if (!result.success) expect(kioskPaymentErrorResponse(result.error, "corr-test").status).toBe(422);
+      }
+    });
+
+    it.each(["cash", "mercadopago", undefined])("accepts %s in a discount preview", (tender) => {
+      const parsed = kioskDiscountPreviewSchema.parse({
+        items: [{ catalogItemId: "11111111-1111-4111-8111-111111111111", quantity: 1 }],
+        discountCode: "PROMO10",
+        tender,
+      });
+      expect(parsed.tender).toBe(tender);
     });
 
     it("accepts an optional discount code", () => {
@@ -429,6 +456,69 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
       expect(result.secondsRemaining).toBeLessThanOrEqual(96);
     });
 
+    function stubPoll(overrides: Record<string, unknown> = {}, expiresIn = 50_000, claim = true) {
+      const attempt = {
+        id: "qr-attempt", cartId: "qr-cart", tenantId: mockContext.tenantId,
+        status: "processing", integrationAccountId: "seller", providerPreferenceId: "pref",
+        createdAt: new Date(Date.now() - 70_000), updatedAt: new Date(Date.now() - 10_000),
+        amount: "1800.00", ...overrides,
+      };
+      const limit = vi.fn().mockResolvedValueOnce([attempt]).mockResolvedValueOnce([
+        attempt.status === "approved"
+          ? { id: "order-19", purchaseNumber: 19, paymentStatus: "paid" }
+          : { expiresAt: new Date(Date.now() + expiresIn) },
+      ]);
+      const returning = vi.fn().mockResolvedValue(claim ? [{ id: attempt.id }] : []);
+      vi.mocked(withTenantTransaction).mockImplementationOnce(async (_ctx, callback) => callback({
+        select: () => ({ from: () => ({ where: () => ({ limit }) }) }),
+        update: () => ({ set: () => ({ where: () => ({ returning }) }) }),
+      } as unknown as Parameters<typeof callback>[0]));
+      return returning;
+    }
+
+    const poll = () => new KioskPaymentService().getAttemptStatus({ context: mockContext, attemptId: "qr-attempt" });
+
+    it("recovers a payment on poll and only exposes the committed order", async () => {
+      stubPoll();
+      stubPoll({ status: "approved", providerPaymentId: "101" });
+      mockCurrentMercadoPago.mockResolvedValueOnce({ id: "seller", status: "active" });
+      mockDecryptTokens.mockReturnValueOnce({ accessToken: "private" });
+      reconcile.mockResolvedValueOnce(true);
+      expect(await poll()).toEqual({
+        status: "approved", orderId: "order-19", purchaseNumber: "19", total: "1800.00", paymentId: "101",
+      });
+      expect(reconcile).toHaveBeenCalledWith(expect.objectContaining({ cartId: "qr-cart", attemptId: "qr-attempt" }));
+    });
+
+    it("skips rapid retries, a lost claim and a different linked seller", async () => {
+      const rapid = stubPoll({ updatedAt: new Date() });
+      stubPoll({}, 50_000, false);
+      stubPoll();
+      mockCurrentMercadoPago.mockResolvedValueOnce({ id: "another-seller", status: "active" });
+      for (let i = 0; i < 3; i++) expect((await poll()).status).toBe("pending");
+      expect(rapid).not.toHaveBeenCalled();
+      expect(reconcile).not.toHaveBeenCalled();
+    });
+
+    it("checks at expiry and keeps polling if the provider is unavailable", async () => {
+      stubPoll({ updatedAt: new Date(Date.now() - 2000) }, -500);
+      mockCurrentMercadoPago.mockResolvedValueOnce({ id: "seller", status: "active" });
+      mockDecryptTokens.mockReturnValueOnce({ accessToken: "private" });
+      reconcile.mockRejectedValueOnce(new Error("timeout"));
+      expect(await poll()).toEqual({ status: "pending", secondsRemaining: 0 });
+      expect(reconcile).toHaveBeenCalledOnce();
+    });
+
+    it("expires only after the final search and a local reread find no approval", async () => {
+      stubPoll({}, -500);
+      stubPoll({}, -500);
+      mockCurrentMercadoPago.mockResolvedValueOnce({ id: "seller", status: "active" });
+      mockDecryptTokens.mockReturnValueOnce({ accessToken: "private" });
+      reconcile.mockResolvedValueOnce(false);
+      expect(await poll()).toEqual({ status: "expired", reason: "timeout_reached" });
+      expect(reconcile).toHaveBeenCalledOnce();
+    });
+
     it("returns approved status with order details when webhook completed", async () => {
       vi.mocked(withTenantTransaction).mockImplementationOnce(async (_ctx, callback) => {
         const tx = {
@@ -449,6 +539,7 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
                   .mockResolvedValueOnce([
                     {
                       id: "ord-approved-1",
+                      paymentStatus: "paid",
                       purchaseNumber: 1042,
                     },
                   ]),
@@ -472,7 +563,7 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
       expect(result.paymentId).toBe("mp-pay-9988");
     });
 
-    it("supports weighted scale items with calculatedSubtotal in createSession and previewDiscount", async () => {
+    it.each(["2450.00", "4200.00", "4203.70", "420.37"])("preserves a weighted subtotal of %s in QR and discount preview", async (amount) => {
       mockCurrentMercadoPago.mockResolvedValueOnce({
         id: "acc-1",
         status: "active",
@@ -545,7 +636,7 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
             {
               catalogItemId: "22222222-2222-4222-8222-222222222222",
               quantity: 1,
-              calculatedSubtotal: "2450.00",
+              calculatedSubtotal: amount,
             },
           ],
         },
@@ -553,24 +644,28 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
         baseUrl: "https://kiosk.komanda.test",
       });
 
-      expect(sessionResult.total).toBe("2450.00");
+      expect(sessionResult.total).toBe(amount);
+      expect(mockCreatePaymentAttempt).toHaveBeenCalledWith(expect.objectContaining({ amount }));
+      expect(mockMpClient.createPreference).toHaveBeenCalledWith(
+        expect.objectContaining({ cart: expect.objectContaining({ total: amount }) }),
+      );
       expect(mockCartCreate).toHaveBeenCalledWith(
         expect.objectContaining({
-          subtotal: "2450.00",
-          total: "2450.00",
+          subtotal: amount,
+          total: amount,
           lines: [
             expect.objectContaining({
               resourceId: "22222222-2222-4222-8222-222222222222",
               itemType: "weighted",
               quantity: 1,
-              unitPrice: "2450.00",
-              lineTotal: "2450.00",
+              unitPrice: amount,
+              lineTotal: amount,
             }),
           ],
         }),
       );
 
-      // Verify previewDiscount also uses calculatedSubtotal (2450.00) instead of catalog price (15000.00)
+      // The discount preview must use the same amount as the QR session.
       vi.mocked(withTenantTransaction).mockImplementationOnce(async (_ctx, callback) => {
         const tx = {
           select: vi.fn().mockReturnValue({
@@ -594,15 +689,15 @@ describe("Story 2.1: Kiosk Payment Session Domain & HTTP", () => {
             {
               catalogItemId: "22222222-2222-4222-8222-222222222222",
               quantity: 1,
-              calculatedSubtotal: "2450.00",
+              calculatedSubtotal: amount,
             },
           ],
           discountCode: "NOEXISTE",
         },
       });
 
-      expect(preview.subtotal).toBe("2450.00");
-      expect(preview.total).toBe("2450.00");
+      expect(preview.subtotal).toBe(amount);
+      expect(preview.total).toBe(amount);
     });
   });
 });

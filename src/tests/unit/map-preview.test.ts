@@ -148,6 +148,18 @@ describe("map preview route", () => {
     expect(fetchMock.mock.calls.length).toBe(callsAfterFirst);
   });
 
+  it("keeps cached maps available during a tile outage", async () => {
+    const fetchMock = stubTiles();
+    const { GET } = await loadRoute();
+    const url = "http://localhost/api/map-preview?lat=-37.107500&lng=-56.861400";
+    expect((await GET(new Request(url))).status).toBe(200);
+    fetchMock.mockRejectedValue(new Error("offline"));
+    expect((await GET(new Request("http://localhost/api/map-preview?lat=0&lng=0"))).status).toBe(502);
+    fetchMock.mockClear();
+    expect((await GET(new Request(url))).status).toBe(200);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
   it("rejects invalid coordinates with 400", async () => {
     stubTiles();
     const { GET } = await loadRoute();

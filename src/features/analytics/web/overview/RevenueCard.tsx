@@ -34,6 +34,9 @@ export function RevenueCard({
           <RangePicker value={range} disabled={loading} onChange={changeRange} />
         </div>
       </header>
+      {data.analyticsPaused && (
+        <p role="status" className="mb-2 text-sm">Analíticas pausadas.</p>
+      )}
       {error && (
         <p role="alert" className="mb-2 text-sm">
           No se pudo actualizar el rango.

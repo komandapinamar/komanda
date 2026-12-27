@@ -7,7 +7,7 @@ import {
 
 function sessionRepository(role: "owner" | "admin" | "employee"): SessionRepository {
   return {
-    findCredentialByEmail: vi.fn(),
+    findCredential: vi.fn(),
     insertSession: vi.fn(),
     findSessionByDigest: vi.fn(async () => ({
       sessionId: "session-id",

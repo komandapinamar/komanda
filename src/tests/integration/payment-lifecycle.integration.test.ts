@@ -77,7 +77,45 @@ describe("payment lifecycle", () => {
     ).rejects.toBeInstanceOf(PaymentSessionProviderUnavailableError);
   });
 
-  it("keeps payment sessions OAuth-only and deny-by-default on online_payments", async () => {
+  it("uses the verified application credential only in the request header and keeps tenant webhook routing", async () => {
+    const { MercadoPagoCheckoutClient } = await import("@/features/payments/application/payment-session.service");
+    const { ownerCredential } = await import("@/features/payments/infrastructure/mercadopago-owner");
+    const { IntegrationRepository } = await import("@/features/payments/infrastructure/integration.repository");
+    const { encryptSecret } = await import("@/lib/encryption/secret-envelope");
+    const key = Buffer.alloc(32, 8);
+    vi.stubEnv("APP_ENCRYPTION_KEY_BASE64", key.toString("base64"));
+    vi.stubEnv("APP_ENCRYPTION_KEY_VERSION", "1");
+    vi.stubEnv("MERCADOPAGO_OWNER_TENANT_ID", cart.tenantId);
+    vi.stubEnv("MERCADOPAGO_OWNER_SELLER_ID", "32122222");
+    vi.stubEnv("MERCADOPAGO_OWNER_ACCESS_TOKEN", "private-test-token");
+    const owner = ownerCredential(cart.tenantId)!;
+    const envelope = encryptSecret(owner.binding, {
+      tenantId: cart.tenantId, provider: "mercadopago", key, keyVersion: 1,
+    });
+    const routingKey = "40000000-0000-4000-8000-000000000001";
+    const repo = new IntegrationRepository({} as never, cart.tenantId);
+    const { accessToken } = repo.decryptTokens({
+      tenantId: cart.tenantId, providerAccountId: owner.binding.userId, status: "active",
+      encryptedPayload: envelope.ciphertext, encryptionIv: envelope.iv,
+      authTag: envelope.authTag, keyVersion: 1,
+    } as Parameters<typeof repo.decryptTokens>[0]);
+    const provider = vi.fn(async (_url: string, init: RequestInit) => {
+      expect(init.headers).toMatchObject({ Authorization: "Bearer private-test-token" });
+      expect(init.body).not.toContain("private-test-token");
+      expect(JSON.parse(String(init.body)).notification_url).toContain("/webhooks/" + routingKey);
+      return Response.json({ id: "pref-1", init_point: "https://example.test/pay" });
+    });
+    vi.stubGlobal("fetch", provider);
+    const result = await new MercadoPagoCheckoutClient().createPreference({
+      accessToken, routingKey, cart, customer: { name: "Test" },
+      paymentAttemptId: "30000000-0000-4000-8000-000000000001",
+      baseUrl: "https://store.example.test",
+    });
+    expect(result.preferenceId).toBe("pref-1");
+    expect(JSON.stringify(result)).not.toContain(accessToken);
+  });
+
+  it("requires a tenant integration and denies online payments by default", async () => {
     const source = await readFile(
       "features/payments/application/payment-session.service.ts",
       "utf8",

@@ -1,3 +1,4 @@
+import { includedOrder } from "@/features/analytics/infrastructure/analytics-collection";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
 import { withTenantTransaction } from "@/db/tenant-transaction";
 import { orderLines, tenantOrders } from "@/db/schema";
@@ -39,7 +40,8 @@ export async function GET(request: Request, route: RouteContext) {
         .from(tenantOrders)
         .where(
           and(
-            eq(tenantOrders.tenantId, tenantId),
+            eq(tenantOrders.tenantId, context.tenantId),
+            includedOrder(context.tenantId),
             sql`${tenantOrders.createdAt} >= ${from}`,
             sql`${tenantOrders.createdAt} <= ${to}`,
           ),
@@ -75,7 +77,11 @@ export async function GET(request: Request, route: RouteContext) {
       const header = ["Fecha y Hora", "Ticket", "Medio de Pago", "Estado de Pago", "Productos", "Total", "Moneda"];
       const rows = orders.map((o) => {
         const dateStr = o.createdAt.toISOString().replace("T", " ").substring(0, 19);
-        const tenderLabel = o.tender === "cash" ? "Efectivo" : "Posnet / Tarjeta";
+        const tenderLabel = {
+          cash: "Efectivo",
+          posnet: "Posnet (histórico)",
+          mercadopago: "Mercado Pago",
+        }[o.tender];
         const itemsStr = (linesByOrder.get(o.id) ?? []).join("; ");
         return [
           `"${dateStr}"`,

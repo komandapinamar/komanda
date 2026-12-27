@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { getPublicCatalog } from "@/features/shop/menu/services/menu.service";
 import { PublicTenantService, PublicTenantNotFoundError } from "@/features/tenancy/application/public-tenant.service";
 import { buildStorefrontUrl } from "@/features/tenancy/utils/storefront-url";
+import { publicOwnerNotice } from "@/features/tenancy/application/public-owner";
 import { publicRootDomain } from "@/lib/config/public-site";
 import { PublicDirectoryView } from "@/features/directory/web/PublicDirectoryView";
 import { noIndex, platformUrl, publicPageMetadata } from "@/lib/config/public-seo";
@@ -34,6 +35,7 @@ export default async function Home() {
       const origin = buildStorefrontUrl(tenant.slug, { host, protocol, rootDomain });
       return {
         ...tenant,
+        ownerNotice: publicOwnerNotice(tenant),
         storefrontUrl: tenant.categoriesCount > 0 ? new URL("/order", origin).href : origin,
       };
     });
