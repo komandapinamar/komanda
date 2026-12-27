@@ -31,6 +31,22 @@ Para cambiar de destinatario, elegí **Desvincular** y repetí la vinculación. 
 
 Si reemplazás el bot, cada comercio debe desvincular el anterior y tocar **Iniciar** en el nuevo mediante otro enlace. Registrar el webhook conserva los vínculos anteriores. Verificá la recepción de un aviso en cada comercio tras el cambio.
 
+## Capturas de Komanda Business
+
+| Activación desde el celular | Después de tocar **Iniciar** en Telegram |
+| --- | --- |
+| <img src="docs/telegram/activar-celular.png" width="316" alt="Botón Activar avisos por Telegram en la configuración de cobros en efectivo"> | <img src="docs/telegram/vinculado-celular.png" width="316" alt="Telegram vinculado con opciones para enviar una prueba o desvincular el chat"> |
+
+**Vinculación desde la computadora** · [Ver la pantalla completa de Configuración](docs/telegram/vincular-qr-contexto.png)
+
+![QR de ejemplo y botón Abrir Telegram en la computadora](docs/telegram/vincular-qr.png)
+
+El QR de la captura ya está invalidado. Para vincular tu comercio, usá el que aparece en tu panel.
+
+**Después de solicitar la prueba**
+
+![Komanda confirma la solicitud del aviso de prueba y pide revisar el chat](docs/telegram/prueba-escritorio.png)
+
 ## Operación
 
 - El proceso `npm run outbox:dispatch` atiende los avisos sin esperar a WhatsApp. Sin token, la cola de Telegram queda en pausa. **Prueba solicitada** indica que se encoló el aviso `tenant.telegram_cash_test`. La recepción en Telegram confirma que funciona el worker. Se admite una prueba por vínculo cada 30 segundos. Las pruebas vencen a los cinco minutos y se descartan si cambia el vínculo.
