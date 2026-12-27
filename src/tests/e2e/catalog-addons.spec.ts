@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { acceptanceEnabled, arrangeTenantPair, createPublishedCatalog, setTenantOperational } from "./support/acceptance";
+import { acceptanceEnabled, arrangeTenantPair, createOptionMedia, createPublishedCatalog, setTenantOperational } from "./support/acceptance";
 
 test.skip(!acceptanceEnabled, "Requires an isolated multitenant acceptance database.");
 
@@ -55,6 +55,9 @@ test("creates, extends and publishes a sauce group and lets customers combine tw
   await page.goto("/order");
   await page.getByTestId("action-btn-add").first().click();
   const sheet = page.getByTestId("product-modifier-sheet");
+  const groups = sheet.getByTestId("modifier-groups");
+  await expect(groups).toHaveCSS("overflow-y", "auto");
+  await expect(groups).toHaveCSS("scrollbar-width", "none");
   await sheet.getByText("Alioli").click();
   await sheet.getByText("Barbacoa").click();
   const choices = sheet.getByTestId(/^modifier-option-/);
@@ -116,4 +119,30 @@ test("keeps the catalog tools usable on mobile and imports CSV as drafts", async
   await dialog.getByRole("button", { name: "Importar productos" }).click();
   await expect(dialog).toHaveCount(0, { timeout: 15000 });
   await expect(page.getByRole("article").filter({ hasText: "Limonada" })).toContainText("Publicar");
+});
+
+test("accepts only ready images of this business and supports removing the photo", async ({ page }) => {
+  const { tenantA, tenantB } = await arrangeTenantPair(page.request, "addonphoto");
+  const url = `/api/v1/tenants/${tenantA.id}/catalog/addon-groups`;
+  const option = (imageAssetId: string | null) => ({ name: "Pesto", priceDelta: "25.00", imageAssetId });
+  const create = (imageAssetId: string) => page.request.post(url, {
+    data: { name: "Dips", minSelected: 0, maxSelected: 1, status: "active", options: [option(imageAssetId)] },
+  });
+  for (const invalid of [
+    await createOptionMedia(tenantB.id),
+    await createOptionMedia(tenantA.id, "video/mp4"),
+    await createOptionMedia(tenantA.id, "image/jpeg", "pending"),
+  ]) {
+    expect((await create(invalid)).status()).toBe(409);
+  }
+  const imageAssetId = await createOptionMedia(tenantA.id);
+  const response = await create(imageAssetId);
+  expect(response.status()).toBe(201);
+  const group = await response.json();
+  expect(group.options[0]).toMatchObject({ imageAssetId, imageUrl: "/images/mercado-pago.png" });
+  const removed = await page.request.patch(`${url}/${group.id}`, {
+    headers: { "If-Match": String(group.version) }, data: { options: [option(null)] },
+  });
+  expect(removed.ok()).toBeTruthy();
+  expect((await removed.json()).options[0]).toMatchObject({ imageAssetId: null, imageUrl: null });
 });

@@ -1,9 +1,7 @@
-import { describe, expect, it, vi } from "vitest";
-import React from "react";
-import { renderToStaticMarkup } from "react-dom/server";
+import { describe, expect, it } from "vitest";
+import { computeDisplayTotals } from "@/app/(shop)/checkout/pay/page";
 import type { OfficialCart } from "@/types/types";
 
-// Test the OfficialCartSummary component logic and rendering
 describe("Story 3.1: Checkout Discount Summary", () => {
   const baseCart: OfficialCart = {
     id: "cart-123",
@@ -25,15 +23,15 @@ describe("Story 3.1: Checkout Discount Summary", () => {
     version: 1,
   };
 
-  it("renders cart summary with regular pricing when no discount is active", async () => {
-    // Dynamic import to test OfficialCartSummary component
-    const pageModule = await import("@/app/(shop)/checkout/pay/page");
-    // If not exported directly, we verify the HTML markup expectations
-    expect(baseCart.discountTotal).toBe(0);
-    expect(baseCart.total).toBe(10000);
+  it("keeps the regular price when no discount is active", () => {
+    expect(computeDisplayTotals(baseCart, "cash")).toEqual({
+      discountTotal: 0,
+      total: 10000,
+      suppressedCouponCode: null,
+    });
   });
 
-  it("calculates discounted display with strikethrough and savings line", () => {
+  it("includes the savings of an active coupon in the displayed total", () => {
     const discountedCart: OfficialCart = {
       ...baseCart,
       discountTotal: 2000,
@@ -46,9 +44,10 @@ describe("Story 3.1: Checkout Discount Summary", () => {
       },
     };
 
-    expect(discountedCart.subtotal).toBe(10000);
-    expect(discountedCart.discountTotal).toBe(2000);
-    expect(discountedCart.total).toBe(8000);
-    expect(discountedCart.appliedDiscount?.code).toBe("VERANO20");
+    expect(computeDisplayTotals(discountedCart, "cash")).toEqual({
+      discountTotal: 2000,
+      total: 8000,
+      suppressedCouponCode: null,
+    });
   });
 });

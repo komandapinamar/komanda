@@ -184,6 +184,18 @@ async function withOwnerClient<T>(operation: (client: PoolClient) => Promise<T>)
   }
 }
 
+export function createOptionMedia(tenantId: string, mimeType = "image/png", status = "ready") {
+  return withOwnerClient(async client => {
+    const id = randomUUID();
+    await client.query(
+      `insert into media_assets (id, tenant_id, storage_key, public_url, checksum_sha256, mime_type, byte_size, status)
+       values ($1, $2, $3, '/images/mercado-pago.png', repeat('a', 64), $4, 1, $5)`,
+      [id, tenantId, `test/${id}`, mimeType, status],
+    );
+    return id;
+  });
+}
+
 export function setTenantOperational(
   tenantId: string,
   options: { active?: boolean; printing?: boolean; menuTheme?: "classic" | "reels" } = {},

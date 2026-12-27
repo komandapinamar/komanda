@@ -1,3 +1,4 @@
+import Image from "next/image";
 import styles from "./CatalogLayout.module.css";
 import { CatalogIndex } from "./CatalogIndex";
 import { type FormEvent, useState, useMemo } from "react";
@@ -482,7 +483,10 @@ export function ComboPanel({
                           </p>
                         </div>
                         {combo.imageUrl ? (
-                          <img
+                          <Image
+                            width={48}
+                            height={48}
+                            unoptimized
                             src={combo.imageUrl}
                             alt={combo.name}
                             loading="lazy"

@@ -5,7 +5,7 @@ import { useMemo, useState, useCallback, useEffect } from "react";
 import MenuViewToolbar from "../../MenuViewToolbar";
 import type { Category, MenuItem } from "@/types/types";
 import MenuAnalyticsTracker from "@/features/shop/analytics/MenuAnalyticsTracker";
-import { buildPublicDirectoryUrl } from "@/features/tenancy/utils/storefront-url";
+import { usePublicDirectoryUrl } from "@/features/tenancy/web/usePublicDirectoryUrl";
 import ReelFeedContainer from "./ReelFeedContainer";
 import ReelItem from "./ReelItem";
 import ReelsCategoryNav from "./ReelsCategoryNav";
@@ -44,11 +44,7 @@ export default function ReelsMenuView({
   const [selectedItemForModifiers, setSelectedItemForModifiers] =
     useState<MenuItem | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [directoryUrl, setDirectoryUrl] = useState("/");
-
-  useEffect(() => {
-    setDirectoryUrl(buildPublicDirectoryUrl({ tenantSlug }));
-  }, [tenantSlug]);
+  const directoryUrl = usePublicDirectoryUrl(tenantSlug);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -124,14 +120,14 @@ export default function ReelsMenuView({
     return feedItems[0]?.category?.documentId ?? null;
   }, [categories, feedItems]);
 
-  const {
-    activeCategoryId,
-    registerReelElement,
-    registerVideoElement,
-    setActiveCategoryId,
-  } = useReelsMediaLifecycle({
-    initialCategoryId,
-  });
+  const [targetCategoryId, setTargetCategoryId] = useState<string | null>(null);
+  const { activeCategoryId, registerReelElement, registerVideoElement } =
+    useReelsMediaLifecycle({
+      initialCategoryId,
+      onActiveCategoryChange(id) {
+        setTargetCategoryId((target) => target === id ? null : target);
+      },
+    });
 
   const handleAddToCart = useCallback(
     (item: MenuItem) => {
@@ -194,7 +190,13 @@ export default function ReelsMenuView({
       </a>
 
       <div className={styles.frame}>
-        <ReelFeedContainer>
+        <ReelFeedContainer
+          onUserScroll={({ currentTarget: feed }) => {
+            if (!targetCategoryId) return;
+            feed.scrollTo({ top: feed.scrollTop, behavior: "instant" });
+            setTargetCategoryId(null);
+          }}
+        >
           {/* Reels vertical feed */}
           {feedItems.length > 0 ? (
             feedItems.map((item, index) => {
@@ -255,8 +257,8 @@ export default function ReelsMenuView({
           <MenuViewToolbar mode="reels">
             <ReelsCategoryNav
               categories={categories}
-              activeCategoryId={activeCategoryId}
-              onSelectCategory={setActiveCategoryId}
+              activeCategoryId={targetCategoryId ?? activeCategoryId}
+              onSelectCategory={(id) => setTargetCategoryId(id === activeCategoryId ? null : id)}
             />
           </MenuViewToolbar>
           {!orderingAvailable ? (

@@ -373,6 +373,11 @@ export default function AdminOrdersLive({
   initialKitchenMode = false,
 }: AdminOrdersLiveProps) {
   const [orders, setOrders] = useState(initialOrders);
+  const [previousInitialOrders, setPreviousInitialOrders] = useState(initialOrders);
+  if (previousInitialOrders !== initialOrders) {
+    setPreviousInitialOrders(initialOrders);
+    setOrders(initialOrders);
+  }
   const [stageFilter, setStageFilter] = useState<"all" | Exclude<OrderStage, "finished">>("all");
   const [kitchenMode, setKitchenMode] = useState<boolean>(initialKitchenMode);
   const [transitionError, setTransitionError] = useState<string | null>(null);
@@ -406,10 +411,6 @@ export default function AdminOrdersLive({
     );
     setLastUpdatedAt(new Date().toISOString());
   };
-
-  useEffect(() => {
-    setOrders(initialOrders);
-  }, [initialOrders]);
 
   useEffect(() => {
     onOrdersChange?.(orders);

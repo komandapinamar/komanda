@@ -8,6 +8,7 @@ export const SESSION_ACTIVITY_INTERVAL_MS = 5 * 60 * 1000;
 
 export type SessionIdentity = {
   sessionId: string;
+  client?: string;
   userId: string;
   email: string | null;
   username?: string | null;

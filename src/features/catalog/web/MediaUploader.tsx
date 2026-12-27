@@ -1,6 +1,8 @@
 "use client";
 
+import Image from "next/image";
 import { useRef, useState } from "react";
+import { RiCameraLine, RiCloseLine, RiLoader4Line } from "@remixicon/react";
 import { MEDIA_VIDEO_MAX_BYTES, mediaImageMimeTypes, mediaVideoMimeTypes } from "../domain/catalog.rules";
 import { catalogFetch } from "./catalog-client";
 import type { MediaValue } from "./catalog-editor-types";
@@ -24,6 +26,7 @@ type Props = {
   value: MediaValue;
   onChange: (value: MediaValue) => void;
   disabled?: boolean;
+  thumbnailLabel?: string;
   allowBackgroundRemoval?: boolean;
   onBusyChange?: (busy: boolean) => void;
 };
@@ -44,6 +47,7 @@ export function MediaUploader({
   value,
   onChange,
   disabled,
+  thumbnailLabel,
   allowBackgroundRemoval = false,
   onBusyChange,
 }: Props) {
@@ -152,6 +156,41 @@ export function MediaUploader({
     onChange(cropped);
   }
 
+  if (thumbnailLabel) {
+    return (
+      <div className="relative w-16 shrink-0" aria-busy={Boolean(busy)}>
+        <input
+          ref={inputRef}
+          type="file"
+          accept={types.join(",")}
+          aria-label={`Foto de ${thumbnailLabel}`}
+          className="hidden"
+          disabled={blocked}
+          onChange={event => handleFiles(event.target.files)}
+        />
+        <button
+          type="button"
+          aria-label={`${value.assetId ? "Cambiar" : "Subir"} foto de ${thumbnailLabel}`}
+          disabled={blocked}
+          onClick={() => inputRef.current?.click()}
+          className="flex size-16 items-center justify-center overflow-hidden rounded-2xl border border-dashed border-white/25 bg-white/5 text-neutral-300 hover:border-white/70"
+        >
+          {busy ? <RiLoader4Line className="animate-spin" aria-label={progress[busy]} /> :
+            value.publicUrl ? <Image alt="" width={64} height={64} unoptimized className="size-full object-cover" src={value.publicUrl} /> :
+              <RiCameraLine size={22} />}
+        </button>
+        {value.assetId && (
+          <button type="button" aria-label={`Quitar foto de ${thumbnailLabel}`} disabled={blocked}
+            className="absolute -top-2 -right-2 grid size-7 place-items-center rounded-full border border-white/20 bg-neutral-900 text-white"
+            onClick={() => { onChange({ assetId: null, publicUrl: null }); setError(null); }}>
+            <RiCloseLine size={17} />
+          </button>
+        )}
+        {error && <p role="alert" className="mt-1 w-40 text-xs text-amber-300">{error}</p>}
+      </div>
+    );
+  }
+
   return (
     <div
       role="group"
@@ -206,11 +245,15 @@ export function MediaUploader({
       </div>
       {value.publicUrl ? (
         kind === "image" ? (
-          <img
-            src={value.publicUrl}
-            alt={originalImage ? "Producto sin fondo" : "Vista previa del producto"}
-            className={`h-32 w-full rounded-2xl border border-white/12 ${allowBackgroundRemoval ? "bg-black/20 object-contain" : "object-cover"}`}
-          />
+          <div className="relative h-32 w-full">
+            <Image
+              fill
+              unoptimized
+              src={value.publicUrl}
+              alt={originalImage ? "Producto sin fondo" : "Vista previa del producto"}
+              className={`rounded-2xl border border-white/12 ${allowBackgroundRemoval ? "bg-black/20 object-contain" : "object-cover"}`}
+            />
+          </div>
         ) : (
           <video
             src={value.publicUrl}

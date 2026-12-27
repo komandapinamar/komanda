@@ -278,8 +278,29 @@
     {
       "idx": 40,
       "version": "7",
-      "when": 1797984000000,
-      "tag": "0040_combo_addon_groups",
+      "when": 1798142400000,
+      "tag": "0040_addon_option_image",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798322400000,
+      "tag": "0041_manual_invoice",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798412400000,
+      "tag": "0042_telegram_cash_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798498800000,
+      "tag": "0043_combo_addon_groups",
       "breakpoints": true
     }
   ]

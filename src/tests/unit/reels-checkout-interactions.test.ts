@@ -271,6 +271,35 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
       expect(html).toContain("+$500");
     });
 
+    it("keeps photo and text options together in one column, in catalog order", () => {
+      const item: MenuItem = {
+        ...mockConfigurableItem,
+        modifierGroups: [{
+          id: "dips",
+          name: "Salsas",
+          required: false,
+          options: [
+            { id: "pesto", name: "Pesto", imageUrl: "/pesto.jpg", priceDelta: 700 },
+            { id: "ranch", name: "Ranch", priceDelta: 0 },
+            { id: "hot", name: "Miel picante", imageUrl: "/hot.jpg", priceDelta: 500 },
+          ],
+        }],
+      };
+      const html = renderToStaticMarkup(
+        React.createElement(ProductModifierSheet, { item, onConfirm: vi.fn(), onClose: vi.fn() })
+      );
+
+      expect(html).toMatch(/data-testid="modifier-options-group" class="[^"]*flex-col/);
+      expect(html.match(/data-testid="modifier-option-[^"]+"/g)).toEqual([
+        'data-testid="modifier-option-pesto"',
+        'data-testid="modifier-option-ranch"',
+        'data-testid="modifier-option-hot"',
+      ]);
+      expect(html).toContain('src="/pesto.jpg"');
+      expect(html).toContain('src="/hot.jpg"');
+      expect(html).toContain("Incluido");
+    });
+
     it("confirms configured item with options and calculated price when CTA is clicked", () => {
       const onConfirm = vi.fn();
       const onClose = vi.fn();

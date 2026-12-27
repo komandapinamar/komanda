@@ -50,8 +50,8 @@ const pending = state.pending;
 
 // These finite vocabularies are the entire metric-label contract.
 const vocabularies: Record<string, Record<string, readonly string[]>> = {
-  "worker.iteration_completed": { worker: ["outbox-dispatch", "payment-reconciliation"] },
-  "worker.iteration_failed": { worker: ["outbox-dispatch", "payment-reconciliation"] },
+  "worker.iteration_completed": { worker: ["outbox-dispatch", "payment-reconciliation", "telegram-cash"] },
+  "worker.iteration_failed": { worker: ["outbox-dispatch", "payment-reconciliation", "telegram-cash"] },
 };
 const results = ["ok", "denied", "failed", "ignored"];
 const outcomes = ["ok", "failed"];

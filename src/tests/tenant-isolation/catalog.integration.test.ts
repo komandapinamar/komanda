@@ -24,7 +24,7 @@ describe("catalog tenant isolation", () => {
     ]) {
       expect(migration).toContain(`ALTER TABLE "${table}" FORCE ROW LEVEL SECURITY`);
     }
-    expect(await readFile("drizzle/0040_combo_addon_groups.sql", "utf8")).toContain(
+    expect(await readFile("drizzle/0043_combo_addon_groups.sql", "utf8")).toContain(
       'ALTER TABLE "combo_addon_groups" FORCE ROW LEVEL SECURITY',
     );
     expect(migration).toContain(

@@ -216,16 +216,18 @@ const payments = {
     secret: true,
     description: "Token de AFIP SDK.",
   },
-  AFIPSDK_CUIT: { description: "CUIT emisor para AFIP." },
+  AFIPSDK_CUIT: { description: "CUIT emisor para Factura SDK." },
+  AFIPSDK_TENANT_ID: { description: "Único comercio habilitado para facturar desde el POS." },
+  AFIPSDK_ENV: { description: "Ambiente de Factura SDK (dev o prod)." },
 } satisfies Record<string, VariableSpec>;
 
 const messaging = {
   AWS_WHATSAPP_PHONE_NUMBER_ID: { description: "AWS origination phone-number-id." },
   WHATSAPP_META_API_VERSION: { description: "Supported Graph API version." },
   KOMANDA_WHATSAPP_READY_TEMPLATE: { description: "Template de pedido listo." },
-  KOMANDA_WHATSAPP_OWNER_CASH_TEMPLATE: {
-    description: "Template de aviso al dueno.",
-  },
+  KOMANDA_TELEGRAM_BOT_TOKEN: { secret: true, description: "Token del bot de avisos de caja." },
+  KOMANDA_TELEGRAM_BOT_USERNAME: { description: "Usuario público del bot de avisos de caja." },
+  KOMANDA_TELEGRAM_WEBHOOK_SECRET: { secret: true, description: "Secreto del webhook de Telegram." },
 } satisfies Record<string, VariableSpec>;
 
 const jobs = {
@@ -338,6 +340,12 @@ function samplingRatio(): number {
 export const config = {
   environment: (): Environment => resolveEnvironment(),
   isProduction: () => resolveEnvironment() === "prod",
+  facturaSdk: () => ({
+    environment: optional("AFIPSDK_ENV"),
+    allowedTenant: optional("AFIPSDK_TENANT_ID")?.toLowerCase(),
+    issuerCuit: optional("AFIPSDK_CUIT"),
+    token: optional("AFIPSDK_ACCESS_TOKEN"),
+  }),
   core: {
     publicBaseUrl: () => optional("KOMANDA_PUBLIC_BASE_URL"),
     coreUrl: () => optional("KOMANDA_CORE_URL"),

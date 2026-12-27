@@ -33,7 +33,10 @@ test("Reels keeps the selected dish and touch controls in view across resizes", 
 
   const pills = page.getByTestId("reels-category-nav").getByRole("button");
   await expectActivePill(pills.first(), "left");
-  const item = page.getByTestId("reel-item").nth(1);
+  // Next can retain a hidden copy of the streamed menu during hydration.
+  const menu = page.getByTestId("reels-menu-view").filter({ visible: true });
+  const reels = menu.getByTestId("reel-item");
+  const item = reels.nth(1);
   await item.evaluate((node) => node.scrollIntoView({ behavior: "instant", block: "start" }));
   const category = pills.nth(1);
   await expectActivePill(category, "center");
@@ -61,8 +64,25 @@ test("Reels keeps the selected dish and touch controls in view across resizes", 
 
   await pills.last().tap();
   await expectActivePill(pills.last(), "center");
+  await expect(reels.last()).toBeInViewport({ ratio: 0.99 });
+
+  await page.emulateMedia({ reducedMotion: "no-preference" });
+  const selectionChanges = await pills.first().evaluateHandle((pill) => {
+    let changes = 0;
+    const observer = new MutationObserver((records) => { changes += records.length; });
+    observer.observe(pill, { attributeFilter: ["aria-pressed"] });
+    return () => {
+      observer.disconnect();
+      return changes;
+    };
+  });
   await pills.first().tap();
+  await expect(reels.first()).toBeInViewport({ ratio: 0.99 });
   await expectActivePill(pills.first(), "left");
+  expect(await selectionChanges.evaluate((read) => read())).toBe(1);
+
+  await item.evaluate((node) => node.scrollIntoView({ behavior: "instant", block: "start" }));
+  await expectActivePill(category, "center");
 
   await bar.tap();
   await expect(page.getByTestId("cart-ticket")).toBeInViewport();

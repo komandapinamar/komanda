@@ -28,6 +28,7 @@ export function addonGroupChanges(
     return {
       name: row.name.trim(),
       description: row.description?.trim() || null,
+      imageAssetId: row.imageAssetId ?? null,
       priceDelta,
       status: row.status === "unavailable" ? "unavailable" : "active",
       sortOrder: index,
@@ -39,6 +40,7 @@ export function addonGroupChanges(
   const changed = !group || group.options.length !== options.length || options.some((option, index) => {
     const original = group.options[index];
     return option.name !== original.name || option.description !== (original.description?.trim() || null)
+      || option.imageAssetId !== (original.imageAssetId ?? null)
       || option.priceDelta !== original.priceDelta || option.status !== original.status;
   });
   return { name: name.trim(), minSelected, maxSelected, ...(changed ? { options } : {}) };

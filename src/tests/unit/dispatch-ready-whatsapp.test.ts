@@ -58,6 +58,15 @@ describe("ready WhatsApp dispatch", () => {
     expect(sendReadyWhatsApp).not.toHaveBeenCalled();
   });
 
+  it("releases a claimed notification if the order went back to preparation", async () => {
+    status = "preparing";
+    expect(await dispatchReadyWhatsApp()).toEqual({ sent: 0, failed: 0 });
+    expect(sendReadyWhatsApp).not.toHaveBeenCalled();
+    const statements = tx.execute.mock.calls.map(([query]) => new PgDialect().sqlToQuery(query).sql);
+    expect(statements.some(sql => sql.includes("attempts = attempts - 1"))).toBe(true);
+    expect(statements.some(sql => sql.includes("published_at = now()"))).toBe(false);
+  });
+
   it("leaves a failing delivery for retry rather than blocking order transitions", async () => {
     sendReadyWhatsApp.mockRejectedValue(new Error("Meta unavailable"));
     expect(await dispatchReadyWhatsApp()).toEqual({ sent: 0, failed: 1 });

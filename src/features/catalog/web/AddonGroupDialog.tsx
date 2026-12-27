@@ -6,18 +6,19 @@ import { maxAddonOptions } from "../domain/catalog.rules";
 import { addonGroupChanges, emptyOption, selectionSummary } from "./addon-group-form";
 import type { AddonGroup, AddonOption } from "./catalog-editor-types";
 import { CatalogDialog } from "./CatalogDialog";
-import { inputClass } from "./catalog-form";
+import { MediaUploader, inputClass } from "./catalog-form";
 
 const fieldClass = "flex min-w-0 flex-col gap-1.5 text-body-2-medium text-text-primary";
 
 type Props = {
+  tenantId: string;
   group: AddonGroup | null;
   append: boolean;
   onClose: () => void;
   onSave: (changes: ReturnType<typeof addonGroupChanges>) => Promise<void>;
 };
 
-export function AddonGroupDialog({ group, append, onClose, onSave }: Props) {
+export function AddonGroupDialog({ tenantId, group, append, onClose, onSave }: Props) {
   const [rows, setRows] = useState(() => {
     const existing = group?.options ?? [];
     return append || !existing.length ? [...existing, emptyOption("new-0")] : existing;
@@ -29,7 +30,9 @@ export function AddonGroupDialog({ group, append, onClose, onSave }: Props) {
       ? null : group.maxSelected,
   );
   const maximum = Math.min(limit ?? rows.length, rows.length);
-  const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const busy = saving || uploading;
   const [error, setError] = useState<string | null>(null);
 
   function updateRow(id: string, patch: Partial<AddonOption>) {
@@ -50,12 +53,12 @@ export function AddonGroupDialog({ group, append, onClose, onSave }: Props) {
     setError(null);
     try {
       const changes = addonGroupChanges(group, name, minimum, maximum, rows);
-      setBusy(true);
+      setSaving(true);
       await onSave(changes);
       onClose();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "No se pudo guardar el grupo.");
-      setBusy(false);
+      setSaving(false);
     }
   }
 
@@ -63,7 +66,7 @@ export function AddonGroupDialog({ group, append, onClose, onSave }: Props) {
     <CatalogDialog
       wide
       title={group ? `Editar ${group.name}` : "Nuevo grupo"}
-      submitLabel={busy ? "Guardando…" : group ? "Guardar cambios" : "Crear grupo"}
+      submitLabel={uploading ? "Subiendo foto…" : saving ? "Guardando…" : group ? "Guardar cambios" : "Crear grupo"}
       busy={busy}
       error={error}
       onClose={onClose}
@@ -96,41 +99,52 @@ export function AddonGroupDialog({ group, append, onClose, onSave }: Props) {
         </p>
       </fieldset>
       <fieldset disabled={busy} className="min-w-0 space-y-3">
-        <legend className="mb-2 text-body-medium">Opciones</legend>
+        <legend className="mb-2 text-body-medium">Opciones <span className="text-xs text-neutral-400">· Foto opcional</span></legend>
         {rows.map((row, index) => (
-          <div key={row.id} className="grid grid-cols-[minmax(0,1fr)_6rem_auto] items-end gap-2 border-t border-separator-border pt-3 sm:grid-cols-[1fr_1.25fr_7rem_auto]">
-            <label className={fieldClass}>
-              Opción {index + 1}
-              <input
-                required
-                maxLength={120}
-                autoFocus={index === rows.length - 1 && (append || index >= (group?.options.length ?? 1))}
-                value={row.name}
-                onChange={event => updateRow(row.id, { name: event.target.value })}
-                placeholder="Nombre"
-                className={inputClass}
-              />
-            </label>
-            <label className={`${fieldClass} col-span-full row-start-2 sm:col-span-1 sm:row-auto`}>
-              Descripción
-              <input
-                maxLength={500}
-                value={row.description ?? ""}
-                onChange={event => updateRow(row.id, { description: event.target.value })}
-                placeholder="Opcional"
-                className={inputClass}
-              />
-            </label>
-            <label className={fieldClass}>
-              Precio extra
-              <input
-                required
-                inputMode="decimal"
-                value={row.priceDelta}
-                onChange={event => updateRow(row.id, { priceDelta: event.target.value })}
-                className={`${inputClass} tabular-nums`}
-              />
-            </label>
+          <div key={row.id} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-3 border-t border-separator-border pt-3">
+            <MediaUploader
+              kind="image"
+              tenantId={tenantId}
+              thumbnailLabel={row.name.trim() || `opción ${index + 1}`}
+              value={{ assetId: row.imageAssetId ?? null, publicUrl: row.imageUrl ?? null }}
+              onChange={image => updateRow(row.id, { imageAssetId: image.assetId, imageUrl: image.publicUrl })}
+              onBusyChange={setUploading}
+              disabled={busy}
+            />
+            <div className="grid min-w-0 grid-cols-1 gap-2 min-[400px]:grid-cols-[minmax(0,1fr)_6rem] sm:grid-cols-[1fr_1.25fr_7rem]">
+              <label className={fieldClass}>
+                Opción {index + 1}
+                <input
+                  required
+                  maxLength={120}
+                  autoFocus={index === rows.length - 1 && (append || index >= (group?.options.length ?? 1))}
+                  value={row.name}
+                  onChange={event => updateRow(row.id, { name: event.target.value })}
+                  placeholder="Nombre"
+                  className={inputClass}
+                />
+              </label>
+              <label className={`${fieldClass} col-span-full min-[400px]:row-start-2 sm:col-span-1 sm:row-auto`}>
+                Descripción
+                <input
+                  maxLength={500}
+                  value={row.description ?? ""}
+                  onChange={event => updateRow(row.id, { description: event.target.value })}
+                  placeholder="Opcional"
+                  className={inputClass}
+                />
+              </label>
+              <label className={fieldClass}>
+                Precio extra
+                <input
+                  required
+                  inputMode="decimal"
+                  value={row.priceDelta}
+                  onChange={event => updateRow(row.id, { priceDelta: event.target.value })}
+                  className={`${inputClass} tabular-nums`}
+                />
+              </label>
+            </div>
             <IconButton
               icon={RiDeleteBinLine}
               aria-label={`Quitar opción ${index + 1}`}

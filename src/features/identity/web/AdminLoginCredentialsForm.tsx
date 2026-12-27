@@ -2,10 +2,12 @@
 
 import { useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { RiArrowRightLine, RiLockPasswordLine, RiUser3Line } from "@remixicon/react";
 import { Button } from "@/components/base/buttons/button";
 
 export default function AdminLoginCredentialsForm({ linkGoogle = false }: { linkGoogle?: boolean }) {
+  const router = useRouter();
   const [message, setMessage] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
 
@@ -37,7 +39,7 @@ export default function AdminLoginCredentialsForm({ linkGoogle = false }: { link
             "No se pudo iniciar sesión. Verificá tus credenciales.",
         );
       }
-      window.location.href = "/admin";
+      router.push("/admin");
     } catch (error) {
       setMessage(
         error instanceof Error ? error.message : "No se pudo iniciar sesión.",

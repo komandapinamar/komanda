@@ -44,6 +44,16 @@ describe("catalog add-on groups", () => {
     ]);
   });
 
+  it("persists a photo-only edit, retains other photos and allows removing one", () => {
+    const photo = "91e18918-93c8-46d5-9fc5-2af34c18183a";
+    const options = group.options.map(option => ({ ...option, imageAssetId: photo }));
+    const added = addonGroupChanges(group, group.name, 0, 1, options);
+    expect(addonGroupPatchSchema.parse({ ...added, version: group.version }).options?.[0].imageAssetId).toBe(photo);
+    const removed = addonGroupChanges({ ...group, options }, group.name, 0, 1,
+      [{ ...options[0], imageAssetId: null }, options[1]]);
+    expect(removed.options?.map(row => row.imageAssetId)).toEqual([null, photo]);
+  });
+
   it("rejects an impossible minimum and identifies an invalid option before saving", () => {
     expect(() => addonGroupChanges(group, group.name, 2, 2, group.options)).toThrow("mínimo");
     const bad = { ...emptyOption("bad"), name: "Picante", priceDelta: "-100" };

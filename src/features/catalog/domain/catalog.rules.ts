@@ -103,7 +103,7 @@ export const catalogItemInputSchema = catalogItemFields.extend({
   trackStock: catalogItemFields.shape.trackStock.default(false),
   stockQuantity: catalogItemFields.shape.stockQuantity.default(0),
   status: catalogItemFields.shape.status.default("draft"),
-  sortOrder: catalogItemFields.shape.sortOrder.default(0),
+  sortOrder: catalogItemFields.shape.sortOrder.optional(),
   addonGroupIds: catalogItemFields.shape.addonGroupIds.default([]),
 });
 
@@ -115,10 +115,19 @@ export const catalogItemPatchSchema = catalogItemFields
   })
   .strict();
 
+export const catalogOrderSchema = z.object({
+  categoryId: z.uuid().optional(),
+  entries: z.array(z.object({
+    id: z.uuid(),
+    version: z.number().int().positive(),
+  }).strict()).min(1).max(5000),
+}).strict().refine(({ entries }) => new Set(entries.map(row => row.id)).size === entries.length);
+
 export const addonOptionInputSchema = z
   .object({
     name: z.string().trim().min(1).max(120),
     description: z.string().trim().max(500).nullable().optional(),
+    imageAssetId: z.uuid().nullable().optional(),
     priceDelta: moneySchema,
     status: z.enum(["active", "unavailable"]).default("active"),
     sortOrder: z.number().int().nonnegative().default(0),

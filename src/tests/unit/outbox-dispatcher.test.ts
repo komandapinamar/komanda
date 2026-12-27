@@ -1,4 +1,6 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { RetryAfterError } from "@/lib/http/retry-after-error";
 
 const execute = vi.fn();
 
@@ -62,6 +64,17 @@ describe("OutboxDispatcher", () => {
       failed: 0,
     });
     expect(execute).not.toHaveBeenCalled();
+  });
+
+  it("honors a provider minimum delay in milliseconds when rescheduling", async () => {
+    execute.mockResolvedValueOnce({ rows: [event] }).mockResolvedValueOnce({ rows: [] });
+    const dispatcher = new OutboxDispatcher({
+      consumers: { "order.created": vi.fn().mockRejectedValue(new RetryAfterError("Throttled", 60)) },
+    });
+    await dispatcher.dispatchOnce();
+    const retry = new PgDialect().sqlToQuery(execute.mock.calls[1][0]);
+    expect(retry.params).toContain(60_000);
+    expect(retry.sql).toContain("* interval '1 millisecond'");
   });
 
   it("restricts the claim to the registered event types", async () => {

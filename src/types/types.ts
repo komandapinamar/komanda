@@ -35,6 +35,7 @@ export type ProductModifierOption = {
   id: string;
   name: string;
   description?: string | null;
+  imageUrl?: string | null;
   priceDelta?: number;
 };
 
