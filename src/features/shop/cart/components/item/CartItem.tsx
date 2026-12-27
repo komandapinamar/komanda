@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  canRemoveAddon,
   cartLineId,
   getCartLineBaseUnitPrice,
   getCartLineSubtotal,
@@ -148,7 +149,7 @@ export default function CartItem({ cartLine }: { cartLine: CartLine }) {
                           +${option.priceDelta.toLocaleString("es-AR")}
                         </span>
                       ) : null}
-                      {removeAddonFromLine ? (
+                      {removeAddonFromLine && canRemoveAddon(item, option.id) ? (
                         <button
                           type="button"
                           onClick={() => removeAddonFromLine(lineId, option.id)}
