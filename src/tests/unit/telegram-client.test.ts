@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { describeConfiguration } from "@/lib/config";
-import { registerTelegramWebhook, sendOwnerCashPendingTelegram } from "@/features/orders/infrastructure/telegram.client";
+import { registerTelegramWebhook, sendOwnerCashOrderTelegram } from "@/features/orders/infrastructure/telegram.client";
 
 const message = {
   chatId: "4294967297", tenantSlug: "mercado-sur", business: "Mercado\nSur", purchaseNumber: "42", amount: "1250.00 ARS",
@@ -45,16 +45,16 @@ describe("Telegram Bot API", () => {
     expect(post).toHaveBeenCalledTimes(1);
   });
 
-  it("submits a plain pending notice to one chat without enabling markup or previews", async () => {
+  it("submits a new cash order notice to one chat without enabling markup or previews", async () => {
     post.mockResolvedValueOnce(Response.json({ ok: true, result: { message_id: 4 } }));
-    await sendOwnerCashPendingTelegram(message);
+    await sendOwnerCashOrderTelegram(message);
     const [url, options] = post.mock.calls[0];
     expect(url).toMatch(/^https:\/\/api\.telegram\.org\/bot[^/]+\/sendMessage$/);
     expect(options).toMatchObject({ method: "POST", redirect: "error" });
     const body = JSON.parse(options.body);
     expect(body).toEqual({
       chat_id: message.chatId,
-      text: expect.stringContaining("Efectivo pendiente de cobro"),
+      text: expect.stringContaining("🔔 Nuevo pedido en efectivo"),
       reply_markup: { inline_keyboard: [[{
         text: "Abrir Ventas / Kiosk", url: "https://komanda.example/admin/businesses/mercado-sur/orders",
       }]] },
@@ -62,7 +62,9 @@ describe("Telegram Bot API", () => {
       protect_content: true,
     });
     expect(body.text).toContain("Mercado Sur · Pedido #42");
-    expect(body.text).toContain(message.amount);
+    expect(body.text).toContain(`Total: ${message.amount}`);
+    expect(body.text).toContain("Entrega de efectivo en caja.");
+    expect(body.text).not.toMatch(/pendiente|confirmá|a cobrar/i);
     expect(body.text).toContain(message.items);
   });
 
@@ -70,7 +72,7 @@ describe("Telegram Bot API", () => {
     post.mockResolvedValueOnce(Response.json({
       ok: false, description: "private", parameters: { retry_after: 60 },
     }, { status: 429 }));
-    await expect(sendOwnerCashPendingTelegram(message)).rejects.toMatchObject({
+    await expect(sendOwnerCashOrderTelegram(message)).rejects.toMatchObject({
       message: "Telegram request failed.", retryAfterSeconds: 60,
     });
   });
@@ -82,10 +84,10 @@ describe("Telegram Bot API", () => {
       .mockResolvedValueOnce(new Response("stub-token", { status: 403 }))
       .mockResolvedValueOnce(Response.json({ parameters: { retry_after: -1 } }, { status: 429 }));
     for (let i = 0; i < 5; i++) {
-      await expect(sendOwnerCashPendingTelegram(message)).rejects.toThrow(/^Telegram request failed\.$/);
+      await expect(sendOwnerCashOrderTelegram(message)).rejects.toThrow(/^Telegram request failed\.$/);
     }
     vi.stubEnv("KOMANDA_TELEGRAM_BOT_TOKEN", "");
-    await expect(sendOwnerCashPendingTelegram(message)).rejects.toThrow("not configured");
+    await expect(sendOwnerCashOrderTelegram(message)).rejects.toThrow("not configured");
     expect(post).toHaveBeenCalledTimes(5);
   });
 });

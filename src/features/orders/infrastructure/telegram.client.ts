@@ -77,13 +77,13 @@ export async function registerTelegramWebhook() {
 export async function sendTelegramCashTest(chatId: string, business: string) {
   await telegramRequest("sendMessage", {
     chat_id: chatId,
-    text: `🔔 Aviso de prueba de ${business.replace(/\s+/g, " ").trim().slice(0, 120)}\n\nLos avisos de cobros en efectivo llegan a este chat. No hay nada que cobrar.`,
+    text: `🔔 Aviso de prueba de ${business.replace(/\s+/g, " ").trim().slice(0, 120)}\n\nLos avisos de pedidos en efectivo llegan a este chat. No hay nada que cobrar.`,
     link_preview_options: { is_disabled: true },
     protect_content: true,
   }, z.object({ message_id: z.number().int() }));
 }
 
-export async function sendOwnerCashPendingTelegram(input: {
+export async function sendOwnerCashOrderTelegram(input: {
   chatId: string;
   tenantSlug: string;
   business: string;
@@ -93,13 +93,13 @@ export async function sendOwnerCashPendingTelegram(input: {
 }) {
   const url = publicLink(`${backofficePath(input.tenantSlug)}/orders`);
   const text = [
-    "Efectivo pendiente de cobro",
+    "🔔 Nuevo pedido en efectivo",
     `${input.business.replace(/\s+/g, " ").slice(0, 120)} · Pedido #${input.purchaseNumber}`,
-    `Total a cobrar: ${input.amount}`,
     "",
     input.items.slice(0, 1000),
     "",
-    "Confirmá el cobro en caja cuando recibas el dinero.",
+    `Total: ${input.amount}`,
+    "Entrega de efectivo en caja.",
   ].join("\n");
   await telegramRequest("sendMessage", {
     chat_id: input.chatId,

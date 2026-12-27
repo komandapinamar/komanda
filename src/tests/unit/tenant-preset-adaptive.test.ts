@@ -55,7 +55,7 @@ describe("Tenant Preset & Backoffice Adaptive Architecture", () => {
     expect(markup).not.toContain("Tema del menú digital (QR)");
     expect(markup).not.toContain('name="menuTheme"');
     const hours = markup.indexOf("Horarios de apertura");
-    const alerts = markup.indexOf("Avisos de cobros en efectivo");
+    const alerts = markup.indexOf("Avisos de pedidos en efectivo");
     const printing = markup.indexOf("Habilitar impresión por Komanda Desktop");
     expect(hours).toBeGreaterThan(-1);
     expect(alerts).toBeGreaterThan(hours);

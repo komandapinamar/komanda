@@ -132,12 +132,12 @@ export function TelegramCashAlerts({ settings, setSettings, fieldClassName }: {
     <section id="avisos-efectivo" aria-labelledby="titulo-avisos-efectivo" className="grid scroll-mt-24 gap-2 border-t border-separator-border pt-5">
       <h2 id="titulo-avisos-efectivo" className="flex items-center gap-2 text-body-semibold text-text-primary">
         <RiNotification3Line size={18} aria-hidden="true" />
-        Avisos de cobros en efectivo
+        Avisos de pedidos en efectivo
       </h2>
       <p id="ayuda-avisos-efectivo" className="text-body-2-regular text-text-secondary">
         {!telegram?.available ? "Contactá a soporte de Komanda para habilitar los avisos por Telegram." :
-          telegram.connected ? "Te avisaremos en el chat vinculado cuando haya un pedido en efectivo por cobrar." :
-          "Recibí un aviso cuando un cliente necesite pagar en efectivo en el Kiosk."}
+          telegram.connected ? "Te avisaremos en el chat vinculado cada vez que se registre un pedido en efectivo." :
+          "Recibí un aviso por cada pedido nuevo en efectivo, aunque ya figure como pagado."}
       </p>
       {telegram?.available && !telegram.connected && !link && (
         <button

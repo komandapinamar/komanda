@@ -16,7 +16,7 @@ After linking the WhatsApp number through AWS and Meta, configure its event
 destination to the provisioned SNS topic and supply its ARN to the workload role.
 
 Run Next.js, Fastify, the outbox dispatcher and payment reconciliation on the
-same host. The outbox process sends [pending cash alerts for Express
+same host. The outbox process sends [new cash order alerts for Express
 via Telegram](../../../TELEGRAM.md). Telegram runs independently of Meta.
 For opt-in order-ready messages to customers, configure AWS_WHATSAPP_PHONE_NUMBER_ID,
 WHATSAPP_META_API_VERSION and KOMANDA_WHATSAPP_READY_TEMPLATE on the outbox

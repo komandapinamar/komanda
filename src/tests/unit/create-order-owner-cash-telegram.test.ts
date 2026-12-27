@@ -2,7 +2,6 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
 
 const state = vi.hoisted(() => ({
-  preset: "express_retail",
   linkedAt: new Date() as Date | null,
   created: true,
   outbox: [] as Array<Record<string, unknown>>,
@@ -10,9 +9,10 @@ const state = vi.hoisted(() => ({
 
 vi.mock("@/db/tenant-transaction", () => ({
   withTenantTransaction: (_context: unknown, callback: (tx: unknown) => Promise<unknown>) => callback({
-    select: () => ({ from: () => ({ where: () => ({ limit: async () => [[
-      { currency: "ARS", preset: state.preset }, { id: "location-1" }, { linkedAt: state.linkedAt },
-    ][selectCount++]] }) }) }),
+    select: () => ({ from: () => ({
+      where: () => ({ limit: async () => [[{ currency: "ARS" }, { id: "location-1" }][selectCount++]] }),
+      innerJoin: () => ({ where: () => ({ limit: async () => [{ linkedAt: state.linkedAt }] }) }),
+    }) }),
     insert: () => ({ values: async () => undefined }),
   }),
 }));
@@ -33,7 +33,7 @@ vi.mock("@/features/orders/infrastructure/order.repository", () => ({
   OrderRepository: class {
     createFromCartSnapshot(input: { paymentStatus: string; tender: string }) {
       return Promise.resolve({
-        order: { id: "order-1", purchaseNumber: "12", source: "admin_direct", fulfillmentStatus: "approved",
+        order: { id: "order-1", purchaseNumber: "12", source: "admin_direct", fulfillmentStatus: input.paymentStatus === "paid" ? "ready" : "approved",
           paymentStatus: input.paymentStatus, tender: input.tender, total: "1000.00", currency: "ARS", locationId: "location-1",
           customer: { name: "NN" } },
         created: state.created,
@@ -68,16 +68,15 @@ describe("owner cash Telegram enqueue on direct order creation", () => {
   };
 
   beforeEach(() => {
-    state.preset = "express_retail";
     state.linkedAt = new Date();
     state.created = true;
     state.outbox = [];
     selectCount = 0;
   });
 
-  it("adds one owner event atomically for a newly created eligible order", async () => {
-    await new CreateOrderService().createDirectFromItems(context, request, "33333333-3333-4333-8333-333333333333");
-    expect(state.outbox.filter(event => event.eventType === "order.telegram_owner_cash_pending")).toEqual([
+  it.each(["pending", "paid"])("adds one notification when a new cash order starts as %s", async paymentStatus => {
+    await new CreateOrderService().createDirectFromItems(context, { ...request, paymentStatus }, "33333333-3333-4333-8333-333333333333");
+    expect(state.outbox.filter(event => event.eventType === "order.telegram_owner_cash_created")).toEqual([
       expect.objectContaining({ aggregateId: "order-1", payload: { orderId: "order-1" } }),
     ]);
     expect(state.outbox.some(event => event.eventType === "order.whatsapp_owner_cash_pending")).toBe(false);
@@ -99,13 +98,10 @@ describe("owner cash Telegram enqueue on direct order creation", () => {
   });
 
   it.each([
-    ["gastronomy", { preset: "gastronomy" }],
     ["unlinked chat", { linkedAt: null }],
     ["verification required", { request: { ...request, paymentStatus: "verification_required" } }],
     ["replayed order", { created: false }],
-    ["paid cash order", { request: { ...request, paymentStatus: "paid" } }],
   ])("does not enqueue an owner event for %s", async (_label, override: {
-    preset?: string;
     linkedAt?: Date | null;
     created?: boolean;
     request?: typeof request;
@@ -113,6 +109,6 @@ describe("owner cash Telegram enqueue on direct order creation", () => {
     const { request: input = request, ...changes } = override;
     Object.assign(state, changes);
     await new CreateOrderService().createDirectFromItems(context, input, "33333333-3333-4333-8333-333333333333");
-    expect(state.outbox.some(event => event.eventType === "order.telegram_owner_cash_pending")).toBe(false);
+    expect(state.outbox.some(event => event.eventType === "order.telegram_owner_cash_created")).toBe(false);
   });
 });

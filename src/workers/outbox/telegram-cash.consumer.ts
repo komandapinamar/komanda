@@ -1,14 +1,14 @@
 import "server-only";
 
-import { and, eq, gt, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, eq, gt, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { orderLines, outboxEvents, tenantOrders, tenants, tenantSettings } from "@/db/schema";
 import { withTenantIdTransaction } from "@/db/tenant-transaction";
-import { sendOwnerCashPendingTelegram, sendTelegramCashTest, telegramSenderEnabled } from "@/features/orders/infrastructure/telegram.client";
+import { sendOwnerCashOrderTelegram, sendTelegramCashTest, telegramSenderEnabled } from "@/features/orders/infrastructure/telegram.client";
 import { emitMetric } from "@/lib/observability/metrics";
 import { OutboxDispatcher, type ClaimedOutboxEvent } from "@/lib/outbox/outbox-dispatcher";
 import { OUTBOX_EVENT_TYPES } from "@/lib/outbox/outbox-event-types";
 
-const eventType = OUTBOX_EVENT_TYPES.ORDER_TELEGRAM_OWNER_CASH_PENDING;
+const eventType = OUTBOX_EVENT_TYPES.ORDER_TELEGRAM_OWNER_CASH_CREATED;
 const testType = OUTBOX_EVENT_TYPES.TELEGRAM_CASH_TEST;
 
 async function notifyTest(event: ClaimedOutboxEvent) {
@@ -34,7 +34,7 @@ async function notifyTest(event: ClaimedOutboxEvent) {
   if (recipient?.chatId) await sendTelegramCashTest(recipient.chatId, recipient.business);
 }
 
-export async function notifyPendingCashOrder(event: ClaimedOutboxEvent) {
+export async function notifyNewCashOrder(event: ClaimedOutboxEvent) {
   const { tenantId, aggregateId: orderId } = event;
   if (event.aggregateType !== "order" || event.payload.orderId !== orderId) {
     throw new Error("Invalid Telegram order reference.");
@@ -63,7 +63,7 @@ export async function notifyPendingCashOrder(event: ClaimedOutboxEvent) {
         ne(tenants.status, "suspended"),
         eq(tenantOrders.source, "admin_direct"),
         eq(tenantOrders.tender, "cash"),
-        eq(tenantOrders.paymentStatus, "pending"),
+        inArray(tenantOrders.paymentStatus, ["paid", "pending"]),
         ne(tenantOrders.fulfillmentStatus, "cancelled"),
         or(isNull(tenantOrders.paymentExpiresAt), gt(tenantOrders.paymentExpiresAt, sql`now()`)),
         // A replacement chat must never receive pending events from a previous link.
@@ -94,13 +94,13 @@ export async function notifyPendingCashOrder(event: ClaimedOutboxEvent) {
     return;
   }
   // The network call is outside the tenant transaction and the order request.
-  await sendOwnerCashPendingTelegram(message);
+  await sendOwnerCashOrderTelegram(message);
 }
 
 export async function dispatchTelegramCashAlerts(batchSize: number) {
   if (!telegramSenderEnabled()) return;
   const dispatcher = new OutboxDispatcher({
-    consumers: { [eventType]: notifyPendingCashOrder, [testType]: notifyTest },
+    consumers: { [eventType]: notifyNewCashOrder, [testType]: notifyTest },
     eventTypes: [eventType, testType],
     batchSize: 1,
   });

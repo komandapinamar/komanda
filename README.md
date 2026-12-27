@@ -70,8 +70,9 @@ Continuous mode is the default (`OUTBOX_DISPATCH_INTERVAL_MS`). On
 `SIGTERM`/`SIGINT` the dispatcher finishes the active round and closes its pool.
 
 For Express / Kiosk, the same process runs a separate loop for
-[pending cash alerts via Telegram](TELEGRAM.md). This does not require AWS
-or WhatsApp credentials. Only an operator can confirm collection in Komanda.
+[new cash order alerts via Telegram](TELEGRAM.md). Both paid and pending
+orders qualify. Alerts leave payment, fulfillment and revenue unchanged.
+They do not require AWS or WhatsApp credentials.
 
 Mercado Pago payments are processed synchronously by the signed webhook. The
 endpoint reads the authoritative payment, commits the update, then returns HTTP

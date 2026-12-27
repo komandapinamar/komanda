@@ -15,7 +15,7 @@ export async function POST(request: Request) {
     return Response.json({
       method: "sendMessage",
       chat_id: linked.chatId,
-      text: `✅ ¡Listo! Tu comercio está conectado.\n\nVas a recibir acá los avisos de cobros en efectivo de ${business}.`,
+      text: `✅ ¡Listo! Tu comercio está conectado.\n\nVas a recibir acá los avisos de pedidos en efectivo de ${business}.`,
       link_preview_options: { is_disabled: true },
       protect_content: true,
     });

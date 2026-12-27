@@ -72,7 +72,7 @@ describe("Telegram linking endpoints", () => {
     const accepted = await telegram(privateChat);
     expect(await accepted.json()).toMatchObject({
       method: "sendMessage", chat_id: privateChat.chat.id,
-      text: expect.stringContaining("avisos de cobros en efectivo de Minimarket Pinamar"),
+      text: expect.stringContaining("avisos de pedidos en efectivo de Minimarket Pinamar"),
     });
     expect(withTenantIdTransaction).toHaveBeenCalledWith(tenantId, expect.any(Function));
     expect(await (await telegram(privateChat)).text()).toBe("");
