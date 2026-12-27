@@ -288,6 +288,13 @@
       "when": 1798322400000,
       "tag": "0041_manual_invoice",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798412400000,
+      "tag": "0042_telegram_cash_alerts",
+      "breakpoints": true
     }
   ]
 }

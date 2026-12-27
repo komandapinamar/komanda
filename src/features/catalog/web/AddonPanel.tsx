@@ -1,3 +1,4 @@
+import Image from "next/image";
 import { useState } from "react";
 import { RiAddLine, RiDeleteBinLine, RiEditLine } from "@remixicon/react";
 import { Chip } from "@/components/base/badges/chip";
@@ -135,7 +136,7 @@ export function AddonPanel({ mutate, tenantId, groups, setGroups, readOnly, onMe
               {selected.options.map(option => (
                 <li key={option.id} className="flex items-center justify-between gap-4 py-4">
                   {option.imageUrl && (
-                    <img alt="" src={option.imageUrl} className="size-14 shrink-0 rounded-xl object-cover" loading="lazy" />
+                    <Image alt="" src={option.imageUrl} width={56} height={56} unoptimized className="size-14 shrink-0 rounded-xl object-cover" loading="lazy" />
                   )}
                   <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                     <p className="text-body-medium">{option.name}</p>

@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from "react";
 
+import { useHydrated } from "@/components/useHydrated";
 import {
   applyCartDiscount,
   createCart,
@@ -195,6 +196,36 @@ function isPersistedCartLine(line: unknown): line is CartLine {
   );
 }
 
+const emptyItems: CartLine[] = [];
+
+function readStoredCart(storageKey: string): PersistedCartState {
+  const empty = { cartId: null, items: emptyItems };
+  if (typeof window === "undefined") return empty;
+  try {
+    const stored = window.localStorage.getItem(storageKey);
+    if (!stored) return empty;
+    const cart = JSON.parse(stored) as PersistedCartState;
+    if (!Array.isArray(cart.items)) return empty;
+
+    return {
+      cartId: cart.cartId ?? null,
+      appliedDiscount: cart.appliedDiscount ?? null,
+      discountTotal: typeof cart.discountTotal === "number" ? cart.discountTotal : 0,
+      items: cart.items.filter(isPersistedCartLine).map((line) => ({
+        ...line,
+        lineId: line.lineId ?? cartLineId(line.item),
+        item: {
+          ...line.item,
+          category: line.item.category ?? null,
+          combos: line.item.combos ?? null,
+        },
+      })),
+    };
+  } catch {
+    return empty;
+  }
+}
+
 export function CartProvider({
   children,
   tenantSlug,
@@ -202,58 +233,20 @@ export function CartProvider({
   children: ReactNode;
   tenantSlug: string;
 }) {
-  const [items, setItems] = useState<CartLine[]>([]);
-  const [cartId, setCartId] = useState<string | null>(null);
-  const [appliedDiscount, setAppliedDiscount] =
-    useState<AppliedDiscountInfo | null>(null);
-  const [discountTotal, setDiscountTotal] = useState<number>(0);
+  const storageKey = `komanda.cart.${tenantSlug}`;
+  const isHydrated = useHydrated();
+  const [initialCart] = useState(() => readStoredCart(storageKey));
+  const [localItems, setItems] = useState(initialCart.items);
+  const [localCartId, setCartId] = useState(initialCart.cartId);
+  const [localDiscount, setAppliedDiscount] = useState(initialCart.appliedDiscount ?? null);
+  const [localDiscountTotal, setDiscountTotal] = useState(initialCart.discountTotal ?? 0);
   const [syncStatus, setSyncStatus] = useState<CartSyncStatus>("idle");
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [isHydrated, setIsHydrated] = useState(false);
-  const storageKey = `komanda.cart.${tenantSlug}`;
 
-  useEffect(() => {
-    try {
-      setItems([]);
-      setCartId(null);
-      setAppliedDiscount(null);
-      setDiscountTotal(0);
-      const storedCart = window.localStorage.getItem(storageKey);
-
-      if (!storedCart) {
-        setIsHydrated(true);
-        return;
-      }
-
-      const parsedCart = JSON.parse(storedCart) as PersistedCartState;
-
-      if (Array.isArray(parsedCart.items)) {
-        setItems(
-          parsedCart.items.filter(isPersistedCartLine).map((line) => ({
-            ...line,
-            lineId: line.lineId ?? cartLineId(line.item),
-            item: {
-              ...line.item,
-              category: line.item.category ?? null,
-              combos: line.item.combos ?? null,
-            },
-          })),
-        );
-      }
-
-      setCartId(parsedCart.cartId ?? null);
-      if (parsedCart.appliedDiscount) {
-        setAppliedDiscount(parsedCart.appliedDiscount);
-      }
-      if (typeof parsedCart.discountTotal === "number") {
-        setDiscountTotal(parsedCart.discountTotal);
-      }
-    } catch {
-      window.localStorage.removeItem(storageKey);
-    } finally {
-      setIsHydrated(true);
-    }
-  }, [storageKey]);
+  const items = isHydrated ? localItems : emptyItems;
+  const cartId = isHydrated ? localCartId : null;
+  const appliedDiscount = isHydrated ? localDiscount : null;
+  const discountTotal = isHydrated ? localDiscountTotal : 0;
 
   useEffect(() => {
     if (!isHydrated) {
@@ -267,7 +260,11 @@ export function CartProvider({
       discountTotal,
     };
 
-    window.localStorage.setItem(storageKey, JSON.stringify(persistedState));
+    try {
+      window.localStorage.setItem(storageKey, JSON.stringify(persistedState));
+    } catch {
+      // The in-memory cart still works when browser storage is unavailable.
+    }
   }, [appliedDiscount, cartId, discountTotal, isHydrated, items, storageKey]);
 
   const addItem = useCallback((item: MenuItem) => {
@@ -528,6 +525,7 @@ export function CartProvider({
     [subtotal, discountTotal],
   );
 
+  const discountCode = appliedDiscount?.code;
   const syncCart = useCallback(async () => {
     if (items.length === 0) {
       setCartId(null);
@@ -545,7 +543,7 @@ export function CartProvider({
       const syncedCart = await createCart(
         tenantSlug,
         cartLinesToSnapshots(items),
-        appliedDiscount?.code,
+        discountCode,
       );
       applyOfficialCart(syncedCart);
       return syncedCart;
@@ -558,7 +556,7 @@ export function CartProvider({
       );
       return null;
     }
-  }, [appliedDiscount?.code, applyOfficialCart, items, tenantSlug]);
+  }, [discountCode, applyOfficialCart, items, tenantSlug]);
 
   const applyDiscount = useCallback(
     async (code: string) => {

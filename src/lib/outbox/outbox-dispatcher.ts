@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
+import { RetryAfterError } from "@/lib/http/retry-after-error";
 import { emitMetric } from "@/lib/observability/metrics";
 import { eventTypeFilter } from "@/lib/outbox/outbox-event-types";
 import { OUTBOX_DISPATCH_SERVICE_ID } from "@/lib/outbox/outbox-service-ids";
@@ -92,7 +93,7 @@ export class OutboxDispatcher {
         });
       } catch (error) {
         failed += 1;
-        await this.markFailed(event, errorMessage(error));
+        await this.markFailed(event, error);
         emitMetric("outbox.failed", {
           tenantId: event.tenantId,
           result: "failed",
@@ -159,15 +160,17 @@ export class OutboxDispatcher {
     );
   }
 
-  private async markFailed(event: ClaimedOutboxEvent, message: string) {
+  private async markFailed(event: ClaimedOutboxEvent, error: unknown) {
+    const message = errorMessage(error);
     const deadLetter = event.attempts >= this.maxAttempts;
-    const retryMs = backoffMs(event.attempts);
+    const minimumDelay = error instanceof RetryAfterError ? error.retryAfterSeconds * 1_000 : 0;
+    const retryMs = Math.max(backoffMs(event.attempts), minimumDelay);
     await withPlatformServiceTransaction(
       { serviceId: OUTBOX_DISPATCH_SERVICE_ID, correlationId: this.workerId },
       (transaction) =>
         transaction.execute(sql`
       update outbox_events
-      set available_at = case when ${deadLetter} then available_at else now() + make_interval(msecs => ${retryMs}) end,
+      set available_at = case when ${deadLetter} then available_at else now() + ${retryMs} * interval '1 millisecond' end,
           claimed_by = null,
           leased_until = null,
           last_error = ${message},

@@ -5,7 +5,7 @@ import { useMemo, useState, useCallback, useEffect } from "react";
 import MenuViewToolbar from "../../MenuViewToolbar";
 import type { Category, MenuItem } from "@/types/types";
 import MenuAnalyticsTracker from "@/features/shop/analytics/MenuAnalyticsTracker";
-import { buildPublicDirectoryUrl } from "@/features/tenancy/utils/storefront-url";
+import { usePublicDirectoryUrl } from "@/features/tenancy/web/usePublicDirectoryUrl";
 import ReelFeedContainer from "./ReelFeedContainer";
 import ReelItem from "./ReelItem";
 import ReelsCategoryNav from "./ReelsCategoryNav";
@@ -44,11 +44,7 @@ export default function ReelsMenuView({
   const [selectedItemForModifiers, setSelectedItemForModifiers] =
     useState<MenuItem | null>(null);
   const [isCartOpen, setIsCartOpen] = useState(false);
-  const [directoryUrl, setDirectoryUrl] = useState("/");
-
-  useEffect(() => {
-    setDirectoryUrl(buildPublicDirectoryUrl({ tenantSlug }));
-  }, [tenantSlug]);
+  const directoryUrl = usePublicDirectoryUrl(tenantSlug);
 
   useEffect(() => {
     if (typeof window === "undefined") return;

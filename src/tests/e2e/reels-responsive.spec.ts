@@ -33,7 +33,10 @@ test("Reels keeps the selected dish and touch controls in view across resizes", 
 
   const pills = page.getByTestId("reels-category-nav").getByRole("button");
   await expectActivePill(pills.first(), "left");
-  const item = page.getByTestId("reel-item").nth(1);
+  // Next can retain a hidden copy of the streamed menu during hydration.
+  const menu = page.getByTestId("reels-menu-view").filter({ visible: true });
+  const reels = menu.getByTestId("reel-item");
+  const item = reels.nth(1);
   await item.evaluate((node) => node.scrollIntoView({ behavior: "instant", block: "start" }));
   const category = pills.nth(1);
   await expectActivePill(category, "center");
@@ -61,7 +64,6 @@ test("Reels keeps the selected dish and touch controls in view across resizes", 
 
   await pills.last().tap();
   await expectActivePill(pills.last(), "center");
-  const reels = page.getByTestId("reel-item");
   await expect(reels.last()).toBeInViewport({ ratio: 0.99 });
 
   await page.emulateMedia({ reducedMotion: "no-preference" });

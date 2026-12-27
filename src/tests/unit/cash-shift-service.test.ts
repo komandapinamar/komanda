@@ -12,7 +12,6 @@ import { cashShifts } from "@/db/schema/commerce";
 import {
   CashShiftConflictError,
   CashShiftNotFoundError,
-  CashShiftService,
 } from "@/features/commerce/application/cash-shift.service";
 
 describe("Epic 4: Cash Shifts & Arqueo Architecture", () => {

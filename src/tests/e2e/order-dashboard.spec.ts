@@ -42,6 +42,8 @@ test.describe("tenant order dashboard", () => {
     );
     expect(foreign.status()).toBe(404);
 
+    const closeTour = page.getByRole("dialog").getByRole("button", { name: "Cerrar", exact: true });
+    await page.addLocatorHandler(closeTour, () => closeTour.click());
     await page.goto(`/admin/businesses/${pair.tenantA.slug}/orders`);
     await expect(
       page.getByText(`Pedido interno: ${orderA.id}`),

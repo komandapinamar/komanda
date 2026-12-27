@@ -46,6 +46,9 @@ export default defineConfig({
         env: {
           ...process.env,
           KOMANDA_TEST_MODE: "1",
+          KOMANDA_TELEGRAM_BOT_USERNAME: "komanda_e2e_bot",
+          KOMANDA_TELEGRAM_WEBHOOK_SECRET: "telegram-e2e-only-webhook-secret-83",
+          KOMANDA_TELEGRAM_BOT_TOKEN: "",
         },
       },
 });

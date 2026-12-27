@@ -297,6 +297,7 @@ describe("Story 3.1: Endpoint Transaccional de Devolución de Efectivo (refund-c
         orderId,
         fromStatus: sampleOrderRow.fulfillmentStatus,
         toStatus: "cancelled",
+        reason: "Cliente desiste del pedido.",
       });
       expect(mockAppendAuditEvent).toHaveBeenCalledWith(
         mockTx,
@@ -702,6 +703,7 @@ describe("Story 3.1: Endpoint Transaccional de Devolución de Efectivo (refund-c
           headers: {
             "Content-Type": "application/json",
             "Idempotency-Key": "00000000-0000-4000-8000-000000000014",
+            "If-Match": "3",
           },
           body: JSON.stringify({ reason: "Motivo" }),
         },
@@ -717,6 +719,7 @@ describe("Story 3.1: Endpoint Transaccional de Devolución de Efectivo (refund-c
         expect.objectContaining({
           orderId,
           idempotencyKey: "00000000-0000-4000-8000-000000000014",
+          expectedVersion: 3,
         }),
       );
     });

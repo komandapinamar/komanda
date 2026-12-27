@@ -345,7 +345,9 @@ export class OrderRepository {
     const now = new Date();
     const purchaseNumber = await this.nextCounter("purchase_number");
 
-    const [activeOrdersRow] = await this.transaction
+    const readyAtCheckout = this.context.tenantPreset === "express_retail" &&
+      input.source === "admin_direct" && input.tender === "cash" && input.paymentStatus === "paid";
+    const [activeOrdersRow] = readyAtCheckout ? [] : await this.transaction
       .select({ count: sql<number>`count(*)::int` })
       .from(tenantOrders)
       .where(
@@ -382,7 +384,7 @@ export class OrderRepository {
         paymentAttemptId: input.paymentAttemptId ?? null,
         purchaseNumber,
         source: input.source,
-        fulfillmentStatus: "approved",
+        fulfillmentStatus: readyAtCheckout ? "ready" : "approved",
         paymentStatus: input.paymentStatus,
         tender: input.tender,
         customerSnapshot: input.customer,
@@ -402,8 +404,8 @@ export class OrderRepository {
               }
             : null,
         pickupPin,
-        estimatedWaitMinutes,
-        estimatedReadyAt,
+        estimatedWaitMinutes: readyAtCheckout ? 0 : estimatedWaitMinutes,
+        estimatedReadyAt: readyAtCheckout ? now : estimatedReadyAt,
         scheduledFor: input.scheduledFor ?? null,
         paymentExpiresAt: input.paymentExpiresAt ?? null,
         currency: input.cart.currency,
@@ -506,7 +508,7 @@ export class OrderRepository {
     await this.appendEvent({
       orderId: order.id,
       eventType: "order.created",
-      toStatus: "approved",
+      toStatus: order.fulfillmentStatus,
       metadata: {
         source: input.source,
         paymentStatus: input.paymentStatus,

@@ -11,6 +11,7 @@ import { createCashOrder } from "@/features/shop/payments/cash-order.client";
 const { withTenantIdTransaction } = vi.hoisted(() => ({
   withTenantIdTransaction: vi.fn(),
 }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/db/tenant-transaction", () => ({ withTenantIdTransaction }));
 
 import { GET } from "@/app/api/v1/public/orders/[tenantId]/[orderId]/status/route";

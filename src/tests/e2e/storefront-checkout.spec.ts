@@ -5,6 +5,7 @@ import {
   arrangeTenantPair,
   createCart,
   createPublishedCatalog,
+  fakeMercadoPagoEnabled,
   setTenantOperational,
 } from "./support/acceptance";
 
@@ -13,6 +14,42 @@ test.describe("storefront checkout", () => {
     !acceptanceEnabled,
     "Requires E2E_MULTITENANT_READY=1 and an isolated migrated database.",
   );
+
+  test("restores the saved cart after cancelling a cash order", async ({ page }) => {
+    test.slow();
+    const { tenantA } = await arrangeTenantPair(page.request, "restore-cart");
+    await createPublishedCatalog(page.request, tenantA, "Café");
+    await setTenantOperational(tenantA.id, { menuTheme: "reels" });
+    await page.setExtraHTTPHeaders({ "x-forwarded-host": `${tenantA.slug}.localhost:3000` });
+
+    const openCart = page.getByRole("button", { name: /Ver pedido, 1 producto,/ });
+    await page.goto("/order");
+    await page.getByTestId("action-btn-add").first().click();
+    await expect(openCart).toBeVisible();
+    await page.reload();
+    await expect(openCart).toBeVisible();
+    await page.getByRole("button", { name: /Ir al checkout/ }).click();
+    await page.getByRole("textbox", { name: "Nombre" }).fill("Ana");
+    await page.getByRole("button", { name: "Efectivo en mostrador" }).click();
+
+    const confirm = page.getByRole("button", { name: "Confirmar pedido en efectivo" });
+    await expect(confirm).toBeEnabled();
+    const cartReads: string[] = [];
+    page.on("request", (request) => {
+      if (request.method() === "GET" && request.url().includes("/carts/")) {
+        cartReads.push(request.url());
+      }
+    });
+    await confirm.click();
+    await expect(page.getByRole("heading", { name: "Esperando pago en caja" })).toBeVisible();
+    expect(cartReads).toEqual([]);
+    await page.getByRole("button", { name: "Cancelar pedido" }).click();
+    await page.getByRole("button", { name: "Sí, cancelar" }).click();
+    await expect(page).toHaveURL(/\/order$/);
+    await expect(openCart).toBeVisible();
+    await openCart.click();
+    await expect(page.getByTestId("cart-ticket")).toContainText("Producto Café");
+  });
 
   test("isolates A/B carts, rejects stale checkout and hides suspended tenants", async ({
     page,
@@ -52,6 +89,18 @@ test.describe("storefront checkout", () => {
     );
     expect(changed.ok()).toBe(true);
 
+    // The provider must be connected before checkout can revalidate prices.
+    if (fakeMercadoPagoEnabled) {
+      const session = await page.request.post(
+        `/api/v1/tenants/${pair.tenantA.id}/integrations/mercadopago/oauth`,
+      );
+      expect(session.ok()).toBe(true);
+      const { authorizationUrl } = await session.json();
+      expect(new URL(authorizationUrl).pathname).toBe("/api/test-support/mercadopago/authorization");
+      const result = await page.request.get(authorizationUrl);
+      expect(result.url()).toContain("mercadopago=connected");
+    }
+
     const staleCheckout = await page.request.post(
       `/api/v1/storefronts/${pair.tenantA.slug}/carts/${cartA.id}/payment-sessions`,
       {
@@ -68,7 +117,7 @@ test.describe("storefront checkout", () => {
       "x-forwarded-host": `${pair.tenantA.slug}.localhost:3000`,
     });
     await page.goto("/order");
-    await expect(page.getByText("Producto Storefront A")).toBeVisible();
+    await expect(page.getByRole("heading", { name: "Producto Storefront A", exact: true })).toBeVisible();
     await expect(page.getByText("Producto Storefront B")).toHaveCount(0);
 
     await setTenantOperational(pair.tenantB.id, { active: false });
