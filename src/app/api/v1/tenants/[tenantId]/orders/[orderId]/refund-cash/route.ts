@@ -1,6 +1,6 @@
 import { administrativeTenantContext } from "@/features/identity/web/tenant-authority";
 import { RefundCashService } from "@/features/orders/application/refund-cash.service";
-import { orderErrorResponse } from "@/features/orders/web/order-http";
+import { orderErrorResponse, orderVersionFromRequest } from "@/features/orders/web/order-http";
 import { nonDisclosingNotFound, problemResponse } from "@/lib/http/problem";
 import { correlationIdFromRequest } from "@/lib/observability/request-context";
 
@@ -43,6 +43,7 @@ export async function POST(request: Request, route: RouteContext) {
       context,
       orderId,
       idempotencyKey,
+      expectedVersion: request.headers.has("if-match") ? orderVersionFromRequest(request) : undefined,
       body,
     });
 

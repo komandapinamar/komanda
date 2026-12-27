@@ -28,6 +28,7 @@ export class RefundCashService {
     context: TenantContext;
     orderId: string;
     idempotencyKey: string;
+    expectedVersion?: number;
     body: unknown;
   }): Promise<RefundCashResponse> {
     const request = refundCashSchema.parse(input.body);
@@ -69,6 +70,10 @@ export class RefundCashService {
 
       if (!order) {
         throw new OrderNotFoundError("Order not found.");
+      }
+
+      if (input.expectedVersion !== undefined && input.expectedVersion !== order.version) {
+        throw new OrderConflictError("Order version is stale.");
       }
 
       if (order.paymentStatus === "refunded") {
@@ -184,6 +189,7 @@ export class RefundCashService {
         orderId: order.id,
         fromStatus: order.fulfillmentStatus,
         toStatus: "cancelled",
+        reason: request.reason,
       });
 
       await appendAuditEvent(transaction, context, {
