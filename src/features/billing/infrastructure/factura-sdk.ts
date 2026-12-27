@@ -2,20 +2,28 @@ import "server-only";
 
 import { z } from "zod";
 import { config } from "@/lib/config";
+import { wsfeConfig } from "./wsfe";
 import { FACTURA_B, InvoiceError, type invoiceAmounts, type InvoiceRecord } from "@/features/billing/domain/manual-invoice";
 
 export function billingConfig(tenantId: string) {
-  const { environment, issuerCuit, token, allowedTenant } = config.facturaSdk();
+  const settings = config.facturaSdk();
+  const { environment, issuerCuit, token, allowedTenant } = settings;
   if (allowedTenant && allowedTenant !== tenantId) {
     throw new InvoiceError(404, "RESOURCE_NOT_FOUND", "Recurso no encontrado.");
   }
   if (!allowedTenant || !issuerCuit || !/^\d{11}$/.test(issuerCuit) ||
       (environment !== "dev" && environment !== "prod") ||
-      !token || !token.startsWith(`fsk_${environment}_`) || token.length <= 9 ||
+      !token || /\s/.test(token) || token.length <= 9 ||
       (environment === "prod" && (process.env.KOMANDA_TEST_MODE === "1" ||
         !["prod", "production"].includes(process.env.KOMANDA_ENV ?? ""))) ||
       (environment === "dev" && config.isProduction())) {
-    throw new InvoiceError(503, "INVOICE_NOT_CONFIGURED", "Falta configurar Factura SDK para este comercio.");
+    throw new InvoiceError(503, "INVOICE_NOT_CONFIGURED", "Falta configurar la facturación para este comercio.");
+  }
+  if (!token.startsWith("fsk_")) {
+    return { environment, issuerCuit, token, wsfe: wsfeConfig(settings, environment, issuerCuit) } as const;
+  }
+  if (!token.startsWith(`fsk_${environment}_`)) {
+    throw new InvoiceError(503, "INVOICE_NOT_CONFIGURED", "El token no corresponde al ambiente.");
   }
   return { environment, issuerCuit, token } as const;
 }

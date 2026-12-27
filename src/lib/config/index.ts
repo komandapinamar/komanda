@@ -214,11 +214,14 @@ const payments = {
   },
   AFIPSDK_ACCESS_TOKEN: {
     secret: true,
-    description: "Token de AFIP SDK.",
+    description: "Token de AFIP SDK Web Services o de Factura SDK.",
   },
-  AFIPSDK_CUIT: { description: "CUIT emisor para Factura SDK." },
+  AFIPSDK_CUIT: { description: "CUIT emisor de la factura." },
   AFIPSDK_TENANT_ID: { description: "Único comercio habilitado para facturar desde el POS." },
-  AFIPSDK_ENV: { description: "Ambiente de Factura SDK (dev o prod)." },
+  AFIPSDK_ENV: { description: "Ambiente de facturación (dev o prod)." },
+  AFIPSDK_POINT_OF_SALE: { description: "Punto de venta exclusivo para WSFE." },
+  AFIPSDK_CERT: { secret: true, description: "Certificado PEM para WSFE." },
+  AFIPSDK_KEY: { secret: true, description: "Clave privada PEM para WSFE." },
 } satisfies Record<string, VariableSpec>;
 
 const messaging = {
@@ -345,6 +348,9 @@ export const config = {
     allowedTenant: optional("AFIPSDK_TENANT_ID")?.toLowerCase(),
     issuerCuit: optional("AFIPSDK_CUIT"),
     token: optional("AFIPSDK_ACCESS_TOKEN"),
+    pointOfSale: optional("AFIPSDK_POINT_OF_SALE"),
+    cert: optional("AFIPSDK_CERT"),
+    key: optional("AFIPSDK_KEY"),
   }),
   core: {
     publicBaseUrl: () => optional("KOMANDA_PUBLIC_BASE_URL"),

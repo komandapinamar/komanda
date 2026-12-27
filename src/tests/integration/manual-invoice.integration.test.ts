@@ -41,12 +41,12 @@ databaseTest("only confirms the selected order, serializes double clicks and rec
     await db.query("INSERT INTO tenant_memberships(id,tenant_id,user_id,role) VALUES ($1,$2,$3,'employee')", [membershipId, tenantId, userId]);
     const orders = await db.query<{ id: string }>(`WITH carts_created AS (
       INSERT INTO carts(tenant_id, location_id, currency, subtotal, discount_total, total, expires_at)
-        SELECT $1,$1,'ARS',150,0.10,149.90,now()+interval '1 hour' FROM generate_series(1,6) RETURNING id
+        SELECT $1,$1,'ARS',150,0.10,149.90,now()+interval '1 hour' FROM generate_series(1,7) RETURNING id
     ) INSERT INTO orders(tenant_id,location_id,cart_id,purchase_number,source,payment_status,customer_snapshot,subtotal,discount_total,total,currency,idempotency_key)
         SELECT $1,$1,id,row_number() over(),'admin_direct','paid','{}',150,0.10,149.90,'ARS',id::text FROM carts_created RETURNING id`, [tenantId]);
     await db.query(`INSERT INTO order_lines(tenant_id, order_id, name, quantity, unit_price, line_total)
        SELECT tenant_id,id,'Tostado',1,150,150 FROM orders WHERE tenant_id=$1`, [tenantId]);
-    const [selected, ignored, timeout, pending, rejected, unpaid] = orders.rows.map(row => row.id);
+    const [selected, ignored, timeout, pending, rejected, unpaid, blocked] = orders.rows.map(row => row.id);
     await db.query("UPDATE orders SET payment_status='pending' WHERE id=$1", [unpaid]);
     const confirmation = confirmOrder(selected);
     const otherTenant = createVerifiedTenantContext({ ...context, tenantId: randomUUID() });
@@ -111,6 +111,49 @@ databaseTest("only confirms the selected order, serializes double clicks and rec
     expect((await db.query("SELECT * FROM billing_documents WHERE order_id=$1", [ignored])).rowCount).toBe(0);
     expect((await db.query("SELECT * FROM audit_events WHERE tenant_id=$1 AND action='order.invoice.confirm' AND actor_user_id=$2",
       [tenantId, userId])).rowCount).toBe(5);
+
+    vi.stubEnv("AFIPSDK_ACCESS_TOKEN", "test-web-services");
+    vi.stubEnv("AFIPSDK_POINT_OF_SALE", "9");
+    vi.stubEnv("AFIPSDK_CERT", "-----BEGIN CERTIFICATE-----\\nexample");
+    vi.stubEnv("AFIPSDK_KEY", "-----BEGIN PRIVATE KEY-----\\nexample");
+    expect(await manualInvoice(context, selected)).toEqual(result);
+    const ticket = { token: "ticket-test", sign: "signature-test" };
+    const series = { CbteTipo: 6, PtoVta: 9 };
+    const last = { FECompUltimoAutorizadoResult: { ...series, CbteNro: 25 } };
+    const next = confirmOrder(ignored);
+    fetcher.mockClear();
+    fetcher.mockResolvedValueOnce(Response.json(ticket)).mockResolvedValueOnce(Response.json(last))
+      .mockRejectedValueOnce(new Error("connection lost"));
+    const attempts = await Promise.all([manualInvoice(context, ignored, next), manualInvoice(context, ignored, next)]);
+    expect(attempts.map(a => a.status)).toContain("uncertain");
+    expect(fetcher).toHaveBeenCalledTimes(3);
+    const issued = JSON.parse(fetcher.mock.calls[2][1].body).params.FeCAEReq.FeDetReq.FECAEDetRequest;
+    expect(issued).toMatchObject({ CbteDesde: 26, CbteHasta: 26, ImpNeto: 123.88, ImpIVA: 26.02, ImpTotal: 149.90 });
+    const saved = (await db.query("SELECT factura_sdk FROM billing_documents WHERE order_id=$1", [ignored])).rows[0].factura_sdk;
+    expect(saved).toMatchObject({ status: "uncertain", wsfe: { pointOfSale: 9, reservation: { number: 26 } } });
+    expect(JSON.stringify(saved)).not.toMatch(/ticket-test|signature-test|test-web-services|PRIVATE KEY|CERTIFICATE/);
+    fetcher.mockResolvedValueOnce(Response.json(ticket)).mockResolvedValueOnce(Response.json({
+      FECompConsultarResult: { Errors: { Err: { Code: 602 } } },
+    }));
+    expect(await manualInvoice(context, ignored)).toMatchObject({ status: "uncertain" });
+    expect(JSON.parse(fetcher.mock.calls[4][1].body).method).toBe("FECompConsultar");
+    await expect(manualInvoice(context, blocked, confirmOrder(blocked))).rejects.toMatchObject({ code: "INVOICE_POINT_BUSY" });
+    vi.stubEnv("AFIPSDK_POINT_OF_SALE", "10");
+    await expect(manualInvoice(context, ignored, { ...next, expectedStatus: "uncertain" })).rejects.toMatchObject({ code: "INVOICE_PREVIEW_CHANGED" });
+    vi.stubEnv("AFIPSDK_POINT_OF_SALE", "9");
+    expect(fetcher).toHaveBeenCalledTimes(5);
+    fetcher.mockResolvedValueOnce(Response.json(ticket)).mockResolvedValueOnce(Response.json({
+      FECompConsultarResult: { ResultGet: {
+        ...issued, ...series, Resultado: "A", CodAutorizacion: "72111111111111", FchVto: "20990101", EmisionTipo: "CAE",
+      } },
+    }));
+    const restored = await manualInvoice(context, ignored, { ...next, expectedStatus: "uncertain" });
+    expect(restored).toMatchObject({ status: "approved", invoice: { invoiceNumber: 26, pointOfSale: 9, cae: "72111111111111" } });
+    expect(await manualInvoice(context, ignored)).toEqual(restored);
+    expect(fetcher).toHaveBeenCalledTimes(7);
+    expect(JSON.parse(fetcher.mock.calls[6][1].body).method).toBe("FECompConsultar");
+    fetcher.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    expect(await manualInvoice(context, blocked, confirmOrder(blocked))).toMatchObject({ status: "failed" });
   } finally {
     try {
       await db.query("SET app.allow_audit_purge = 'on'");

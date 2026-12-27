@@ -27,6 +27,11 @@ export type InvoiceRecord = {
   environment: InvoiceEnvironment;
   issuerCuit: string;
   status: "submitting" | "pending" | "uncertain" | "failed" | "rejected" | "cancelled" | "approved";
+  wsfe?: {
+    pointOfSale: number;
+    attempt: string;
+    reservation?: { number: number; date: string };
+  };
   providerId?: string;
   invoiceDate?: string;
   pdfUrl?: string;
