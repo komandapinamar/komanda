@@ -37,20 +37,29 @@ Por ejemplo, en una venta de $1.210 informa $1.000 netos y $210 de IVA, con
 alícuota 5. Los precios de los productos conservan el IVA incluido.
 El botón **Imprimir** recupera el mismo comprobante sin enviarlo a emitir otra vez.
 
-1. Aplicá la migración `0041_manual_invoice` antes de habilitar la funcionalidad.
-2. En [Factura SDK](https://afipsdk.com/docs/facturasdk/getting-started/), elegí el ambiente de desarrollo y prepará un único emisor responsable inscripto activo para Factura B con certificado y punto de venta. La verificación del emisor en producción genera comprobantes reales.
-3. Configurá en el servidor web `AFIPSDK_TENANT_ID` con el UUID del comercio y `AFIPSDK_CUIT` con los 11 dígitos del emisor. Usá `AFIPSDK_ENV=dev` y guardá el token de desarrollo de Factura SDK en `AFIPSDK_ACCESS_TOKEN` mediante el gestor de secretos. La conexión de Codex y la llave de Web Services son independientes.
-4. Con datos de prueba, elegí un solo pedido cobrado, cancelá la vista previa y comprobá que no hay factura. Volvé a abrirlo, simulá la emisión y consultá el mismo número desde el historial. El segundo pedido debe seguir disponible para facturar.
+### AFIP SDK y Web Services de ARCA
 
-La configuración vacía deshabilita la emisión. Solo se habilita producción con
-`KOMANDA_ENV=prod`, `AFIPSDK_ENV=prod`, un token de producción y el modo de pruebas apagado.
-Mantené las bases de desarrollo y producción separadas. El punto de venta lo asigna Factura SDK.
+Aplicá la migración `0041_manual_invoice` y configurá las variables solo en el servidor web. El POS nunca recibe claves. El token de [AFIP SDK Web Services](https://afipsdk.com/docs/web-services/integracion/api/) se usa tal como lo entrega el proveedor.
 
-La [API de comprobantes](https://afipsdk.com/docs/facturasdk/invoices/) recibe
-`sync: true`, sin webhook. Si se pierde la respuesta, el operador puede confirmar
-el reintento con la clave original. Ante un rechazo, revisá el motivo en el panel
-del proveedor. Una devolución en caja no emite una nota de crédito.
-El PDF de la factura contiene información privada. Compartilo solo con el destinatario.
+| Variable | Valor |
+| --- | --- |
+| `AFIPSDK_TENANT_ID` | UUID del único comercio habilitado |
+| `AFIPSDK_CUIT` | Los 11 dígitos del CUIT emisor |
+| `AFIPSDK_ENV` | `dev` para homologación o `prod` para producción |
+| `AFIPSDK_ACCESS_TOKEN` | Secreto del proyecto AFIP SDK |
+| `AFIPSDK_POINT_OF_SALE` | Número del punto de venta de Web Services dedicado a Komanda |
+| `AFIPSDK_CERT`, `AFIPSDK_KEY` | Certificado PEM y clave privada PEM del emisor en Secret Manager |
+
+1. Probá primero en una base separada con `AFIPSDK_ENV=dev`. Solo el CUIT de prueba compartido por AFIP SDK, `20409378472`, admite omitir ambos archivos. Usá un punto de venta habilitado en homologación. Confirmá un pedido cobrado y verificá que el historial recupera el mismo CAE y que otro pedido sigue sin facturar.
+2. Para producción, ingresá a ARCA con clave fiscal. En **Administración de puntos de venta y domicilios**, agregá un [punto de venta para Web Services](https://www.arca.gob.ar/facturacion/documentos/puntos-de-venta.pdf) exclusivo de Komanda. Para responsable inscripto corresponde **Factura Electrónica - RI IVA - Aplicativo y Webservices**. Conservá el número asignado. No compartas la secuencia con otro emisor de comprobantes.
+3. Seguí la [guía de certificados de ARCA](https://www.arca.gob.ar/ws/documentacion/certificados.asp). Generá la clave privada y el pedido de certificado (CSR) en un entorno seguro. Subí únicamente el CSR a **Administración de Certificados Digitales**, descargá el certificado y asociá su alias al servicio **Facturación Electrónica** (`wsfe`) en **Administrador de Relaciones de Clave Fiscal**.
+4. Guardá el certificado y la clave como secretos separados. El backend los envía por HTTPS al endpoint de autenticación de AFIP SDK para obtener un ticket de WSFE. No los guardes en el repositorio ni en el POS. Activá `KOMANDA_ENV=prod` y `AFIPSDK_ENV=prod` con el modo de prueba apagado. Una confirmación en este entorno solicita un CAE real.
+
+El servidor reserva la fecha argentina y el número antes de solicitar el CAE. Ante una interrupción, abrí ese pedido en el historial. La consulta busca el CAE sin solicitar otra emisión. Si sigue incierto, la confirmación manual consulta de nuevo y solo reenvía con el mismo número si ARCA informa que falta y sigue siendo el siguiente. Hasta resolverlo, el resto de los pedidos del punto recibe `INVOICE_POINT_BUSY`. Si el comprobante difiere, conciliá el punto y número con ARCA antes de continuar. WSFE no proporciona un enlace de PDF. La impresión usa el CAE, el vencimiento y el QR guardados. Una devolución de caja no emite una nota de crédito.
+
+### Compatibilidad con Factura SDK
+
+Los tokens `fsk_dev_` y `fsk_prod_` conservan la [integración de Factura SDK](https://afipsdk.com/docs/facturasdk/invoices/) con el emisor, el certificado y el punto configurados en ese producto. Se conserva la clave de idempotencia por pedido. No cambies de proveedor, CUIT o punto durante una emisión pendiente. Compartí el PDF, cuando esté disponible, únicamente con el destinatario.
 
 ## Background Workers
 

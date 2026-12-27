@@ -1,6 +1,7 @@
 import "server-only";
 
-import { and, eq, isNotNull } from "drizzle-orm";
+import { randomUUID } from "node:crypto";
+import { and, eq, isNotNull, ne, sql } from "drizzle-orm";
 import { billingDocuments, orderLines, tenantOrders } from "@/db/schema";
 import { withTenantTransaction } from "@/db/tenant-transaction";
 import { appendAuditEvent } from "@/lib/audit/audit.service";
@@ -9,6 +10,7 @@ import { ForbiddenRoleError, OrderNotFoundError } from "@/features/orders/applic
 import {
   fiscalQr, invoiceAmounts, invoiceItems, InvoiceError, validateSale, type Confirmation, type InvoiceRecord,
 } from "../domain/manual-invoice";
+import { requestWsfe } from "../infrastructure/wsfe";
 import { billingConfig, requestInvoice } from "../infrastructure/factura-sdk";
 
 type Document = typeof billingDocuments.$inferSelect;
@@ -74,8 +76,12 @@ export async function manualInvoice(context: TenantContext, orderId: string, con
     if (current.status === "approved" || current.status === "rejected" || current.status === "cancelled") {
       return { result: current };
     }
+    if (previous && previous.wsfe?.pointOfSale !== issuer.wsfe?.pointOfSale) stalePreview();
     if (current.status === "pending") {
       return previous?.status === "pending" && previous.providerId ? { order, saved, lookup: true } : { result: current };
+    }
+    if (!confirmation && current.status === "uncertain" && previous?.wsfe?.reservation) {
+      return { order, saved, lookup: true };
     }
     validateSale(order);
     if (!confirmation) return { result: current };
@@ -83,11 +89,27 @@ export async function manualInvoice(context: TenantContext, orderId: string, con
         confirmation.expectedVatAmount !== current.vatAmount ||
         confirmation.expectedTotal !== order.total || confirmation.expectedStatus !== current.status) stalePreview();
 
+    const wsfe = issuer.wsfe && {
+      ...previous?.wsfe, pointOfSale: issuer.wsfe.pointOfSale, attempt: randomUUID(),
+    };
+    if (wsfe) {
+      const series = [tenantId, issuer.environment, issuer.issuerCuit, wsfe.pointOfSale].join(":");
+      await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${series}, 0))`);
+      const data = billingDocuments.facturaSdk;
+      const [busy] = await tx.select({ id: billingDocuments.id }).from(billingDocuments).where(and(
+        eq(billingDocuments.tenantId, tenantId), ne(billingDocuments.orderId, orderId),
+        eq(billingDocuments.documentType, "factura_b"), eq(billingDocuments.fiscalStatus, "pending_arca"),
+        sql`${data}->>'issuerCuit' = ${issuer.issuerCuit} and ${data}->>'environment' = ${issuer.environment}
+          and ${data}->'wsfe'->>'pointOfSale' = ${String(wsfe.pointOfSale)}
+          and ${data}->>'status' in ('submitting','uncertain')`,
+      )).limit(1);
+      if (busy) throw new InvoiceError(409, "INVOICE_POINT_BUSY", "Resolvé la factura pendiente de este punto de venta.");
+    }
     const now = new Date();
     let claim: Document;
     if (previous) {
       [claim] = await tx.update(billingDocuments).set({
-        facturaSdk: { ...previous, status: "submitting" },
+        facturaSdk: { ...previous, wsfe, status: "submitting" },
         fiscalStatus: "pending_arca", updatedAt: now,
       }).where(whereInvoice).returning();
     } else {
@@ -96,7 +118,7 @@ export async function manualInvoice(context: TenantContext, orderId: string, con
       }).from(orderLines).where(and(eq(orderLines.tenantId, tenantId), eq(orderLines.orderId, orderId)))
         .orderBy(orderLines.createdAt, orderLines.id);
       const record: InvoiceRecord = {
-        status: "submitting", environment: issuer.environment, issuerCuit: issuer.issuerCuit,
+        status: "submitting", wsfe, environment: issuer.environment, issuerCuit: issuer.issuerCuit,
         items: invoiceItems(lines, order.total, order.discountTotal),
         saleCondition: { cash: "Contado", mercadopago: "Mercado Pago", posnet: "Tarjeta" }[order.tender],
       };
@@ -116,8 +138,28 @@ export async function manualInvoice(context: TenantContext, orderId: string, con
   if (action.result) return action.result;
 
   const { order, saved, lookup } = action;
-  const record = saved.facturaSdk!;
-  const result = await requestInvoice({
+  let record = saved.facturaSdk!;
+  const result = issuer.wsfe ? await requestWsfe({
+    lookupOnly: lookup, credentials: issuer.wsfe, token: issuer.token, total: saved.totalAmount, amounts: saved, record,
+    reserve: async (reservation) => {
+      const wsfe = record.wsfe!;
+      const reserved = { ...record, wsfe: { ...wsfe, reservation } };
+      await withTenantTransaction(context, async (tx) => {
+        const [duplicate] = await tx.select({ id: billingDocuments.id }).from(billingDocuments).where(and(
+          eq(billingDocuments.tenantId, tenantId), eq(billingDocuments.documentType, "factura_b"),
+          eq(billingDocuments.pointOfSale, wsfe.pointOfSale), eq(billingDocuments.documentNumber, BigInt(reservation.number)),
+        ));
+        if (duplicate) stalePreview();
+        const [row] = await tx.update(billingDocuments).set({ facturaSdk: reserved, updatedAt: new Date() })
+          .where(and(whereInvoice, eq(billingDocuments.id, saved.id),
+            sql`${billingDocuments.facturaSdk}->'wsfe'->>'attempt' = ${wsfe.attempt}
+              and ${billingDocuments.facturaSdk}->>'status' = 'submitting'`))
+          .returning({ id: billingDocuments.id });
+        if (!row) stalePreview();
+      });
+      record = reserved;
+    },
+  }) : await requestInvoice({
     token: issuer.token, key: `komanda:${tenantId}:${order.id}`, total: saved.totalAmount, amounts: saved, record, lookup,
   }).catch(() => {
     if (lookup) throw new InvoiceError(502, "INVOICE_LOOKUP_FAILED", "No se pudo consultar la factura.");
@@ -125,10 +167,12 @@ export async function manualInvoice(context: TenantContext, orderId: string, con
       ? { status: "pending", providerId: record.providerId } as const
       : { status: "uncertain" } as const;
   });
+  if (lookup && issuer.wsfe && result.status !== "approved") return view(order, saved);
   return withTenantTransaction(context, async (tx) => {
     const [current] = await tx.select().from(billingDocuments).where(whereInvoice).for("update");
     if (current.facturaSdk?.status !== record.status ||
-        current.updatedAt.getTime() !== saved.updatedAt.getTime()) return view(order, current);
+        (record.wsfe ? current.facturaSdk.wsfe?.attempt !== record.wsfe.attempt
+          : current.updatedAt.getTime() !== saved.updatedAt.getTime())) return view(order, current);
     const approved = result.status === "approved" ? result.approved : null;
     const status = result.status;
     const [updated] = await tx.update(billingDocuments).set({
