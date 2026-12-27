@@ -6,6 +6,7 @@ import {
   catalogCategories,
   catalogCombos,
   catalogItems,
+  comboAddonGroups,
   comboItems,
   itemAddonGroups,
   mediaAssets,
@@ -223,6 +224,7 @@ export class PublicTenantService {
         options,
         itemGroups,
         comboLines,
+        comboGroups,
       ] = await Promise.all([
         transaction
           .select({ menuTheme: tenantSettings.menuTheme })
@@ -313,6 +315,11 @@ export class PublicTenantService {
           .from(comboItems)
           .where(eq(comboItems.tenantId, tenant.id))
           .orderBy(asc(comboItems.sortOrder)),
+        transaction
+          .select()
+          .from(comboAddonGroups)
+          .where(eq(comboAddonGroups.tenantId, tenant.id))
+          .orderBy(asc(comboAddonGroups.sortOrder)),
       ]);
 
       const menuTheme = settingsResult[0]?.menuTheme ?? "classic";
@@ -324,6 +331,20 @@ export class PublicTenantService {
         openingHours,
         timezone,
       };
+
+      const linkedGroups = (links: Array<{ addonGroupId: string }>) =>
+        links.flatMap(({ addonGroupId }) => {
+          const group = groups.find(({ id }) => id === addonGroupId);
+          if (!group) return [];
+          return [
+            {
+              ...group,
+              options: options
+                .filter(({ option }) => option.groupId === group.id)
+                .map(({ option, imageUrl }) => ({ ...option, imageUrl })),
+            },
+          ];
+        });
 
       return {
         tenant: {
@@ -356,20 +377,9 @@ export class PublicTenantService {
               imageUrl: media?.status === "ready" ? media.publicUrl : null,
               videoUrl:
                 videoMedia?.status === "ready" ? (videoMedia.publicUrl ?? null) : null,
-              addonGroups: itemGroups
-                .filter(({ itemId }) => itemId === item.id)
-                .flatMap(({ addonGroupId }) => {
-                  const group = groups.find(({ id }) => id === addonGroupId);
-                  if (!group) return [];
-                  return [
-                    {
-                      ...group,
-                      options: options
-                        .filter(({ option }) => option.groupId === group.id)
-                        .map(({ option, imageUrl }) => ({ ...option, imageUrl })),
-                    },
-                  ];
-                }),
+              addonGroups: linkedGroups(
+                itemGroups.filter(({ itemId }) => itemId === item.id),
+              ),
             })),
           combos: combos
             .filter(({ combo }) => {
@@ -386,6 +396,9 @@ export class PublicTenantService {
               ...combo,
               imageUrl: media?.status === "ready" ? media.publicUrl : null,
               items: comboLines.filter(({ comboId }) => comboId === combo.id),
+              addonGroups: linkedGroups(
+                comboGroups.filter(({ comboId }) => comboId === combo.id),
+              ),
             })),
         })),
       };

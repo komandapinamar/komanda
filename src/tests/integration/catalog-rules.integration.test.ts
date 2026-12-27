@@ -5,6 +5,7 @@ import {
   assertArchivableCategory,
   assertPublishableCombo,
   assertPublishableItem,
+  comboPatchSchema,
 } from "@/features/catalog/domain/catalog.rules";
 import {
   EntitlementDeniedError,
@@ -19,6 +20,11 @@ describe("catalog business rules", () => {
     expect(() =>
       assertAddonSelectionBounds({ minSelected: 1, maxSelected: 2, selected: 3 }),
     ).toThrow(CatalogRuleViolationError);
+  });
+
+  it("keeps combo add-on groups when a change does not mention them", () => {
+    expect(comboPatchSchema.parse({ version: 1, status: "unavailable" }))
+      .not.toHaveProperty("addonGroupIds");
   });
 
   it("requires complete active relationships before publication", () => {

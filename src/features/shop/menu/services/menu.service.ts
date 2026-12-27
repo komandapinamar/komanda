@@ -136,6 +136,7 @@ function mapCombo(
   mappedItemsById: Map<string, MenuItem>,
 ): { combo: Combo; menuItem: MenuItem } {
   const details = resolveComboDetails(combo, catalogItemsById, mappedItemsById);
+  const modifierGroups = mapModifierGroups(combo.addonGroups);
 
   const mappedCombo: Combo = {
     documentId: combo.id,
@@ -162,8 +163,8 @@ function mapCombo(
     combos: null,
     videoUrl: details.videoUrl,
     comboMedia: details.comboMedia,
-    hasOptions: false,
-    modifierGroups: [],
+    hasOptions: modifierGroups.length > 0,
+    modifierGroups,
   };
 
   return { combo: mappedCombo, menuItem: comboMenuItem };

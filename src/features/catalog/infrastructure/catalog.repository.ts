@@ -6,6 +6,7 @@ import {
   catalogCategories,
   catalogCombos,
   catalogItems,
+  comboAddonGroups,
   comboItems,
   itemAddonGroups,
   mediaAssets,
@@ -435,6 +436,7 @@ export class CatalogRepository {
   async createCombo(
     values: Omit<typeof catalogCombos.$inferInsert, "tenantId">,
     items: Array<{ itemId: string; quantity: number; sortOrder: number }>,
+    addonGroupIds: string[],
   ) {
     const [combo] = await this.transaction
       .insert(catalogCombos)
@@ -449,7 +451,20 @@ export class CatalogRepository {
           comboId: combo!.id,
         })),
       );
+    await this.linkComboAddonGroups(combo!.id, addonGroupIds);
     return combo!;
+  }
+
+  private async linkComboAddonGroups(comboId: string, addonGroupIds: string[]) {
+    if (addonGroupIds.length === 0) return;
+    await this.transaction.insert(comboAddonGroups).values(
+      addonGroupIds.map((addonGroupId, sortOrder) => ({
+        tenantId: this.tenantId,
+        comboId,
+        addonGroupId,
+        sortOrder,
+      })),
+    );
   }
 
   async findCombo(id: string) {
@@ -484,6 +499,7 @@ export class CatalogRepository {
     version: number,
     values: Partial<typeof catalogCombos.$inferInsert>,
     items?: Array<{ itemId: string; quantity: number; sortOrder: number }>,
+    addonGroupIds?: string[],
   ) {
     const [combo] = await this.transaction
       .update(catalogCombos)
@@ -519,6 +535,17 @@ export class CatalogRepository {
             comboId: id,
           })),
         );
+    }
+    if (addonGroupIds) {
+      await this.transaction
+        .delete(comboAddonGroups)
+        .where(
+          and(
+            eq(comboAddonGroups.tenantId, this.tenantId),
+            eq(comboAddonGroups.comboId, id),
+          ),
+        );
+      await this.linkComboAddonGroups(id, addonGroupIds);
     }
     return combo;
   }
@@ -600,9 +627,17 @@ export class CatalogRepository {
   }
 
   async listCombosWithItems() {
+    const addonGroupIds = sql<string[]>`array(
+      select ${comboAddonGroups.addonGroupId}
+      from ${comboAddonGroups}
+      where ${comboAddonGroups.tenantId} = ${catalogCombos.tenantId}
+        and ${comboAddonGroups.comboId} = ${catalogCombos.id}
+      order by ${comboAddonGroups.sortOrder}
+    )`;
     const rows = await this.transaction
       .select({
         combo: catalogCombos,
+        addonGroupIds,
         imageUrl: sql<string | null>`case when ${mediaAssets.status} = 'ready' then ${mediaAssets.publicUrl} end`,
         line: comboItems,
         itemName: catalogItems.name,
@@ -630,10 +665,11 @@ export class CatalogRepository {
       .orderBy(asc(catalogCombos.name), asc(catalogCombos.id), asc(comboItems.sortOrder));
     const combos = new Map<string, typeof catalogCombos.$inferSelect & {
       imageUrl: string | null;
+      addonGroupIds: string[];
       items: Array<{ itemId: string; itemName: string; quantity: number; sortOrder: number }>;
     }>();
-    for (const { combo, imageUrl, line, itemName } of rows) {
-      const entry = combos.get(combo.id) ?? { ...combo, imageUrl, items: [] };
+    for (const { combo, addonGroupIds, imageUrl, line, itemName } of rows) {
+      const entry = combos.get(combo.id) ?? { ...combo, imageUrl, addonGroupIds, items: [] };
       if (line && itemName !== null) {
         entry.items.push({
           itemId: line.itemId,

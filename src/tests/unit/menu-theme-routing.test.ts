@@ -393,6 +393,39 @@ describe("Menu Theme & Video Asset Foundation (Epic 1)", () => {
                       sortOrder: 0,
                     },
                   ],
+                  addonGroups: [
+                    {
+                      id: "group-1",
+                      tenantId: "tenant-1",
+                      name: "Gaseosa",
+                      minSelected: 1,
+                      maxSelected: 1,
+                      status: "active",
+                      sortOrder: 0,
+                      version: 1,
+                      archivedAt: null,
+                      createdAt: new Date(),
+                      updatedAt: new Date(),
+                      options: [
+                        {
+                          id: "option-1",
+                          tenantId: "tenant-1",
+                          groupId: "group-1",
+                          name: "Sprite",
+                          description: null,
+                          priceDelta: "0.00",
+                          imageAssetId: null,
+                          imageUrl: null,
+                          status: "active",
+                          sortOrder: 0,
+                          version: 1,
+                          archivedAt: null,
+                          createdAt: new Date(),
+                          updatedAt: new Date(),
+                        },
+                      ],
+                    },
+                  ],
                 },
               ],
             },
@@ -407,6 +440,10 @@ describe("Menu Theme & Video Asset Foundation (Epic 1)", () => {
       expect(comboItem?.kind).toBe("combo");
       expect(comboItem?.name).toBe("Combo Amigos");
       expect(comboItem?.price).toBe(14500);
+      expect(comboItem?.hasOptions).toBe(true);
+      expect(comboItem?.modifierGroups).toMatchObject([
+        { id: "group-1", required: true, options: [{ id: "option-1", name: "Sprite" }] },
+      ]);
       expect(comboItem?.description).toBe(
         "Para compartir · Incluye: 2 × Smash Burger",
       );

@@ -78,6 +78,18 @@ export function getCartLineOptionsDelta(item: MenuItem): number {
   );
 }
 
+/** A required choice (drink, included sauces) cannot drop below its minimum. */
+export function canRemoveAddon(item: MenuItem, optionId: string) {
+  const group = item.modifierGroups?.find(({ options }) =>
+    options.some(({ id }) => id === optionId),
+  );
+  if (!group) return true;
+  const selected = group.options.filter(({ id }) =>
+    item.selectedOptionIds?.includes(id),
+  );
+  return selected.length > (group.minSelect ?? 0);
+}
+
 export function getCartLineBaseUnitPrice(item: MenuItem): number {
   if (typeof item.basePrice === "number" && Number.isFinite(item.basePrice)) {
     return item.basePrice;
@@ -491,6 +503,7 @@ export function CartProvider({
             image: line.item.image || existing?.image || "",
             videoUrl: existing?.videoUrl ?? line.item.videoUrl,
             comboMedia: existing?.comboMedia ?? line.item.comboMedia,
+            modifierGroups: existing?.modifierGroups,
           },
         };
       }),

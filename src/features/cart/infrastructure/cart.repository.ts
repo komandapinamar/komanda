@@ -7,6 +7,7 @@ import {
   carts,
   catalogCombos,
   catalogItems,
+  comboAddonGroups,
   comboItems,
   itemAddonGroups,
   mediaAssets,
@@ -98,6 +99,15 @@ export class CartRepository {
       components.find(
         (comp) => comp.mediaStatus === "ready" && Boolean(comp.imageUrl),
       )?.imageUrl ?? null;
+    const groupLinks = await this.transaction
+      .select()
+      .from(comboAddonGroups)
+      .where(
+        and(
+          eq(comboAddonGroups.tenantId, this.tenantId),
+          eq(comboAddonGroups.comboId, id),
+        ),
+      );
     return {
       kind: "combo",
       id: row.resource.id,
@@ -115,7 +125,9 @@ export class CartRepository {
           ? row.media.publicUrl
           : fallbackComponentImage,
       categoryId: row.resource.categoryId ?? null,
-      addonGroups: [],
+      addonGroups: await this.loadAddonGroups(
+        groupLinks.map(({ addonGroupId }) => addonGroupId),
+      ),
     } satisfies CartSelectionCatalog;
   }
 
@@ -144,7 +156,25 @@ export class CartRepository {
           eq(itemAddonGroups.itemId, id),
         ),
       );
-    const groupIds = joins.map(({ addonGroupId }) => addonGroupId);
+    return {
+      kind: "item",
+      id: row.resource.id,
+      name: row.resource.name,
+      itemType: row.resource.itemType ?? "unit",
+      status: row.resource.status,
+      price: row.resource.price,
+      currency: row.resource.currency,
+      imageUrl: row.media?.status === "ready" ? row.media.publicUrl : null,
+      categoryId: row.resource.categoryId ?? null,
+      addonGroups: await this.loadAddonGroups(
+        joins.map(({ addonGroupId }) => addonGroupId),
+      ),
+    } satisfies CartSelectionCatalog;
+  }
+
+  private async loadAddonGroups(
+    groupIds: string[],
+  ): Promise<CartSelectionCatalog["addonGroups"]> {
     const [groups, options] = await Promise.all([
       groupIds.length
         ? this.transaction
@@ -171,29 +201,18 @@ export class CartRepository {
             )
         : [],
     ]);
-    return {
-      kind: "item",
-      id: row.resource.id,
-      name: row.resource.name,
-      itemType: row.resource.itemType ?? "unit",
-      status: row.resource.status,
-      price: row.resource.price,
-      currency: row.resource.currency,
-      imageUrl: row.media?.status === "ready" ? row.media.publicUrl : null,
-      categoryId: row.resource.categoryId ?? null,
-      addonGroups: groups.map((group) => ({
-        id: group.id,
-        minSelected: group.minSelected,
-        maxSelected: group.maxSelected,
-        options: options
-          .filter(({ groupId }) => groupId === group.id)
-          .map((option) => ({
-            id: option.id,
-            name: option.name,
-            priceDelta: option.priceDelta,
-          })),
-      })),
-    } satisfies CartSelectionCatalog;
+    return groups.map((group) => ({
+      id: group.id,
+      minSelected: group.minSelected,
+      maxSelected: group.maxSelected,
+      options: options
+        .filter(({ groupId }) => groupId === group.id)
+        .map((option) => ({
+          id: option.id,
+          name: option.name,
+          priceDelta: option.priceDelta,
+        })),
+    }));
   }
 
   async create(input: {

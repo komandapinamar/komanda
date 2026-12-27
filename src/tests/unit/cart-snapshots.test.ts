@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { cartLinesToSnapshots } from "@/features/shop/cart/context/cart.context";
+import { canRemoveAddon, cartLinesToSnapshots } from "@/features/shop/cart/context/cart.context";
 import type { CartLine } from "@/types/types";
 
 const soda = { id: "soda", name: "Coca", description: null, priceDelta: 0 };
@@ -37,5 +37,20 @@ describe("cartLinesToSnapshots", () => {
       [1, ["soda", "cheddar"]],
       [1, ["soda"]],
     ]);
+  });
+});
+
+describe("canRemoveAddon", () => {
+  const item = {
+    ...line([soda, paid]).item,
+    modifierGroups: [
+      { id: "drink", name: "Gaseosa", minSelect: 1, maxSelect: 1, options: [soda] },
+      { id: "extras", name: "Extras", minSelect: 0, maxSelect: 2, options: [paid] },
+    ],
+  };
+
+  it("keeps a required choice and lets optional add-ons go", () => {
+    expect(canRemoveAddon(item, "soda")).toBe(false);
+    expect(canRemoveAddon(item, "cheddar")).toBe(true);
   });
 });

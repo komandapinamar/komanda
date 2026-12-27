@@ -56,6 +56,7 @@ export type Combo = {
   imageUrl?: string | null;
   status: string;
   version: number;
+  addonGroupIds?: string[];
   items: { itemId: string; itemName: string; quantity: number }[];
 };
 
