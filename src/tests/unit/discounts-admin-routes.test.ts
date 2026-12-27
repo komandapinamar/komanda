@@ -3,41 +3,22 @@ import { ZodError } from "zod";
 import {
   CreateDiscountSchema,
   calculateDiscountStatus,
-  formatDiscountOutput,
 } from "@/features/discounts/domain/discount.schemas";
 import {
   DiscountConflictError,
   DiscountNotFoundError,
-  DiscountService,
 } from "@/features/discounts/application/discount.service";
 import {
   discountErrorResponse,
   versionFromRequest,
 } from "@/features/discounts/web/discount-http";
 import { TenantAccessDeniedError } from "@/features/identity/application/session.service";
-import type { TenantContext } from "@/lib/tenant-context/types";
-import type { DiscountRow } from "@/features/discounts/infrastructure/discount.repository";
 
 vi.mock("@/db/tenant-transaction", () => ({
   withTenantTransaction: vi.fn((_ctx, callback) => callback({})),
 }));
 
 describe("Story 1.2: Discounts Admin Routes & Service", () => {
-  const tenantId = "00000000-0000-4000-8000-000000000001";
-  const mockContext = {
-    tenantId,
-    locationId: "00000000-0000-4000-8000-000000000002",
-    correlationId: "corr-123",
-    source: "admin",
-    actor: {
-      kind: "user",
-      userId: "user-1",
-      email: "owner@komanda.test",
-      role: "owner",
-      sessionId: "sess-1",
-    },
-  } as unknown as TenantContext;
-
   describe("Validation Schema (CreateDiscountSchema)", () => {
     it("accepts valid percentage discount input", () => {
       const valid = {

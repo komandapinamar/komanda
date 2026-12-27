@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useState } from "react";
 import type { ComboMediaSlot } from "@/types/types";
 
@@ -82,7 +83,9 @@ export default function ReelMedia({
                   className={mediaClassName}
                 />
               ) : slot.image ? (
-                <img
+                <Image
+                  fill
+                  unoptimized
                   src={slot.image}
                   alt={slot.name}
                   className={mediaClassName}
@@ -120,7 +123,7 @@ export default function ReelMedia({
           className={mediaClassName}
         />
       ) : image ? (
-        <img src={image} alt={alt} className={mediaClassName} />
+        <Image fill unoptimized src={image} alt={alt} className={mediaClassName} />
       ) : null}
     </div>
   );

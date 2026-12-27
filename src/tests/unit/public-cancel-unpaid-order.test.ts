@@ -10,6 +10,7 @@ const mockTx = {
   execute: vi.fn(),
 };
 
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock("@/db/tenant-transaction", () => ({
   withTenantTransaction: vi.fn((_context, callback) => callback(mockTx)),
 }));
@@ -56,10 +57,7 @@ import {
   OrderConflictError,
   OrderNotFoundError,
 } from "@/features/orders/application/order-errors";
-import {
-  POST,
-  cancelUnpaidOrderErrorResponse,
-} from "@/app/api/v1/public/orders/[tenantId]/[orderId]/cancel-unpaid/route";
+import { POST } from "@/app/api/v1/public/orders/[tenantId]/[orderId]/cancel-unpaid/route";
 import {
   PublicOrderStatus,
   type PublicOrderStatusData,

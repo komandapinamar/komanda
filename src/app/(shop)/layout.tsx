@@ -7,5 +7,5 @@ export default async function ShopLayout({ children }: { children: ReactNode }) 
   if (!tenantSlug) {
     throw new Error("An explicit tenant storefront is required.");
   }
-  return <CartProvider tenantSlug={tenantSlug}>{children}</CartProvider>;
+  return <CartProvider key={tenantSlug} tenantSlug={tenantSlug}>{children}</CartProvider>;
 }

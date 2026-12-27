@@ -70,6 +70,7 @@ export default async function OrderStatusPage({
 
   return (
     <PublicOrderStatus
+      key={orderId}
       tenantId={tenantId}
       orderId={orderId}
       initialOrder={initialOrder}

@@ -14,13 +14,9 @@ import {
 } from "@/features/orders/application/order-errors";
 import {
   createCashOrderSchema,
-  type CreateCashOrderRequest,
   type CreateCashOrderResponse,
 } from "@/features/orders/domain/cash-order.schemas";
-import {
-  OrderSchedulingError,
-  validateScheduledPickupTime,
-} from "@/features/orders/domain/order-scheduling";
+import { validateScheduledPickupTime } from "@/features/orders/domain/order-scheduling";
 import { OrderRepository } from "@/features/orders/infrastructure/order.repository";
 import {
   CouponTenderMismatchError,

@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRef, useState } from "react";
 import { RiCameraLine, RiCloseLine, RiLoader4Line } from "@remixicon/react";
 import { MEDIA_VIDEO_MAX_BYTES, mediaImageMimeTypes, mediaVideoMimeTypes } from "../domain/catalog.rules";
@@ -175,7 +176,7 @@ export function MediaUploader({
           className="flex size-16 items-center justify-center overflow-hidden rounded-2xl border border-dashed border-white/25 bg-white/5 text-neutral-300 hover:border-white/70"
         >
           {busy ? <RiLoader4Line className="animate-spin" aria-label={progress[busy]} /> :
-            value.publicUrl ? <img alt="" className="size-full object-cover" src={value.publicUrl} /> :
+            value.publicUrl ? <Image alt="" width={64} height={64} unoptimized className="size-full object-cover" src={value.publicUrl} /> :
               <RiCameraLine size={22} />}
         </button>
         {value.assetId && (
@@ -244,11 +245,15 @@ export function MediaUploader({
       </div>
       {value.publicUrl ? (
         kind === "image" ? (
-          <img
-            src={value.publicUrl}
-            alt={originalImage ? "Producto sin fondo" : "Vista previa del producto"}
-            className={`h-32 w-full rounded-2xl border border-white/12 ${allowBackgroundRemoval ? "bg-black/20 object-contain" : "object-cover"}`}
-          />
+          <div className="relative h-32 w-full">
+            <Image
+              fill
+              unoptimized
+              src={value.publicUrl}
+              alt={originalImage ? "Producto sin fondo" : "Vista previa del producto"}
+              className={`rounded-2xl border border-white/12 ${allowBackgroundRemoval ? "bg-black/20 object-contain" : "object-cover"}`}
+            />
+          </div>
         ) : (
           <video
             src={value.publicUrl}
