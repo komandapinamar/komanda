@@ -1,16 +1,19 @@
 import "server-only";
 
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
-import { and, eq, exists, gt, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, gt, gte, isNull, ne, sql } from "drizzle-orm";
 import { z } from "zod";
-import { tenants, tenantSettings } from "@/db/schema";
+import { outboxEvents, tenants, tenantSettings } from "@/db/schema";
 import { withTenantIdTransaction, withTenantTransaction } from "@/db/tenant-transaction";
 import { telegramBotConfig } from "@/features/orders/infrastructure/telegram.client";
 import { requireOwnerOrAdmin } from "@/lib/authorization/role-guard";
+import { OUTBOX_EVENT_TYPES } from "@/lib/outbox/outbox-event-types";
+import { appendOutboxEvent } from "@/lib/outbox/outbox.service";
 import type { TenantContext } from "@/lib/tenant-context/types";
 import { TenantSettingsConflictError, TenantSettingsNotFoundError } from "./tenant-settings.service";
 
 export class TelegramUnavailableError extends Error {}
+export class TelegramTestRateLimitError extends Error {}
 
 const privateMessage = z.object({
   message: z.object({
@@ -75,6 +78,35 @@ export async function changeTelegramLink(context: TenantContext, version: number
   });
 }
 
+export async function queueTelegramTest(context: TenantContext, version: number) {
+  requireOwnerOrAdmin(context);
+  const { tenantId } = context;
+  return withTenantTransaction(context, async (tx) => {
+    // Serialize requests with each other and with link changes for this business.
+    const [settings] = await tx.select({
+      version: tenantSettings.version,
+      linkedAt: tenantSettings.ownerCashAlertTelegramLinkedAt,
+    }).from(tenantSettings)
+      .innerJoin(tenants, eq(tenants.id, tenantSettings.tenantId))
+      .where(activeExpress(tenantId))
+      .for("update", { of: tenantSettings });
+    if (!settings) throw new TenantSettingsNotFoundError();
+    if (settings.version !== version || !settings.linkedAt) throw new TenantSettingsConflictError();
+    if (!telegramBotConfig()) throw new TelegramUnavailableError();
+
+    const eventType = OUTBOX_EVENT_TYPES.TELEGRAM_CASH_TEST;
+    const [recent] = await tx.select({ id: outboxEvents.id }).from(outboxEvents)
+      .where(and(
+        eq(outboxEvents.tenantId, tenantId),
+        eq(outboxEvents.eventType, eventType),
+        gte(outboxEvents.createdAt, settings.linkedAt),
+        gt(outboxEvents.createdAt, sql`now() - interval '30 seconds'`),
+      )).limit(1);
+    if (recent) throw new TelegramTestRateLimitError();
+    await appendOutboxEvent(tx, context, { aggregateType: "tenant", aggregateId: tenantId, eventType });
+  });
+}
+
 export async function consumeTelegramLink(update: unknown) {
   const parsed = privateMessage.safeParse(update);
   if (!parsed.success) return null;
@@ -94,13 +126,13 @@ export async function consumeTelegramLink(update: unknown) {
       telegramLinkExpiresAt: null,
       version: sql`${tenantSettings.version} + 1`,
       updatedAt: sql`now()`,
-    }).where(and(
-      eq(tenantSettings.tenantId, tenantId),
+    }).from(tenants).where(and(
+      eq(tenantSettings.tenantId, tenants.id),
+      activeExpress(tenantId),
       eq(tenantSettings.telegramLinkDigest, digest(code)),
       gt(tenantSettings.telegramLinkExpiresAt, sql`now()`),
       isNull(tenantSettings.ownerCashAlertTelegramChatId),
-      exists(tx.select({ id: tenants.id }).from(tenants).where(activeExpress(tenantId))),
-    )).returning({ id: tenantSettings.tenantId });
-    return linked ? chat.id : null;
+    )).returning({ business: tenants.name });
+    return linked ? { chatId: chat.id, business: linked.business } : null;
   });
 }

@@ -6,7 +6,7 @@ El pedido sigue pendiente hasta que un operador recibe el dinero y confirma el c
 
 ## Preparar el servicio
 
-1. Creá un bot exclusivo para cada ambiente con [BotFather](https://core.telegram.org/bots/tutorial#obtain-your-bot-token) y `/newbot`. Usá un bot distinto al de monitoreo. Telegram asocia un único [webhook](https://core.telegram.org/bots/api#setwebhook) a cada bot.
+1. Komanda administra un único bot para todos los comercios de cada ambiente. Crealo con [BotFather](https://core.telegram.org/bots/tutorial#obtain-your-bot-token) y `/newbot`. Usá un bot distinto al de monitoreo. Telegram asocia un único [webhook](https://core.telegram.org/bots/api#setwebhook) a cada bot.
 2. Cargá las variables en el [almacén de secretos del ambiente](secrets/README.md). Las plantillas están en `secrets/komanda/*.env.example`. Mantené los secretos fuera de Git, del navegador y de los registros.
 3. Aplicá las migraciones hasta `0042_telegram_cash_alerts.sql`. Desplegá la misma versión de `web` y `worker-outbox` y retirá cualquier proceso anterior que envíe avisos de efectivo por WhatsApp.
 4. Verificá que `POST /api/v1/integrations/telegram/webhook` esté accesible por HTTPS y que el proxy conserve `X-Telegram-Bot-Api-Secret-Token`. Sin ese encabezado debe devolver `401`.
@@ -21,10 +21,11 @@ El pedido sigue pendiente hasta que un operador recibe el dinero y confirma el c
 
 ## Vincular un comercio
 
-1. Como titular de un negocio Express, entrá a **Configuración → Datos y Horarios**. Debajo de los horarios de apertura, en **Telegram para avisos de pedidos en efectivo**, tocá **Vincular Telegram**.
-2. Escaneá el QR o tocá **Abrir Telegram** y luego **Iniciar** en el chat privado. El enlace dura 10 minutos y funciona una vez. Quien lo usa recibe los avisos de ese negocio. No lo compartas.
-3. El campo pasa a **Telegram vinculado** cuando el bot recibe la confirmación. Si recargaste la página y perdiste el enlace, tocá **Cancelar** antes de generar otro.
-4. En el ambiente de prueba, hacé un pedido nuevo en Kiosk y elegí efectivo. Verificá el aviso y el importe. Cuando recibas el dinero, entrá en **Ventas / Kiosk → Marcar como pagado · Efectivo**. Verificá que caja registre un único ingreso.
+1. Como titular o administrador de un negocio Express, entrá a **Configuración → Datos y Horarios → Avisos de cobros en efectivo** y tocá **Activar avisos por Telegram**.
+2. En el celular se abre el enlace al bot. En la computadora escaneá el QR con tu celular o elegí **Abrir Telegram**. Tocá **Iniciar** en el chat privado. El bot confirma la vinculación con el nombre del comercio y el panel muestra **Telegram vinculado** automáticamente.
+3. Para comprobar la entrega, tocá **Enviar aviso de prueba** y verificá que llegue el mensaje a tu chat. La prueba no genera pedidos ni movimientos de caja.
+
+Si el navegador no abre la aplicación, tocá **Abrir Telegram**. El enlace dura 10 minutos y se usa una sola vez. No lo compartas. Si recargaste la página, **Generar otro enlace** reemplaza el anterior.
 
 Para cambiar de destinatario, elegí **Desvincular** y repetí la vinculación. Cada comercio admite un chat privado. El panel permite desvincular incluso si falta la configuración del bot.
 
@@ -32,7 +33,8 @@ Si reemplazás el bot, cada comercio debe desvincular el anterior y tocar **Inic
 
 ## Operación
 
-- El proceso `npm run outbox:dispatch` atiende los avisos sin esperar a WhatsApp. Sin token, la cola de Telegram queda en pausa. El panel refleja la vinculación del chat y la configuración web. Verificá la entrega con un pedido de prueba para comprobar el worker.
+- El proceso `npm run outbox:dispatch` atiende los avisos sin esperar a WhatsApp. Sin token, la cola de Telegram queda en pausa. **Prueba solicitada** indica que se encoló el aviso `tenant.telegram_cash_test`. La recepción en Telegram confirma que funciona el worker. Se admite una prueba por vínculo cada 30 segundos. Las pruebas vencen a los cinco minutos y se descartan si cambia el vínculo.
+- Para verificar el circuito completo en el ambiente de prueba, hacé un pedido nuevo en Kiosk y elegí efectivo. Verificá el aviso y el importe. Cuando recibas el dinero, entrá en **Ventas / Kiosk → Marcar como pagado · Efectivo**. Verificá que caja registre un único ingreso.
 - Solo se encolan pedidos nuevos `admin_direct`, `cash` y `pending` con un chat vinculado. La cola guarda el ID de pedido. Antes del envío el worker verifica el negocio, el vínculo actual y que el pedido siga pendiente, vigente y sin cancelar. Los eventos históricos de WhatsApp no se convierten ni se reenvían.
 - Hay hasta cinco intentos. Revisá `order.telegram_owner_cash_pending` y `dead_letter_at` en la outbox del comercio cuando falte un aviso. Una respuesta perdida después de que Telegram recibió el mensaje puede provocar un aviso repetido. Usá siempre el número y el estado del pedido en Komanda antes de cobrar.
 - Para verificar sin contactar a Telegram, ejecutá `npm run test:unit -- telegram` desde `src/`. Para las pruebas de integración, exportá `DATABASE_DIRECT_URL` con el rol de migración y `DATABASE_URL` con el rol de aplicación para la misma base de prueba migrada. Ejecutá `KOMANDA_ENV=test DATABASE_TEST_INTEGRATION=1 npm run test:integration -- telegram-cash`. Las pruebas simulan la API del bot.

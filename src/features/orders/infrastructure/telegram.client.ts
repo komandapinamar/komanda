@@ -74,6 +74,15 @@ export async function registerTelegramWebhook() {
   }, z.literal(true));
 }
 
+export async function sendTelegramCashTest(chatId: string, business: string) {
+  await telegramRequest("sendMessage", {
+    chat_id: chatId,
+    text: `🔔 Aviso de prueba de ${business.replace(/\s+/g, " ").trim().slice(0, 120)}\n\nLos avisos de cobros en efectivo llegan a este chat. No hay nada que cobrar.`,
+    link_preview_options: { is_disabled: true },
+    protect_content: true,
+  }, z.object({ message_id: z.number().int() }));
+}
+
 export async function sendOwnerCashPendingTelegram(input: {
   chatId: string;
   tenantSlug: string;

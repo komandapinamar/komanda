@@ -8,6 +8,8 @@ import { CreateOrderService } from "@/features/orders/application/create-order.s
 import {
   changeTelegramLink,
   consumeTelegramLink,
+  queueTelegramTest,
+  TelegramTestRateLimitError,
   TelegramUnavailableError,
 } from "@/features/tenancy/application/telegram-cash-alerts.service";
 import {
@@ -46,9 +48,9 @@ describe.skipIf(!enabled)("Express Telegram alerts with PostgreSQL RLS", () => {
       from: new Date(Date.now() - 60_000), to: new Date(Date.now() + 60_000),
     }),
   );
-  const start = (code: string, id = chatId) => consumeTelegramLink({
+  const start = async (code: string, id = chatId) => (await consumeTelegramLink({
     message: { chat: { type: "private", id }, from: { id, is_bot: false }, text: `/start ${code}` },
-  });
+  }))?.chatId ?? null;
   const link = async () => {
     const result = await changeTelegramLink(context, (await settings.get(context)).version, "link");
     if (!result.url) throw new Error("Missing Telegram URL");
@@ -141,6 +143,45 @@ describe.skipIf(!enabled)("Express Telegram alerts with PostgreSQL RLS", () => {
     await owner.query("update tenants set preset = 'gastronomy' where id = $1", [otherId]);
     await expect(changeTelegramLink(createVerifiedTenantContext({ ...context, tenantId: otherId }), 1, "link"))
       .rejects.toThrow(TenantSettingsNotFoundError);
+  });
+
+  it("sends one test to the linked business without creating a sale or exposing the chat", async () => {
+    const initial = await settings.get(context);
+    await expect(queueTelegramTest(context, initial.version)).rejects.toThrow(TenantSettingsConflictError);
+    await start(await link());
+    const { version } = await settings.get(context);
+    await expect(queueTelegramTest(context, initial.version)).rejects.toThrow(TenantSettingsConflictError);
+    const results = await Promise.allSettled([queueTelegramTest(context, version), queueTelegramTest(context, version)]);
+    expect(results.filter(result => result.status === "fulfilled")).toHaveLength(1);
+    expect(results).toContainEqual({ status: "rejected", reason: expect.any(TelegramTestRateLimitError) });
+    expect((await settings.get(context)).version).toBe(version);
+    expect(fetchTelegram).not.toHaveBeenCalled();
+    const tests = await owner.query("select payload from outbox_events where tenant_id = $1", [tenantId]);
+    expect(tests.rows).toEqual([{ payload: {} }]);
+    await dispatchTelegramCashAlerts(10);
+    expect(fetchTelegram).toHaveBeenCalledTimes(1);
+    const body = JSON.parse(fetchTelegram.mock.calls[0][1].body);
+    expect(body).toMatchObject({ chat_id: String(chatId), text: expect.stringContaining("Aviso de prueba de Almacén") });
+    expect(body).not.toHaveProperty("reply_markup");
+    expect((await owner.query("select id from orders where tenant_id = $1", [tenantId])).rowCount).toBe(0);
+    expect(await summary()).toMatchObject({ cashLedger: { movementsCount: 0 } });
+  });
+
+  it("discards tests after a change of recipient, expiry or suspension", async () => {
+    await start(await link());
+    await queueTelegramTest(context, (await settings.get(context)).version);
+    await unlink();
+    await start(await link(), chatId + 1);
+    await dispatchTelegramCashAlerts(10);
+    await queueTelegramTest(context, (await settings.get(context)).version);
+    await owner.query("update tenant_settings set owner_cash_alert_telegram_linked_at = now() - interval '1 hour' where tenant_id = $1", [tenantId]);
+    await owner.query("update outbox_events set created_at = now() - interval '6 minutes' where tenant_id = $1", [tenantId]);
+    await dispatchTelegramCashAlerts(10);
+    await queueTelegramTest(context, (await settings.get(context)).version);
+    await owner.query("update tenants set status = 'suspended', suspended_at = now() where id = $1", [tenantId]);
+    await expect(queueTelegramTest(context, (await settings.get(context)).version)).rejects.toThrow(TenantSettingsNotFoundError);
+    await dispatchTelegramCashAlerts(10);
+    expect(fetchTelegram).not.toHaveBeenCalled();
   });
 
   it("queues once, delivers without WhatsApp and records revenue only after cash collection", async () => {

@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
 import { POST as webhook } from "@/app/api/v1/integrations/telegram/webhook/route";
 import { DELETE, POST } from "@/app/api/v1/tenants/[tenantId]/settings/telegram/route";
+import { POST as testAlert } from "@/app/api/v1/tenants/[tenantId]/settings/telegram/test/route";
 import { administrativeTenantContext } from "@/features/identity/web/tenant-authority";
 import { withTenantIdTransaction, withTenantTransaction } from "@/db/tenant-transaction";
 
@@ -39,6 +40,9 @@ describe("Telegram linking endpoints", () => {
     vi.mocked(administrativeTenantContext).mockResolvedValueOnce(context("employee"));
     expect((await POST(request(), route)).status).toBe(404);
     expect((await DELETE(request("0"), route)).status).toBe(422);
+    vi.mocked(administrativeTenantContext).mockResolvedValueOnce(context("employee"));
+    expect((await testAlert(request(), route)).status).toBe(404);
+    expect((await testAlert(request("no"), route)).status).toBe(422);
     expect(withTenantTransaction).not.toHaveBeenCalled();
   });
 
@@ -62,11 +66,14 @@ describe("Telegram linking endpoints", () => {
 
   it("only acknowledges an accepted link and requests a retry on transient failures", async () => {
     vi.mocked(withTenantIdTransaction)
-      .mockResolvedValueOnce(privateChat.chat.id)
+      .mockResolvedValueOnce({ chatId: privateChat.chat.id, business: "Minimarket\nPinamar" })
       .mockResolvedValueOnce(null)
       .mockRejectedValueOnce(new Error("private data"));
     const accepted = await telegram(privateChat);
-    expect(await accepted.json()).toMatchObject({ method: "sendMessage", chat_id: privateChat.chat.id });
+    expect(await accepted.json()).toMatchObject({
+      method: "sendMessage", chat_id: privateChat.chat.id,
+      text: expect.stringContaining("avisos de cobros en efectivo de Minimarket Pinamar"),
+    });
     expect(withTenantIdTransaction).toHaveBeenCalledWith(tenantId, expect.any(Function));
     expect(await (await telegram(privateChat)).text()).toBe("");
     const failed = await telegram(privateChat);

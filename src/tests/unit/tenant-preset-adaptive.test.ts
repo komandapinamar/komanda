@@ -55,15 +55,15 @@ describe("Tenant Preset & Backoffice Adaptive Architecture", () => {
     expect(markup).not.toContain("Tema del menú digital (QR)");
     expect(markup).not.toContain('name="menuTheme"');
     const hours = markup.indexOf("Horarios de apertura");
-    const alerts = markup.indexOf("Telegram para avisos de pedidos en efectivo");
+    const alerts = markup.indexOf("Avisos de cobros en efectivo");
     const printing = markup.indexOf("Habilitar impresión por Komanda Desktop");
     expect(hours).toBeGreaterThan(-1);
     expect(alerts).toBeGreaterThan(hours);
     expect(alerts).toBeLessThan(printing);
     const field = markup.slice(alerts, printing);
     expect(markup).toContain('name="contactPhone"');
-    expect(field).toContain("Sin vincular");
-    expect(field).toContain("Vincular Telegram");
+    expect(field).toContain("Activar avisos por Telegram");
+    expect(field).not.toContain("Enviar aviso de prueba");
     expect(field).toContain('type="button"');
     expect(field).not.toContain("Abrir Telegram");
     expect(field).not.toContain("<canvas");
@@ -98,6 +98,7 @@ describe("Tenant Preset & Backoffice Adaptive Architecture", () => {
 
   it.each([
     [true, true, null, "Telegram vinculado", "Desvincular"],
+    [false, true, null, "Contactá a soporte", "Desvincular"],
     [true, false, "2030-01-01T00:00:00.000Z", "Pendiente", "Cancelar"],
     [false, false, null, "No disponible", "Contactá a soporte"],
   ] as const)("keeps Telegram status in the same field when available=%s connected=%s pendingUntil=%s",
@@ -114,7 +115,9 @@ describe("Tenant Preset & Backoffice Adaptive Architecture", () => {
       const field = markup.slice(markup.indexOf('id="avisos-efectivo"'), markup.indexOf('name="printingEnabled"'));
       expect(field).toContain(status);
       expect(field).toContain(action);
-      expect(field).not.toContain("Vincular Telegram");
+      expect(field).not.toContain("Activar avisos por Telegram");
+      expect(field.includes("Enviar aviso de prueba")).toBe(available && connected);
+      expect(field.includes("Generar otro enlace")).toBe(Boolean(pendingUntil));
       expect(field).not.toContain("<canvas");
     },
   );

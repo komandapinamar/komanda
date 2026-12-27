@@ -27,6 +27,7 @@ export const OUTBOX_EVENT_TYPES = {
   ORDER_TRANSITIONED: "order.transitioned",
   ORDER_WHATSAPP_READY: "order.whatsapp_ready",
   ORDER_TELEGRAM_OWNER_CASH_PENDING: "order.telegram_owner_cash_pending",
+  TELEGRAM_CASH_TEST: "tenant.telegram_cash_test",
   PRINT_INTENT_CREATED: "print.intent.created",
   TENANT_PROVISIONED: "tenant.provisioned",
   MERCADOPAGO_PAYMENT_UPDATED: "mercadopago.payment.updated",
@@ -44,6 +45,7 @@ export const CONSUMED_OUTBOX_EVENT_TYPES: readonly string[] = [
 export const DEDICATED_JOB_OUTBOX_EVENT_TYPES: readonly string[] = [
   OUTBOX_EVENT_TYPES.ORDER_WHATSAPP_READY,
   OUTBOX_EVENT_TYPES.ORDER_TELEGRAM_OWNER_CASH_PENDING,
+  OUTBOX_EVENT_TYPES.TELEGRAM_CASH_TEST,
 ];
 
 /**

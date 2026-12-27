@@ -3,12 +3,36 @@ import "server-only";
 import { and, eq, gt, isNull, lte, ne, or, sql } from "drizzle-orm";
 import { orderLines, outboxEvents, tenantOrders, tenants, tenantSettings } from "@/db/schema";
 import { withTenantIdTransaction } from "@/db/tenant-transaction";
-import { sendOwnerCashPendingTelegram, telegramSenderEnabled } from "@/features/orders/infrastructure/telegram.client";
+import { sendOwnerCashPendingTelegram, sendTelegramCashTest, telegramSenderEnabled } from "@/features/orders/infrastructure/telegram.client";
 import { emitMetric } from "@/lib/observability/metrics";
 import { OutboxDispatcher, type ClaimedOutboxEvent } from "@/lib/outbox/outbox-dispatcher";
 import { OUTBOX_EVENT_TYPES } from "@/lib/outbox/outbox-event-types";
 
 const eventType = OUTBOX_EVENT_TYPES.ORDER_TELEGRAM_OWNER_CASH_PENDING;
+const testType = OUTBOX_EVENT_TYPES.TELEGRAM_CASH_TEST;
+
+async function notifyTest(event: ClaimedOutboxEvent) {
+  const { tenantId } = event;
+  if (event.aggregateType !== "tenant" || event.aggregateId !== tenantId) {
+    throw new Error("Invalid Telegram test reference.");
+  }
+  const [recipient] = await withTenantIdTransaction(tenantId, tx => tx.select({
+    chatId: tenantSettings.ownerCashAlertTelegramChatId,
+    business: tenants.name,
+  }).from(tenantSettings)
+    .innerJoin(tenants, eq(tenants.id, tenantSettings.tenantId))
+    .innerJoin(outboxEvents, eq(outboxEvents.tenantId, tenantSettings.tenantId))
+    .where(and(
+      eq(tenantSettings.tenantId, tenantId),
+      eq(tenants.preset, "express_retail"),
+      ne(tenants.status, "suspended"),
+      eq(outboxEvents.id, event.id),
+      eq(outboxEvents.eventType, testType),
+      gt(outboxEvents.createdAt, sql`now() - interval '5 minutes'`),
+      lte(tenantSettings.ownerCashAlertTelegramLinkedAt, outboxEvents.createdAt),
+    )));
+  if (recipient?.chatId) await sendTelegramCashTest(recipient.chatId, recipient.business);
+}
 
 export async function notifyPendingCashOrder(event: ClaimedOutboxEvent) {
   const { tenantId, aggregateId: orderId } = event;
@@ -76,8 +100,8 @@ export async function notifyPendingCashOrder(event: ClaimedOutboxEvent) {
 export async function dispatchTelegramCashAlerts(batchSize: number) {
   if (!telegramSenderEnabled()) return;
   const dispatcher = new OutboxDispatcher({
-    consumers: { [eventType]: notifyPendingCashOrder },
-    eventTypes: [eventType],
+    consumers: { [eventType]: notifyPendingCashOrder, [testType]: notifyTest },
+    eventTypes: [eventType, testType],
     batchSize: 1,
   });
   // Claim one lease at a time so a slow provider cannot expire an entire batch.
