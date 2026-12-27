@@ -26,6 +26,32 @@ Fulfillment
    ↓
 Analytics
 
+## Factura B manual desde el POS
+
+El POS consulta un pedido y solicita la emisión solo al confirmar **Factura B**.
+Crear, cobrar o entregar el pedido conserva el flujo de tickets internos.
+La [Factura B](https://afipsdk.com/docs/facturasdk/invoice-b/) usa el tipo 6.
+Todos los productos de este comercio llevan IVA del 21 % incluido en el precio.
+El servidor desglosa neto e IVA sobre el total cobrado después de descuentos.
+Por ejemplo, en una venta de $1.210 informa $1.000 netos y $210 de IVA, con
+alícuota 5. Los precios de los productos conservan el IVA incluido.
+El botón **Imprimir** recupera el mismo comprobante sin enviarlo a emitir otra vez.
+
+1. Aplicá la migración `0041_manual_invoice` antes de habilitar la funcionalidad.
+2. En [Factura SDK](https://afipsdk.com/docs/facturasdk/getting-started/), elegí el ambiente de desarrollo y prepará un único emisor responsable inscripto activo para Factura B con certificado y punto de venta. La verificación del emisor en producción genera comprobantes reales.
+3. Configurá en el servidor web `AFIPSDK_TENANT_ID` con el UUID del comercio y `AFIPSDK_CUIT` con los 11 dígitos del emisor. Usá `AFIPSDK_ENV=dev` y guardá el token de desarrollo de Factura SDK en `AFIPSDK_ACCESS_TOKEN` mediante el gestor de secretos. La conexión de Codex y la llave de Web Services son independientes.
+4. Con datos de prueba, elegí un solo pedido cobrado, cancelá la vista previa y comprobá que no hay factura. Volvé a abrirlo, simulá la emisión y consultá el mismo número desde el historial. El segundo pedido debe seguir disponible para facturar.
+
+La configuración vacía deshabilita la emisión. Solo se habilita producción con
+`KOMANDA_ENV=prod`, `AFIPSDK_ENV=prod`, un token de producción y el modo de pruebas apagado.
+Mantené las bases de desarrollo y producción separadas. El punto de venta lo asigna Factura SDK.
+
+La [API de comprobantes](https://afipsdk.com/docs/facturasdk/invoices/) recibe
+`sync: true`, sin webhook. Si se pierde la respuesta, el operador puede confirmar
+el reintento con la clave original. Ante un rechazo, revisá el motivo en el panel
+del proveedor. Una devolución en caja no emite una nota de crédito.
+El PDF de la factura contiene información privada. Compartilo solo con el destinatario.
+
 ## Background Workers
 
 The outbox dispatcher is deployed separately from Next.js and Fastify and never serves traffic.

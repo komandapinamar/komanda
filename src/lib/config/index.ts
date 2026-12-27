@@ -216,7 +216,9 @@ const payments = {
     secret: true,
     description: "Token de AFIP SDK.",
   },
-  AFIPSDK_CUIT: { description: "CUIT emisor para AFIP." },
+  AFIPSDK_CUIT: { description: "CUIT emisor para Factura SDK." },
+  AFIPSDK_TENANT_ID: { description: "Único comercio habilitado para facturar desde el POS." },
+  AFIPSDK_ENV: { description: "Ambiente de Factura SDK (dev o prod)." },
 } satisfies Record<string, VariableSpec>;
 
 const messaging = {
@@ -338,6 +340,12 @@ function samplingRatio(): number {
 export const config = {
   environment: (): Environment => resolveEnvironment(),
   isProduction: () => resolveEnvironment() === "prod",
+  facturaSdk: () => ({
+    environment: optional("AFIPSDK_ENV"),
+    allowedTenant: optional("AFIPSDK_TENANT_ID")?.toLowerCase(),
+    issuerCuit: optional("AFIPSDK_CUIT"),
+    token: optional("AFIPSDK_ACCESS_TOKEN"),
+  }),
   core: {
     publicBaseUrl: () => optional("KOMANDA_PUBLIC_BASE_URL"),
     coreUrl: () => optional("KOMANDA_CORE_URL"),
