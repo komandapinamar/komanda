@@ -305,26 +305,9 @@ describe("Story 2.1: Gating Estricto de Cocina en Capa de Repositorio y KDS", ()
         updatedAt: new Date("2026-10-05T14:45:00.000Z"),
       };
 
-      const mockTx = {
-        select: vi.fn().mockImplementation(() => ({
-          from: vi.fn().mockImplementation((table) => {
-            return {
-              where: vi.fn().mockImplementation(() => ({
-                orderBy: vi.fn().mockImplementation(() => {
-                  // Si consulta orders
-                  return {
-                    limit: vi.fn().mockResolvedValue([dummyOrderRow]),
-                  };
-                }),
-              })),
-            };
-          }),
-        })),
-      } as unknown as TenantTransaction;
-
       // Mock para hydrate (orderLines y orderLineOptions)
       let selectCount = 0;
-      mockTx.select = vi.fn().mockImplementation(() => {
+      const select = vi.fn().mockImplementation(() => {
         selectCount++;
         if (selectCount === 1) {
           // tenantOrders
@@ -348,6 +331,7 @@ describe("Story 2.1: Gating Estricto de Cocina en Capa de Repositorio y KDS", ()
         };
       });
 
+      const mockTx = { select } as unknown as TenantTransaction;
       const repo = new OrderRepository(mockTx, context);
       const result = await repo.list({ scope: "kitchen" });
 

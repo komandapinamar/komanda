@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, FormEvent, useEffect, useMemo, useState } from "react";
 import { arrayMove, SortableContext, rectSortingStrategy, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CatalogOrdering, SortableEntry } from "./CatalogOrdering";
@@ -552,7 +553,9 @@ export function CatalogEditor({
                   >
                     <div className="relative h-40 bg-[#18181c]">
                       {item.imageUrl ? (
-                        <img
+                        <Image
+                          fill
+                          unoptimized
                           src={item.imageUrl}
                           alt=""
                           loading="lazy"

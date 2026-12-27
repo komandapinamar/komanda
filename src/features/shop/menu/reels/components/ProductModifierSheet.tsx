@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import {
   useState,
   useMemo,
@@ -244,7 +245,7 @@ export default function ProductModifierSheet({
                         onClick={() => handleToggleOption(group, option.id, max === 1)}
                         className={`flex min-h-14 w-full cursor-pointer items-center gap-2.5 py-3 text-left transition-colors hover:bg-current/5 focus-visible:outline-2 focus-visible:-outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50 ${visual ? styles.photoRow : ""}`}>
                         {option.imageUrl && (
-                          <img src={option.imageUrl} alt="" loading="lazy" decoding="async"
+                          <Image src={option.imageUrl} alt="" width={88} height={88} unoptimized
                             className="shrink-0 rounded-full object-cover shadow-sm" />
                         )}
                         <span className="min-w-0 flex-1">

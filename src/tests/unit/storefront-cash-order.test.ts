@@ -10,10 +10,7 @@ import {
   BusinessClosedError,
   CashOrderCartUnavailableError,
 } from "@/features/orders/application/create-cash-order.service";
-import {
-  POST,
-  cashOrderErrorResponse,
-} from "@/app/api/v1/storefronts/[tenantSlug]/carts/[cartId]/cash-orders/route";
+import { POST } from "@/app/api/v1/storefronts/[tenantSlug]/carts/[cartId]/cash-orders/route";
 import { PublicTenantService, type PublicTenant } from "@/features/tenancy/application/public-tenant.service";
 import { OrderConflictError } from "@/features/orders/application/order-errors";
 

@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useHydrated } from "@/components/useHydrated";
 import {
   restoreCartBackup,
   useOptionalCart,
@@ -43,6 +45,17 @@ export function formatRemainingTime(
   return { formatted, isExpired, remainingSeconds };
 }
 
+function readPickupPin(orderId: string) {
+  if (typeof window === "undefined") return null;
+  try {
+    const pin = window.sessionStorage.getItem(`komanda.cash-pin.${orderId}`);
+    if (pin) return pin;
+  } catch {
+    // Legacy tracking links also work when session storage is disabled.
+  }
+  return new URLSearchParams(window.location.search).get("pin");
+}
+
 export function PublicOrderStatus({
   tenantId,
   orderId,
@@ -58,7 +71,9 @@ export function PublicOrderStatus({
     initialOrder ?? null,
   );
   const [error, setError] = useState<string | null>(null);
-  const [searchPin, setSearchPin] = useState<string | null>(null);
+  const router = useRouter();
+  const isHydrated = useHydrated();
+  const [searchPin] = useState(() => readPickupPin(orderId));
   const [now, setNow] = useState<number>(() => Date.now());
   const [showCancelModal, setShowCancelModal] = useState(false);
   const [isCancelling, setIsCancelling] = useState(false);
@@ -150,9 +165,7 @@ export function PublicOrderStatus({
       cancellingRef.current = false;
       setIsCancelling(false);
 
-      // Full navigation remounts the storefront so the restored cart backup
-      // is hydrated from localStorage.
-      window.location.assign("/order");
+      router.push("/order");
     } catch (err) {
       cancellingRef.current = false;
       setIsCancelling(false);
@@ -164,44 +177,20 @@ export function PublicOrderStatus({
     }
   };
 
-  // Resolve the pickup PIN from sessionStorage (preferred, kept out of URLs)
-  // with a legacy `?pin=` query fallback, then scrub it from the address bar.
+  // Preserve the PIN from legacy links before removing it from the address bar.
   useEffect(() => {
-    if (typeof window === "undefined") return;
-
-    let resolved: string | null = null;
-    try {
-      resolved = window.sessionStorage.getItem(
-        `komanda.cash-pin.${orderId}`,
-      );
-    } catch {
-      resolved = null;
-    }
-
-    if (!resolved) {
-      const pinFromUrl = new URLSearchParams(window.location.search).get("pin");
-      if (pinFromUrl) {
-        resolved = pinFromUrl;
-        try {
-          window.sessionStorage.setItem(
-            `komanda.cash-pin.${orderId}`,
-            pinFromUrl,
-          );
-        } catch {
-          // ignore storage failures
-        }
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("pin")) return;
+    if (searchPin) {
+      try {
+        window.sessionStorage.setItem(`komanda.cash-pin.${orderId}`, searchPin);
+      } catch {
+        // The PIN remains available in memory for this visit.
       }
     }
-
-    if (resolved) {
-      setSearchPin(resolved);
-    }
-
-    if (window.location.search.includes("pin=")) {
-      const cleanUrl = `${window.location.pathname}${window.location.hash}`;
-      window.history.replaceState(null, "", cleanUrl);
-    }
-  }, [orderId]);
+    url.searchParams.delete("pin");
+    window.history.replaceState(window.history.state, "", url.pathname + url.search + url.hash);
+  }, [orderId, searchPin]);
 
   // Update timer every second when payment is pending
   useEffect(() => {
@@ -294,7 +283,7 @@ export function PublicOrderStatus({
     };
   }, [tenantId, orderId]);
 
-  const displayedPin = initialPin || searchPin || order?.pickupPin || "";
+  const displayedPin = initialPin || (isHydrated && searchPin) || order?.pickupPin || "";
   const isCancelled = order?.fulfillmentStatus === "cancelled";
   const isCashPending =
     order?.paymentStatus === "pending" &&
