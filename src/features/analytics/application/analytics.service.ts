@@ -131,7 +131,7 @@ export class AnalyticsService {
         location = parseConfirmedLocation(loc?.address);
       }
 
-      const { analyticsPaused, mpAnalyticsPaused } = await analyticsState(transaction, input.context.tenantId);
+      const { analyticsPaused, mpAnalyticsPaused, preset } = await analyticsState(transaction, input.context.tenantId);
       const analyticsRepo = new AnalyticsRepository(transaction, input.context.tenantId);
       const billingRepo = new BillingRepository(transaction, input.context.tenantId);
 
@@ -141,12 +141,11 @@ export class AnalyticsService {
         to,
         filter.granularity === "hour" ? "hour" : "day",
       );
-      const { tenderBreakdown, ...financialSummary } = await analyticsRepo.getFinancialSummary({
-        from,
-        to,
-        locationId,
-        source: filter.source,
-      });
+      const salesFilter = { from, to, locationId, source: filter.source };
+      const { tenderBreakdown, ...financialSummary } = await analyticsRepo.getFinancialSummary(salesFilter);
+      const invoices = preset === "gastronomy"
+        ? { issuedInvoicesCount: await analyticsRepo.getIssuedInvoicesCount(salesFilter) }
+        : {};
       const revenueTimeline = await billingRepo.getRevenueTimeline(
         from,
         to,
@@ -259,7 +258,7 @@ export class AnalyticsService {
         },
         dwell: dwellMetrics,
         dwellTimeline,
-        financial: financialSummary,
+        financial: { ...financialSummary, ...invoices },
         revenueTimeline,
         topProducts: {
           byQuantity: topProductsByQty,

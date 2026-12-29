@@ -52,7 +52,7 @@ export type OverviewData = Pick<
 > & {
   financial: Pick<
     DashboardAnalyticsData["financial"],
-    "totalRevenue" | "avgOrderValue"
+    "totalRevenue" | "avgOrderValue" | "issuedInvoicesCount"
   >;
 };
 

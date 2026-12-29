@@ -36,6 +36,7 @@ export type DashboardAnalyticsData = {
     subtotal: string;
     totalDiscounts: string;
     paidOrdersCount: number;
+    issuedInvoicesCount?: number;
     avgOrderValue: string;
     revenueBySource: Array<{
       source: string;

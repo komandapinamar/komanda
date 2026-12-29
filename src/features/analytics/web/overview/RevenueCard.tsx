@@ -28,7 +28,7 @@ export function RevenueCard({
             <span className={styles.icon} aria-hidden="true"><span /></span>
             {cardTitles.revenue}
           </h2>
-          <MetricInfo section="revenue" />
+          <MetricInfo section="revenue" showInvoices={financial.issuedInvoicesCount !== undefined} />
         </div>
         <div className={styles.filters}>
           <RangePicker value={range} disabled={loading} onChange={changeRange} />
@@ -64,6 +64,12 @@ export function RevenueCard({
               <dt>Ticket promedio</dt>
               <dd>{formatAmount(financial.avgOrderValue)}</dd>
             </div>
+            {financial.issuedInvoicesCount !== undefined && (
+              <div className={`${styles.metric} ${styles.invoices}`}>
+                <dt>Facturas emitidas</dt>
+                <dd>{financial.issuedInvoicesCount.toLocaleString("es-AR")}</dd>
+              </div>
+            )}
           </dl>
         </div>
       )}

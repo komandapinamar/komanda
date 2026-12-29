@@ -94,42 +94,18 @@ export default function AnalyticsDashboardLive({
     }
   }
 
-  const handlePresetChange = (newPreset: DatePreset) => {
-    setPreset(newPreset);
-    if (newPreset !== "custom") {
-      const range = getDateRangeForPreset(newPreset);
-      loadMetrics({
-        from: range.from,
-        to: range.to,
-        granularity: range.granularity,
-        source,
-      });
+  const applyFilters = (period: DatePreset, channel: typeof source) => {
+    if (period !== "custom") {
+      loadMetrics({ ...getDateRangeForPreset(period), source: channel });
+      return;
     }
-  };
-
-  const handleSourceChange = (newSource: "all" | "mercadopago_webhook" | "admin_direct") => {
-    setSource(newSource);
-    const range = preset === "custom" && customFrom && customTo
-      ? { from: new Date(customFrom).toISOString(), to: new Date(customTo).toISOString(), granularity: "day" as const }
-      : getDateRangeForPreset(preset);
-
+    if (!customFrom || !customTo || customFrom > customTo) return;
+    // Date inputs are local calendar days. Include the entire final day, even for a single day.
     loadMetrics({
-      from: range.from,
-      to: range.to,
-      granularity: range.granularity,
-      source: newSource,
-    });
-  };
-
-  const handleApplyCustomRange = () => {
-    if (!customFrom || !customTo) return;
-    const fromIso = new Date(customFrom).toISOString();
-    const toIso = new Date(customTo).toISOString();
-    loadMetrics({
-      from: fromIso,
-      to: toIso,
+      from: new Date(`${customFrom}T00:00:00`).toISOString(),
+      to: new Date(`${customTo}T23:59:59.999`).toISOString(),
       granularity: "day",
-      source,
+      source: channel,
     });
   };
 
@@ -208,7 +184,10 @@ export default function AnalyticsDashboardLive({
             <button
               key={p.id}
               type="button"
-              onClick={() => handlePresetChange(p.id)}
+              onClick={() => {
+                setPreset(p.id);
+                if (p.id !== "custom") applyFilters(p.id, source);
+              }}
               className={`cursor-pointer rounded-md px-3 py-1.5 transition ${
                 preset === p.id
                   ? "bg-segmented-control-selected-background text-text-primary shadow-2xs"
@@ -226,11 +205,11 @@ export default function AnalyticsDashboardLive({
             <span className="text-text-secondary">Canal:</span>
             <select
               value={source}
-              onChange={(e) =>
-                handleSourceChange(
-                  e.target.value as "all" | "mercadopago_webhook" | "admin_direct",
-                )
-              }
+              onChange={(e) => {
+                const channel = e.target.value as typeof source;
+                setSource(channel);
+                applyFilters(preset, channel);
+              }}
               className="h-8 rounded-lg border border-border-button-default bg-background-tertiary-default px-2.5 py-1 text-body-2-medium text-text-primary"
             >
               <option value="all">Todos los canales</option>
@@ -250,7 +229,7 @@ export default function AnalyticsDashboardLive({
           <button
             type="button"
             disabled={isPending}
-            onClick={() => handlePresetChange(preset)}
+            onClick={() => applyFilters(preset, source)}
             className="bg-button-primary button-press-motion inline-flex h-8 cursor-pointer items-center justify-center rounded-lg px-3.5 text-body-2-medium text-text-white shadow-xs disabled:opacity-50"
           >
             {isPending ? "Actualizando..." : "Refrescar"}
@@ -281,7 +260,8 @@ export default function AnalyticsDashboardLive({
           </div>
           <button
             type="button"
-            onClick={handleApplyCustomRange}
+            onClick={() => applyFilters(preset, source)}
+            disabled={!customFrom || !customTo || customFrom > customTo}
             className="bg-button-primary button-press-motion inline-flex h-8 cursor-pointer items-center justify-center rounded-lg px-3.5 text-body-2-medium text-text-white shadow-xs"
           >
             Aplicar Rango

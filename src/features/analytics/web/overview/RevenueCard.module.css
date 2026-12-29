@@ -256,6 +256,14 @@
 .bucket:nth-child(-n + 2) .tooltip::after { left: 0.85rem; }
 .bucket:nth-last-child(-n + 2):not(:first-child) .tooltip::after { right: 0.65rem; left: auto; }
 
+@container revenue (width < 25rem) {
+  .invoices {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    align-items: center;
+  }
+}
+
 @container revenue (min-width: 25rem) {
   .body { grid-template-columns: minmax(0, 1.54fr) minmax(0, 1fr); }
   .metrics { grid-template-columns: minmax(0, 1fr); }
