@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useCart } from "@/features/shop/cart/context/cart.context";
 import {
   applyCartDiscount,
+  CartRequestError,
   getCart,
   removeCartDiscount,
 } from "@/features/shop/cart/services/cart.service";
@@ -12,7 +13,6 @@ import DiscountCouponInput from "@/features/shop/cart/components/DiscountCouponI
 import { createPaymentSession } from "@/features/shop/payments/payment-session.client";
 import { createCashOrder } from "@/features/shop/payments/cash-order.client";
 import type {
-  CartLine,
   CheckoutFormValues,
   OfficialCart,
   OfficialCartLine,
@@ -60,35 +60,6 @@ export function computeDisplayTotals(
     suppressedCouponCode: isSuppressed && coupon ? coupon.code : null,
   };
 }
-
-function normalizedOptionIds(optionIds?: string[]) {
-  return [...(optionIds ?? [])].sort().join(",");
-}
-
-function doesGlobalCartMatchOfficialCart(
-  items: CartLine[],
-  cartId: string | null,
-  officialCart: OfficialCart,
-) {
-  if (cartId !== officialCart.id || items.length !== officialCart.items.length) {
-    return false;
-  }
-
-  return items.every((item, index) => {
-    const officialLine = officialCart.items[index];
-
-    return (
-      item.item.documentId === officialLine.documentId &&
-      item.quantity === officialLine.quantity &&
-      item.item.name === officialLine.name &&
-      item.item.price === officialLine.unitPrice &&
-      (officialLine.image ? item.item.image === officialLine.image : true) &&
-      normalizedOptionIds(item.item.selectedOptionIds) ===
-        normalizedOptionIds(officialLine.optionIds)
-    );
-  });
-}
-
 
 function OfficialCartSummary({
   officialCart,
@@ -241,7 +212,7 @@ export default function CheckoutPayPage() {
     cartId,
     clearCart,
     isHydrated,
-    items,
+    recentCart,
     snapshot,
     syncCart,
     tenantSlug,
@@ -249,9 +220,9 @@ export default function CheckoutPayPage() {
   const [formValues, setFormValues] = useState(initialFormValues);
   const [paymentMethod, setPaymentMethod] = useState<"mercadopago" | "cash">("mercadopago");
   const [preferredTiming, setPreferredTiming] = useState<"asap" | "scheduled">("asap");
-  const [catalogOpeningHours, setCatalogOpeningHours] =
+  const [fallbackHours, setFallbackHours] =
     useState<OpeningHours | null>(null);
-  const [catalogTimezone, setCatalogTimezone] = useState<string | undefined>(
+  const [fallbackTimezone, setFallbackTimezone] = useState<string | undefined>(
     undefined,
   );
   const [showNotes, setShowNotes] = useState(false);
@@ -267,23 +238,22 @@ export default function CheckoutPayPage() {
   const effectiveOpeningHours =
     officialCart?.openingHours !== undefined
       ? officialCart.openingHours
-      : catalogOpeningHours ?? undefined;
+      : fallbackHours ?? undefined;
   const effectiveTimezone =
     officialCart?.timezone ??
-    catalogTimezone ??
+    fallbackTimezone ??
     "America/Argentina/Buenos_Aires";
 
   const isOpenNow = isOpenAt(new Date(), effectiveOpeningHours, effectiveTimezone);
-
+  const deliveryTiming = isOpenNow ? preferredTiming : "scheduled";
   const scheduledDays = useMemo(
     () =>
-      generateScheduledDaysAndSlots({
+      officialCart ? generateScheduledDaysAndSlots({
         openingHours: effectiveOpeningHours,
         timezone: effectiveTimezone,
-      }),
-    [effectiveOpeningHours, effectiveTimezone],
+      }) : [],
+    [officialCart, effectiveOpeningHours, effectiveTimezone],
   );
-  const deliveryTiming = isOpenNow ? preferredTiming : "scheduled";
   const [preferredDay, setPreferredDay] = useState("");
   const [preferredSlot, setPreferredSlot] = useState("");
   const activeDay = scheduledDays.find((day) => day.dateKey === preferredDay) ?? scheduledDays[0];
@@ -291,55 +261,58 @@ export default function CheckoutPayPage() {
     ?? activeDay?.slots[0]?.iso ?? "";
   const directoryUrl = usePublicDirectoryUrl(tenantSlug);
 
+  const needsSchedule = !!officialCart &&
+    (officialCart.openingHours === undefined || !officialCart.timezone);
   useEffect(() => {
-    if (!tenantSlug) return;
-    let active = true;
-    void fetch(`/api/v1/storefronts/${encodeURIComponent(tenantSlug)}/catalog`)
+    if (!tenantSlug || !needsSchedule) return;
+    const controller = new AbortController();
+    void fetch(`/api/v1/storefronts/${encodeURIComponent(tenantSlug)}/schedule`, {
+      signal: controller.signal,
+      cache: "no-store",
+    })
       .then((res) => (res.ok ? res.json() : null))
-      .then((data: { openingHours?: unknown; timezone?: string; tenant?: { openingHours?: unknown; timezone?: string } } | null) => {
-        if (!active || !data) return;
-        const rawHours = data.openingHours ?? data.tenant?.openingHours;
-        if (rawHours !== undefined && rawHours !== null) {
-          setCatalogOpeningHours(normalizeOpeningHours(rawHours));
-        }
-        const tz = data.timezone ?? data.tenant?.timezone;
-        if (tz) setCatalogTimezone(tz);
+      .then((data: { openingHours?: unknown; timezone?: string } | null) => {
+        if (controller.signal.aborted || !data) return;
+        setFallbackHours(normalizeOpeningHours(data.openingHours));
+        setFallbackTimezone(data.timezone);
       })
       .catch(() => undefined);
-    return () => {
-      active = false;
-    };
-  }, [tenantSlug]);
+    return () => controller.abort();
+  }, [tenantSlug, needsSchedule]);
 
   useEffect(() => {
-    if (!isHydrated || isSubmitting || snapshot.length === 0) return;
-    let active = true;
+    if (!isHydrated || !snapshot.length || isSubmitting || officialCart?.id === cartId) return;
+    const controller = new AbortController();
+    const { signal } = controller;
 
-    async function loadOfficialCart(effectiveCartId: string | null) {
-      if (!effectiveCartId) return null;
-      return getCart(tenantSlug, effectiveCartId).catch(() => null);
-    }
-
-    async function validateCart() {
-      const stored = await loadOfficialCart(cartId);
-      if (!active) return;
-
-      // syncCart already updates the shared cart when it creates a replacement.
-      const cart = stored ?? (await syncCart());
-      if (!active) return;
-      if (stored && !doesGlobalCartMatchOfficialCart(items, cartId, stored)) {
-        applyOfficialCart(stored);
+    async function resolveOfficialCart() {
+      if (cartId) {
+        const recent = recentCart(cartId);
+        if (recent) return recent;
+        try {
+          const stored = await getCart(tenantSlug, cartId, signal);
+          if (!signal.aborted) applyOfficialCart(stored);
+          return stored;
+        } catch (error) {
+          // Only a missing or expired cart justifies creating a replacement.
+          if (!(error instanceof CartRequestError && error.status === 404)) throw error;
+        }
       }
-      setOfficialCart(cart);
-      setCartError(cart ? null : "No pudimos validar tu carrito. Intenta nuevamente.");
+      return signal.aborted ? null : syncCart();
     }
 
-    void validateCart();
-    return () => {
-      active = false;
-    };
+    void resolveOfficialCart().then((cart) => {
+      if (signal.aborted) return;
+      setOfficialCart(cart);
+      setCartError(cart ? null : "Revisá los productos del carrito y volvé a intentar.");
+    }).catch(() => {
+      if (signal.aborted) return;
+      setOfficialCart(null);
+      setCartError("Revisá tu conexión y volvé a intentar.");
+    });
+    return () => controller.abort();
   }, [
-    applyOfficialCart, cartId, isHydrated, isSubmitting, items,
+    applyOfficialCart, cartId, isHydrated, isSubmitting, officialCart?.id, recentCart,
     snapshot.length, syncCart, tenantSlug, validationAttempt,
   ]);
 
@@ -380,8 +353,8 @@ export default function CheckoutPayPage() {
       const nextCart = await removeCartDiscount(tenantSlug, officialCartId);
       setOfficialCart(nextCart);
       applyOfficialCart(nextCart);
-    } catch (err) {
-      console.error("Error al remover cupón:", err);
+    } catch {
+      setSubmitError("No se pudo quitar el cupón. Volvé a intentarlo.");
     }
   }, [applyOfficialCart, officialCartId, tenantSlug]);
 
@@ -805,7 +778,7 @@ export default function CheckoutPayPage() {
                     </label>
                     {selectedSlotIso ? (
                       <p className="text-xs font-medium text-emerald-400">
-                        Retiro programado: {formatScheduledForDisplay(selectedSlotIso)} hs
+                        Retiro programado: {formatScheduledForDisplay(selectedSlotIso, { timezone: effectiveTimezone })} hs
                       </p>
                     ) : null}
                   </div>

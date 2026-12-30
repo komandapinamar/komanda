@@ -35,6 +35,15 @@ export function proxy(request: NextRequest) {
   headers.delete(TENANT_HINT_HEADER);
   const slug = slugFromRequest(request);
   if (slug) headers.set(TENANT_HINT_HEADER, slug);
+  const read = request.method === "GET" || request.method === "HEAD";
+  // Printed codes point at /. Keep the storefront layout, view query and RSC
+  // headers in one request, including the empty-menu and not-found states.
+  if (slug && read && request.nextUrl.pathname === "/") {
+    const order = request.nextUrl.clone();
+    order.pathname = "/order";
+    order.searchParams.set("entry", "printed");
+    return NextResponse.rewrite(order, { request: { headers } });
+  }
   const response = NextResponse.next({ request: { headers } });
   // The root-domain directory is public and identical for every visitor, so
   // let the CDN edge-cache it briefly. Next.js keeps a Cache-Control already
@@ -42,10 +51,13 @@ export function proxy(request: NextRequest) {
   const host = requestHost(headers)?.split(":")[0].toLowerCase();
   if (
     !slug &&
-    (request.method === "GET" || request.method === "HEAD") &&
+    read &&
+    !request.headers.has("rsc") &&
+    !request.nextUrl.searchParams.has("_rsc") &&
     request.nextUrl.pathname === "/" &&
     host === publicRootDomain()
   ) {
+    response.headers.set("Cache-Tag", "komanda-directory");
     response.headers.set("Cache-Control", "public, s-maxage=300, stale-while-revalidate=600");
   }
   return response;

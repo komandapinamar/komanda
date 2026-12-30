@@ -154,6 +154,8 @@ const database = {
 } satisfies Record<string, VariableSpec>;
 
 const storage = {
+  CLOUDFLARE_ZONE_ID: { description: "Zona CDN que sirve el directorio y las imágenes." },
+  CLOUDFLARE_CACHE_PURGE_TOKEN: { secret: true, description: "Token de purga de caché de la zona." },
   OBJECT_STORAGE_ENDPOINT: { description: "Endpoint S3 compatible." },
   OBJECT_STORAGE_BUCKET: { description: "Bucket de medios." },
   OBJECT_STORAGE_REGION: { description: "Region del bucket." },

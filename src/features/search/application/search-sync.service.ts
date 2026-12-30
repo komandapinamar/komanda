@@ -1,3 +1,4 @@
+import { mediaUrl } from "@/features/catalog/domain/published-media";
 import { and, eq } from "drizzle-orm";
 import {
   catalogCategories,
@@ -128,7 +129,7 @@ export class SearchProjectionSyncService {
     let imageUrl: string | null = null;
     if (item.imageAssetId) {
       const [media] = await transaction
-        .select({ publicUrl: mediaAssets.publicUrl })
+        .select()
         .from(mediaAssets)
         .where(
           and(
@@ -137,7 +138,7 @@ export class SearchProjectionSyncService {
           ),
         )
         .limit(1);
-      imageUrl = media?.publicUrl ?? null;
+      imageUrl = media?.status === "ready" ? mediaUrl(media) : null;
     }
 
     try {

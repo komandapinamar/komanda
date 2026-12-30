@@ -454,7 +454,7 @@ describe("Weighted scale items — EAN-13 parser, PLU normalization, HTTP, Looku
         .mockReturnValueOnce({
           from: () => ({
             where: () => ({
-              limit: async () => [{ status: "validated" }],
+              limit: () => ({ for: async () => [{ status: "validated", version: 1 }] }),
             }),
           }),
         })
@@ -501,7 +501,7 @@ describe("Weighted scale items — EAN-13 parser, PLU normalization, HTTP, Looku
         return {
           values: (val: Record<string, unknown>) => {
             if (insertCall === 2) {
-              insertedOrderLines.push(val);
+              insertedOrderLines.push(...(Array.isArray(val) ? val : [val]));
             }
             return {
               returning: async () => {
@@ -558,6 +558,7 @@ describe("Weighted scale items — EAN-13 parser, PLU normalization, HTTP, Looku
               cartId: "cart-1",
               itemId: "item-w-1",
               comboId: null,
+              categoryId: "cat-weighted",
               itemType: "weighted",
               quantity: 1,
               nameSnapshot: "Queso Tybo",

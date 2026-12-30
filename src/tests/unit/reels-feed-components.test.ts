@@ -260,6 +260,18 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
   });
 
   describe("ReelItem Component Composition", () => {
+    it("keeps the first photo prioritized when the kitchen reports a delay", () => {
+      const html = renderToStaticMarkup(React.createElement(ReelItem, {
+        item: mockItemWithoutVideo,
+        priority: true,
+        kitchenPace: "delayed",
+      }));
+
+      expect(html).toMatch(/<img\b[^>]*fetchpriority="high"/i);
+      expect(html).toMatch(/<img\b[^>]*loading="eager"/i);
+      expect(html).toContain("Con demora");
+    });
+
     it.each([
       ["fast", "Sale rápido"],
       ["delayed", "Con demora"],
@@ -295,6 +307,20 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
   });
 
   describe("ReelsMenuView Full Assembly", () => {
+    it("prioritizes the first photo and loads later cards lazily", () => {
+      const html = renderToStaticMarkup(React.createElement(ReelsMenuView, {
+        categories: [mockCategory1],
+        items: [mockItemWithoutVideo, { ...mockItemWithoutVideo, documentId: "next", name: "Siguiente" }],
+        tenantSlug: "mi-resto",
+      }));
+      const photos = html.match(/<img[^>]+>/gi) ?? [];
+      expect(photos).toHaveLength(2);
+      const prioritized = photos.filter((photo) => /fetchpriority="high"/i.test(photo));
+      expect(prioritized).toHaveLength(1);
+      expect(prioritized[0]).toContain('alt="' + mockItemWithoutVideo.name + '"');
+      expect(photos.filter((photo) => photo.includes('loading="lazy"'))).toHaveLength(1);
+    });
+
     it("assembles ReelFeedContainer, ReelsCategoryNav, and ReelItems", () => {
       const categories = [mockCategory1, mockCategory2];
       const items = [mockItemWithVideo, mockItemWithoutVideo];

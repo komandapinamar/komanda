@@ -4,7 +4,7 @@ import { Pool } from "pg";
 import { getTableName, is, Table } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import * as schema from "@/db/schema";
-import { isProductionEnvironment } from "@/lib/config/environment";
+import { currentStorefrontRead } from "@/lib/observability/storefront";
 import { observeDatabaseWrites } from "./write-observer";
 
 const databaseUrl = process.env.DATABASE_URL;
@@ -42,13 +42,23 @@ function createRuntimePool() {
     is(value, Table) ? [getTableName(value)] : [],
   ));
   observeDatabaseWrites(pool, schemaTables);
+  // Drizzle checks out a client via the promise overload. Measure checkout
+  // separately from BEGIN, set_config and individual statements.
+  pool.connect = new Proxy(pool.connect, {
+    apply(connect, receiver, args) {
+      const timing = currentStorefrontRead();
+      if (!timing || args.length) return Reflect.apply(connect, receiver, args);
+      const started = performance.now();
+      return Reflect.apply(connect, receiver, args).finally(() => {
+        timing.poolMs += performance.now() - started;
+      });
+    },
+  });
   return pool;
 }
 
-export const runtimePool = globalForDb.__komandaDbPool ?? createRuntimePool();
-
-if (!isProductionEnvironment()) {
-  globalForDb.__komandaDbPool = runtimePool;
-}
+// Next can evaluate multiple route bundles in one production process. Keep
+// DATABASE_POOL_MAX a per-process bound even if this module is loaded twice.
+export const runtimePool = globalForDb.__komandaDbPool ??= createRuntimePool();
 
 export const db = drizzle(runtimePool, { schema });

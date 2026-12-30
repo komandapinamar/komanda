@@ -17,7 +17,14 @@ databaseTest("counts only authorized gastronomy invoices by issue date, location
       actor: { kind: "user", userId: randomUUID(), membershipId: randomUUID(), role: "owner" },
     });
     const filter = { from: "2026-12-20T03:00:00.000Z", to: "2026-12-21T02:59:59.999Z", source };
-    return (await service.getDashboardMetrics({ context, filter })).financial;
+    const dashboard = await service.getDashboardMetrics({ context, filter });
+    const overview = await service.getOverviewMetrics({ context, filter });
+    expect(overview.financial.issuedInvoicesCount).toBe(dashboard.financial.issuedInvoicesCount);
+    expect(overview.financial.totalRevenue).toBe(dashboard.financial.totalRevenue);
+    if (dashboard.financial.issuedInvoicesCount === undefined) {
+      expect(overview.financial).not.toHaveProperty("issuedInvoicesCount");
+    }
+    return dashboard.financial;
   };
   async function sale(tenantId: string, locationId: string, ticket: number, source = "admin_direct") {
     const { rows } = await db.query(`with cart as (

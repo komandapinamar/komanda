@@ -1,4 +1,4 @@
-import { withTenantTransaction } from "@/db/tenant-transaction";
+import { readSnapshot, withTenantTransaction } from "@/db/tenant-transaction";
 import { z } from "zod";
 import { revertTarget } from "../domain/order-history";
 import { OrderHistoryRepository } from "../infrastructure/order-history.repository";
@@ -63,6 +63,15 @@ export class OrderQueryService {
         limit: input.limit,
       }),
     );
+  }
+
+  async snapshot(context: TenantContext) {
+    return withTenantTransaction(context, async (transaction) => {
+      const orders = new OrderRepository(transaction, context);
+      const eventCursor = (await orders.currentEventSequence()).toString();
+      const page = await orders.list({});
+      return { ...page, eventCursor };
+    }, readSnapshot);
   }
 
   async get(context: TenantContext, orderId: string) {

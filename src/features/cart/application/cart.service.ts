@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { withTenantTransaction } from "@/db/tenant-transaction";
+import { validateStorefrontLines } from "./revalidate-checkout";
 import { CartRepository } from "@/features/cart/infrastructure/cart.repository";
 import {
   CartRevalidationError,
   centsToMoney,
   createCartSchema,
   moneyToCents,
-  revalidateCartSelection,
 } from "@/features/cart/domain/cart.rules";
 import {
   calculateDiscountAmounts,
@@ -18,7 +18,7 @@ import {
   PublicTenantService,
   type PublicTenant,
 } from "@/features/tenancy/application/public-tenant.service";
-import { fetchTenantReadiness } from "@/features/tenancy/application/tenant-readiness.service";
+import { currentOrderingState } from "@/features/tenancy/application/ordering-state";
 import { IdempotencyService } from "@/lib/idempotency/idempotency.service";
 import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
 
@@ -76,8 +76,8 @@ export class CartService {
     const request = createCartSchema.parse(value);
     const tenant = await this.tenants.resolve(slug);
     return withTenantTransaction(publicContext(tenant), async (transaction) => {
-      const eligibility = await fetchTenantReadiness(transaction, tenant.id);
-      if (!eligibility.orderingAvailable) {
+      const schedule = await currentOrderingState(transaction, tenant);
+      if (!schedule) {
         throw new CartRevalidationError(
           "Online ordering is currently unavailable for this store.",
         );
@@ -96,25 +96,20 @@ export class CartService {
         const replay = claim.body as { cartId?: string };
         const cart = replay.cartId ? await repository.find(replay.cartId) : null;
         if (!cart) throw new CartNotFoundError("Cart not found.");
-        return withStoreSchedule(cart, tenant);
+        return withStoreSchedule(cart, { ...tenant, ...schedule });
       }
 
       const lines = [];
       let subtotalCents = 0;
-      for (const selection of request.lines) {
-        const catalog = await repository.loadSelection(
-          selection.kind,
-          selection.resourceId,
-        );
-        if (!catalog || catalog.currency !== tenant.currency) {
-          throw new CartRevalidationError("Catalog resource is unavailable.");
-        }
-        const validated = revalidateCartSelection(selection, catalog);
+      const selections = await validateStorefrontLines(repository, request.lines, tenant.currency);
+      for (const [index, selection] of request.lines.entries()) {
+        const { catalog, validated } = selections[index];
         const lineTotalCents = validated.unitPriceCents * selection.quantity;
         subtotalCents += lineTotalCents;
         lines.push({
           kind: catalog.kind,
           resourceId: selection.resourceId,
+          categoryId: catalog.categoryId,
           itemType: validated.itemType,
           quantity: selection.quantity,
           name: catalog.name,
@@ -145,6 +140,7 @@ export class CartService {
           const linesForDiscount = lines.map((line, index) => ({
             id: `line-${index}`,
             resourceId: line.resourceId,
+            categoryId: line.categoryId,
             quantity: line.quantity,
             unitPriceCents: moneyToCents(line.unitPrice),
             lineTotalCents: moneyToCents(line.lineTotal),
@@ -187,7 +183,7 @@ export class CartService {
       });
       if (!cart) throw new Error("Failed to create cart.");
       await idempotency.complete(claim.recordId, 201, { cartId: cart.id });
-      return withStoreSchedule(cart, tenant);
+      return withStoreSchedule(cart, { ...tenant, ...schedule });
     });
   }
 
@@ -195,7 +191,7 @@ export class CartService {
     const tenant = await this.tenants.resolve(slug);
     return withTenantTransaction(publicContext(tenant), async (transaction) => {
       const repository = new CartRepository(transaction, tenant.id);
-      let cart = await new CartRepository(transaction, tenant.id).find(cartId);
+      let cart = await repository.find(cartId);
       if (!cart || cart.expiresAt <= this.now() || cart.status === "expired") {
         throw new CartNotFoundError("Cart not found.");
       }
@@ -208,6 +204,7 @@ export class CartService {
         const linesForDiscount = cart.lines.map((line) => ({
           id: line.id,
           resourceId: line.itemId ?? line.comboId,
+          categoryId: line.categoryId,
           quantity: line.quantity,
           unitPriceCents: moneyToCents(line.unitPriceSnapshot),
           lineTotalCents: moneyToCents(line.lineTotal),
@@ -308,6 +305,7 @@ export class CartService {
       const linesForDiscount = cart.lines.map((line) => ({
         id: line.id,
         resourceId: line.itemId ?? line.comboId,
+        categoryId: line.categoryId,
         quantity: line.quantity,
         unitPriceCents: moneyToCents(line.unitPriceSnapshot),
         lineTotalCents: moneyToCents(line.lineTotal),

@@ -27,9 +27,11 @@ function sourceBadge(source: string | null) {
 export function ExpressOrdersLive({
   tenantId,
   initialOrders,
+  initialCursor,
 }: {
   tenantId: string;
   initialOrders: AdminDashboardOrder[];
+  initialCursor: string;
 }) {
   const [orders, setOrders] = useState<AdminDashboardOrder[]>(initialOrders);
 
@@ -58,7 +60,7 @@ export function ExpressOrdersLive({
         </div>
       </div>
 
-      <AdminOrdersLive tenantId={tenantId} initialOrders={initialOrders} onOrdersChange={setOrders} />
+      <AdminOrdersLive tenantId={tenantId} initialOrders={initialOrders} initialCursor={initialCursor} onOrdersChange={setOrders} />
 
       <div className="liquid-glass-card rounded-3xl p-6 sm:p-7 space-y-5">
         <div className="flex items-center justify-between border-b border-white/[0.08] pb-4">

@@ -208,6 +208,7 @@ export default function ReelsMenuView({
                 <ReelItem
                   key={item.documentId}
                   item={item}
+                  priority={index === 0}
                   kitchenPace={kitchenPace?.[item.documentId]}
                   categoryId={categoryId}
                   hasCartItems={itemCount > 0}

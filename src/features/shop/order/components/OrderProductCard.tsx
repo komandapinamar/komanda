@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback, type MouseEvent } from "react";
 import Image from "next/image";
 import ProductCard from "@/features/shop/menu/classic/components/ProductCard";
 import ProductModifierSheet from "@/features/shop/menu/reels/components/ProductModifierSheet";
-import { useOptionalCart } from "@/features/shop/cart/context/cart.context";
+import { useCartActions } from "@/features/shop/cart/context/cart.context";
 import { MenuItem } from "@/types/types";
 
 export interface OrderProductCardProps {
@@ -262,7 +262,7 @@ export default function OrderProductCard({
   item,
   interactive = true,
 }: OrderProductCardProps) {
-  const cart = useOptionalCart();
+  const cart = useCartActions();
   const [selectedItemForModifiers, setSelectedItemForModifiers] =
     useState<MenuItem | null>(null);
   const [isDetailModalOpen, setIsDetailModalOpen] = useState(false);

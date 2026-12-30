@@ -35,63 +35,13 @@ describe("ordering and payment gating lifecycle", () => {
       }),
     };
 
-    // Mock the queries inside fetchTenantReadiness:
-    // 1: tenant (active)
-    // 2: location (active)
-    // 3: publishedItem (active)
-    // 4: paymentIntegration (empty -> MP revoked!)
-    // 5: settings (salesEnabled: false)
-    mockTransaction.select
-      .mockReturnValueOnce({
-        from: vi.fn().mockReturnValueOnce({
-          where: vi.fn().mockReturnValueOnce({
-            limit: vi.fn().mockResolvedValueOnce([
-              {
-                id: "00000000-0000-4000-8000-000000000001",
-                name: "Resto",
-                slug: "resto",
-                normalizedSlug: "resto",
-                defaultCurrency: "ARS",
-                status: "active",
-              },
-            ]),
-          }),
+    mockTransaction.select.mockReturnValueOnce({
+      from: () => ({
+        where: () => ({
+          limit: async () => [{ salesEnabled: false }],
         }),
-      })
-      .mockReturnValueOnce({
-        from: vi.fn().mockReturnValueOnce({
-          where: vi.fn().mockReturnValueOnce({
-            limit: vi.fn().mockResolvedValueOnce([
-              {
-                id: "00000000-0000-4000-8000-000000000002",
-                name: "Main",
-                address: { lat: -37.1075, lng: -56.8614, formattedAddress: "Calle 1" },
-              },
-            ]),
-          }),
-        }),
-      })
-      .mockReturnValueOnce({
-        from: vi.fn().mockReturnValueOnce({
-          where: vi.fn().mockReturnValueOnce({
-            limit: vi.fn().mockResolvedValueOnce([{ id: "item1" }]),
-          }),
-        }),
-      })
-      .mockReturnValueOnce({
-        from: vi.fn().mockReturnValueOnce({
-          where: vi.fn().mockReturnValueOnce({
-            limit: vi.fn().mockResolvedValueOnce([]), // MP revoked / missing
-          }),
-        }),
-      })
-      .mockReturnValueOnce({
-        from: vi.fn().mockReturnValueOnce({
-          where: vi.fn().mockReturnValueOnce({
-            limit: vi.fn().mockResolvedValueOnce([{ salesEnabled: false }]),
-          }),
-        }),
-      });
+      }),
+    });
 
     const cartService = new CartService(mockTenants as unknown as PublicTenantService);
 

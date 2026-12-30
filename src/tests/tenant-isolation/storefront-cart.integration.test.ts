@@ -1,5 +1,6 @@
 import { readFile } from "node:fs/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { getCart } from "@/features/shop/cart/services/cart.service";
 
 describe("storefront cart tenant isolation", () => {
   it("uses tenant-composite catalog and cart relationships with forced RLS", async () => {
@@ -19,15 +20,26 @@ describe("storefront cart tenant isolation", () => {
     const service = await readFile("features/cart/application/cart.service.ts", "utf8");
     expect(service).toContain("const tenant = await this.tenants.resolve(slug)");
     expect(service).toContain("withTenantTransaction(publicContext(tenant)");
-    expect(service).toContain(
-      "new CartRepository(transaction, tenant.id).find(cartId)",
-    );
+    expect(service).toMatch(/const repository = new CartRepository\(transaction, tenant.id\);\s+let cart = await repository.find\(cartId\)/);
   });
 
   it("keeps checkout validation on the explicit tenant slug", async () => {
-    const checkout = await readFile("app/(shop)/checkout/pay/page.tsx", "utf8");
-    expect(checkout).toContain("tenantSlug");
-    expect(checkout).toContain("getCart(tenantSlug, effectiveCartId)");
-    expect(checkout).not.toContain("getCart(effectiveCartId)");
+    const http = vi.fn(async () => Response.json({ id: "same-id", lines: [] }));
+    vi.stubGlobal("fetch", http);
+    try {
+      const signal = new AbortController().signal;
+      for (const slug of ["store-a", "store-b"]) {
+        await getCart(slug, "same-id", signal);
+        expect(http).toHaveBeenLastCalledWith(
+          `/api/v1/storefronts/${slug}/carts/same-id`,
+          expect.objectContaining({ method: "GET", cache: "no-store", signal }),
+        );
+      }
+      await expect(getCart("", "same-id")).rejects.toThrow(/explicit storefront/);
+      await expect(getCart("store-a", "")).rejects.toThrow(/explicit storefront/);
+      expect(http).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

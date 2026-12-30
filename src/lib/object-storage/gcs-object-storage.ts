@@ -1,6 +1,7 @@
 import { Storage } from "@google-cloud/storage";
 import { createHash } from "node:crypto";
-import { buildTenantStorageKey, type ObjectStorage, type PresignedUploadRequest } from "./object-storage";
+import { buildTenantStorageKey, readBounded } from "./media-keys";
+import type { ObjectStorage, PresignedUploadRequest } from "./object-storage";
 
 export class GcsObjectStorage implements ObjectStorage {
   private readonly storage = new Storage();
@@ -27,6 +28,19 @@ export class GcsObjectStorage implements ObjectStorage {
       hash.update(chunk);
     }
     return bytes === expected.byteSize && hash.digest("base64") === expected.checksumSha256Base64;
+  }
+
+  async readObject(key: string, maxBytes: number) {
+    const stream = this.storage.bucket(this.bucket).file(key).createReadStream();
+    return readBounded(stream, maxBytes);
+  }
+
+  async writeWebp(key: string, data: Buffer) {
+    await this.storage.bucket(this.bucket).file(key).save(data, {
+      resumable: false,
+      contentType: "image/webp",
+      metadata: { cacheControl: "private, no-store" },
+    });
   }
 
   async createReadUrl(key: string, expiresInSeconds: number) {

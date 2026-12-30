@@ -1,7 +1,8 @@
 import "server-only";
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import {
+  catalogCategories,
   catalogItems,
   integrationAccounts,
   tenantLocations,
@@ -185,10 +186,17 @@ export class TenantReadinessService {
     });
   }
 
-  hasPublishedItem(session: SessionIdentity, membership: LiveMembership) {
-    return withTenantTransaction(this.context(session, membership), transaction =>
-      hasPublishedItem(transaction, membership.tenantId),
-    );
+  menuStatus(session: SessionIdentity, membership: LiveMembership) {
+    const { tenantId } = membership;
+    return withTenantTransaction(this.context(session, membership), async (transaction) => {
+      const [status] = await transaction.select({
+        hasItems: sql<boolean>`exists (select 1 from ${catalogItems}
+          where ${catalogItems.tenantId} = ${tenantId} and ${catalogItems.status} = 'active')`,
+        hasMenu: sql<boolean>`exists (select 1 from ${catalogCategories}
+          where ${catalogCategories.tenantId} = ${tenantId} and ${catalogCategories.status} = 'active')`,
+      }).from(tenants).where(eq(tenants.id, tenantId));
+      return status ?? { hasItems: false, hasMenu: false };
+    });
   }
 
   async get(session: SessionIdentity, membership: LiveMembership) {

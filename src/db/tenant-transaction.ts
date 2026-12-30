@@ -14,11 +14,19 @@ export type PlatformServiceContext = {
   correlationId: string;
 };
 
+// Start at REPEATABLE READ before setting any transaction-local RLS context.
+// The first SELECT (including set_config) already fixes the snapshot.
+export const readSnapshot = {
+  isolationLevel: "repeatable read",
+  accessMode: "read only",
+} as const;
+
 function transactionWithLogContext<T>(
   identifiers: { tenantId?: string; correlationId?: string },
   callback: (transaction: TenantTransaction) => Promise<T>,
+  config?: typeof readSnapshot,
 ) {
-  return withDatabaseLogContext(identifiers, () => db.transaction(callback));
+  return withDatabaseLogContext(identifiers, () => db.transaction(callback, config));
 }
 
 export async function setTenantTransactionContext(
@@ -33,6 +41,7 @@ export async function setTenantTransactionContext(
 export async function withPlatformServiceTransaction<T>(
   context: PlatformServiceContext,
   callback: (transaction: TenantTransaction) => Promise<T>,
+  config?: typeof readSnapshot,
 ) {
   return transactionWithLogContext({ correlationId: context.correlationId }, async (transaction) => {
     await transaction.execute(
@@ -44,7 +53,7 @@ export async function withPlatformServiceTransaction<T>(
         set_config('app.correlation_id', ${context.correlationId}, true)`,
     );
     return callback(transaction);
-  });
+  }, config);
 }
 
 export async function withIdentityTransaction<T>(
@@ -88,6 +97,7 @@ function actorSettings(context: TenantContext) {
 export async function withTenantTransaction<T>(
   context: TenantContext,
   callback: (transaction: TenantTransaction) => Promise<T>,
+  config?: typeof readSnapshot,
 ): Promise<T> {
   return transactionWithLogContext({ tenantId: context.tenantId, correlationId: context.correlationId }, async (transaction) => {
     const actor = actorSettings(context);
@@ -102,7 +112,7 @@ export async function withTenantTransaction<T>(
     );
 
     return callback(transaction);
-  });
+  }, config);
 }
 
 export async function withTenantIdTransaction<T>(

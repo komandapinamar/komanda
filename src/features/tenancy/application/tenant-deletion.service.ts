@@ -53,6 +53,7 @@ import {
 } from "@/db/schema";
 import { withTenantTransaction } from "@/db/tenant-transaction";
 import type { TenantContext } from "@/lib/tenant-context/types";
+import { purgeStorefrontTags } from "./storefront-purge";
 import { requireOwner } from "@/lib/authorization/role-guard";
 
 export class TenantDeletionService {
@@ -147,5 +148,7 @@ export class TenantDeletionService {
       // 16. The tenant itself
       await tx.delete(tenants).where(eq(tenants.id, tenantId));
     });
+    // The purge token disappears with the tenant. Purge after a successful commit.
+    await purgeStorefrontTags([tenantId]);
   }
 }

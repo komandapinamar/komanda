@@ -10,7 +10,7 @@ export async function GET(request: Request, route: RouteContext) {
     const { tenantSlug, cartId } = await route.params;
     const cart = await new CartService().get(tenantSlug, cartId);
     return Response.json(cart, {
-      headers: { "X-Correlation-Id": correlationId },
+      headers: { "Cache-Control": "private, no-store", "X-Correlation-Id": correlationId },
     });
   } catch (error) {
     return cartErrorResponse(error, correlationId);

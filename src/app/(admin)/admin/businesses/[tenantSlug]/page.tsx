@@ -55,7 +55,7 @@ export default async function TenantHomePage({
     },
   });
 
-  const initialData = await new AnalyticsService().getDashboardMetrics({
+  const initialData = await new AnalyticsService().getOverviewMetrics({
     context,
   });
 

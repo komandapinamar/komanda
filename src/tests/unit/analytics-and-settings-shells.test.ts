@@ -90,7 +90,8 @@ describe("AnalyticsShell & SettingsShell OCP", () => {
       React.createElement(AnalyticsShell, { tenantId: "t-1", initialData: data }),
     ));
     const home = renderToString(React.createElement(RevenueCard, {
-      data, range: 7, loading: false, error: false, changeRange: vi.fn(),
+      data: { ...data, pendingCount: 0, weekdayOrders: Array(7).fill(0), busiestHour: null },
+      range: 7, loading: false, error: false, changeRange: vi.fn(),
     }));
     for (const html of [analytics, home]) {
       expect(html).toContain("Facturas emitidas");

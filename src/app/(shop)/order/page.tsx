@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { cache } from "react";
+import { startMenuRender } from "@/lib/observability/menu-render";
 import { headers } from "next/headers";
 import { notFound } from "next/navigation";
 import {
@@ -45,13 +46,14 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 interface OrderPageProps {
-  searchParams?: Promise<{ view?: string | string[] }>;
+  searchParams?: Promise<{ view?: string | string[]; entry?: string | string[] }>;
 }
 
 export default async function Order({
   searchParams,
 }: OrderPageProps = {}) {
-  const rawTenantSlug = (await headers()).get("x-komanda-tenant-slug");
+  const requestHeaders = await headers();
+  const rawTenantSlug = requestHeaders.get("x-komanda-tenant-slug");
   const tenantSlug = rawTenantSlug?.trim();
   if (!tenantSlug) notFound();
 
@@ -59,6 +61,32 @@ export default async function Order({
   const listView = resolvedSearchParams.view === "list";
 
   const catalog = await getOrderCatalog(tenantSlug);
+  const recordRender = startMenuRender(catalog.tenant.id);
+
+  if (resolvedSearchParams.entry === "printed" && catalog.categories.length === 0) {
+    recordRender("empty", 0);
+    return (
+      <main className="flex min-h-screen flex-col items-center bg-[var(--color-accent-tertiary)] text-center text-[var(--color-accent-primary)]">
+        <section className="flex w-full max-w-6xl flex-grow flex-col items-center justify-center px-6 py-24">
+          <p className="mb-5 text-lg font-black uppercase tracking-[0.3em]">
+            {catalog.tenant.slug}
+          </p>
+          <h1 className="mb-8 text-6xl font-black uppercase leading-[0.85] tracking-tighter md:text-8xl">
+            {catalog.tenant.name}
+          </h1>
+          <p className="mb-12 max-w-2xl text-xl font-bold">
+            {catalog.orderingAvailable === false ? (
+              <span className="inline-block rounded-lg bg-black/10 px-4 py-2 text-sm font-semibold text-black">
+                Pedidos online no disponibles temporalmente. Consultá nuestra carta.
+              </span>
+            ) : (
+              "El menú todavía se está preparando."
+            )}
+          </p>
+        </section>
+      </main>
+    );
+  }
 
   const categories = transformCatalogToCategories(catalog);
   const items = categories.flatMap((category) => category.menu_items ?? []);
@@ -69,7 +97,10 @@ export default async function Order({
   const preset: TenantPreset =
     catalog.preset ?? catalog.tenant?.preset ?? "gastronomy";
 
-  if (menuTheme === "reels" && !listView && preset !== "express_retail") {
+  const reels = menuTheme === "reels" && !listView && preset !== "express_retail";
+  recordRender(reels ? "reels" : "list", items.length);
+
+  if (reels) {
     return (
       <ReelsMenuView
         categories={categories}

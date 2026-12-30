@@ -42,6 +42,8 @@ export async function runOutboxDispatchScript() {
     "@/workers/outbox/outbox-dispatch-worker"
   );
 
+  const { flushStorefrontPurges } = await import("@/features/tenancy/application/storefront-purge");
+  const { emitMetric } = await import("@/lib/observability/metrics");
   const once = process.argv.includes("--once");
   const intervalMs = parseWorkerInterval(
     process.env.OUTBOX_DISPATCH_INTERVAL_MS,
@@ -56,6 +58,9 @@ export async function runOutboxDispatchScript() {
   let nextNotificationsAt = 0;
   async function runRound() {
     const result = await dispatchOutboxOnce({ batchSize });
+    await flushStorefrontPurges().catch(() => {
+      emitMetric("storefront.purge", { result: "failed" });
+    });
     if (!process.env.AWS_WHATSAPP_PHONE_NUMBER_ID || !process.env.WHATSAPP_META_API_VERSION ||
         Date.now() < nextNotificationsAt) return result;
     nextNotificationsAt = Date.now() + 300_000;

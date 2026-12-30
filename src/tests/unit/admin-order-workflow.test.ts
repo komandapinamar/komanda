@@ -16,7 +16,7 @@ const order: AdminDashboardOrder = {
   approvedAt: null, createdAt: "2026-10-08T12:00:00Z", updatedAt: "2026-10-08T12:00:00Z", version: 1,
 };
 
-const render = (value: AdminDashboardOrder) => renderToStaticMarkup(createElement(AdminOrdersLive, { tenantId: "tenant-1", initialOrders: [value] }));
+const render = (value: AdminDashboardOrder) => renderToStaticMarkup(createElement(AdminOrdersLive, { tenantId: "tenant-1", initialCursor: "0", initialOrders: [value] }));
 
 describe("Backoffice payment → kitchen → delivery", () => {
   it.each(["storefront_cash", "admin_direct"] as const)("requires collection before kitchen for %s cash orders", (source) => {
@@ -170,7 +170,7 @@ describe("Backoffice payment → kitchen → delivery", () => {
     const kitchenHtml = renderToStaticMarkup(
       createElement(AdminOrdersLive, {
         tenantId: "tenant-1",
-        initialOrders: allOrders,
+        initialCursor: "0", initialOrders: allOrders,
         initialKitchenMode: true,
       }),
     );

@@ -139,7 +139,8 @@ test("accepts only ready images of this business and supports removing the photo
   const response = await create(imageAssetId);
   expect(response.status()).toBe(201);
   const group = await response.json();
-  expect(group.options[0]).toMatchObject({ imageAssetId, imageUrl: "/images/mercado-pago.png" });
+  const imageUrl = `/api/v1/tenants/${tenantA.id}/media/${imageAssetId}/preview`;
+  expect(group.options[0]).toMatchObject({ imageAssetId, imageUrl });
   const removed = await page.request.patch(`${url}/${group.id}`, {
     headers: { "If-Match": String(group.version) }, data: { options: [option(null)] },
   });

@@ -1,3 +1,4 @@
+import { previewUrl } from "@/features/catalog/domain/published-media";
 import { and, asc, count, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import {
@@ -147,7 +148,7 @@ export class CatalogRepository {
 
   listOptionImages(ids: string[]) {
     return this.transaction
-      .select({ id: mediaAssets.id, mimeType: mediaAssets.mimeType, publicUrl: mediaAssets.publicUrl })
+      .select({ id: mediaAssets.id, tenantId: mediaAssets.tenantId, mimeType: mediaAssets.mimeType, publicUrl: mediaAssets.publicUrl })
       .from(mediaAssets)
       .where(and(
         eq(mediaAssets.tenantId, this.tenantId), eq(mediaAssets.status, "ready"),
@@ -563,12 +564,19 @@ export class CatalogRepository {
       .where(eq(catalogItems.tenantId, this.tenantId))
       .orderBy(asc(catalogItems.sortOrder), asc(catalogItems.name));
 
-    return rows.map(({ item, ...details }) => ({ ...item, ...details }));
+    return rows.map(({ item, ...details }) => ({
+      ...item,
+      ...details,
+      ...(item.status !== "active" && item.imageAssetId && details.imageUrl
+        ? { imageUrl: previewUrl(this.tenantId, item.imageAssetId) } : {}),
+      ...(item.status !== "active" && item.videoAssetId && details.videoUrl
+        ? { videoUrl: previewUrl(this.tenantId, item.videoAssetId) } : {}),
+    }));
   }
 
   async listAddonGroupsWithOptions() {
     const rows = await this.transaction
-      .select({ group: addonGroups, option: addonOptions, imageUrl: mediaAssets.publicUrl })
+      .select({ group: addonGroups, option: addonOptions, readyImageId: mediaAssets.id })
       .from(addonGroups)
       .leftJoin(
         addonOptions,
@@ -591,9 +599,12 @@ export class CatalogRepository {
     const groups = new Map<string, typeof addonGroups.$inferSelect & {
       options: Array<typeof addonOptions.$inferSelect & { imageUrl: string | null }>;
     }>();
-    for (const { group, option, imageUrl } of rows) {
+    for (const { group, option, readyImageId } of rows) {
       const entry = groups.get(group.id) ?? { ...group, options: [] };
-      if (option) entry.options.push({ ...option, imageUrl });
+      if (option) entry.options.push({
+        ...option,
+        imageUrl: readyImageId ? previewUrl(this.tenantId, readyImageId) : null,
+      });
       groups.set(group.id, entry);
     }
     return [...groups.values()];
@@ -633,7 +644,12 @@ export class CatalogRepository {
       items: Array<{ itemId: string; itemName: string; quantity: number; sortOrder: number }>;
     }>();
     for (const { combo, imageUrl, line, itemName } of rows) {
-      const entry = combos.get(combo.id) ?? { ...combo, imageUrl, items: [] };
+      const entry = combos.get(combo.id) ?? {
+        ...combo,
+        imageUrl: combo.status !== "active" && combo.imageAssetId && imageUrl
+          ? previewUrl(this.tenantId, combo.imageAssetId) : imageUrl,
+        items: [],
+      };
       if (line && itemName !== null) {
         entry.items.push({
           itemId: line.itemId,

@@ -14,9 +14,11 @@ const ExpressOrdersLive = lazy(() =>
 export function OrdersShell({
   tenantId,
   initialOrders,
+  initialCursor,
 }: {
   tenantId: string;
   initialOrders: AdminDashboardOrder[];
+  initialCursor: string;
 }) {
   const { preset } = useTenantPreset();
 
@@ -26,7 +28,7 @@ export function OrdersShell({
   const Dashboard = preset === "express_retail" ? ExpressOrdersLive : AdminOrdersLive;
   return (
     <div data-business-tour-area="Seguimiento de pedidos" data-business-tour-description="Consultá los pedidos, el estado del pago y su avance en la operación.">
-      <Dashboard tenantId={tenantId} initialOrders={initialOrders} />
+      <Dashboard key={tenantId} tenantId={tenantId} initialOrders={initialOrders} initialCursor={initialCursor} />
     </div>
   );
 }

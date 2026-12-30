@@ -27,6 +27,7 @@ import {
   normalizeCatalogName,
   normalizePluCode,
 } from "@/features/catalog/domain/catalog.rules";
+import { previewUrl } from "@/features/catalog/domain/published-media";
 import { CatalogRepository } from "@/features/catalog/infrastructure/catalog.repository";
 import { DiscountRepository } from "@/features/discounts/infrastructure/discount.repository";
 import { catalogImportSchema } from "@/features/catalog/domain/catalog-import";
@@ -86,7 +87,7 @@ async function optionImages(repository: CatalogRepository, options: { imageAsset
     !asset.publicUrl || !mediaImageMimeTypes.some(type => type === asset.mimeType))) {
     throw new CatalogConflictError("Invalid add-on image.");
   }
-  const urls = new Map(assets.map(asset => [asset.id, asset.publicUrl]));
+  const urls = new Map(assets.map(asset => [asset.id, previewUrl(asset.tenantId, asset.id)]));
   return <T extends { imageAssetId: string | null }>(option: T) => ({
     ...option, imageUrl: option.imageAssetId ? urls.get(option.imageAssetId) ?? null : null,
   });

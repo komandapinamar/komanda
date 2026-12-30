@@ -22,7 +22,7 @@ export async function POST(request: Request, route: RouteContext) {
     );
     return Response.json(cart, {
       status: 201,
-      headers: { "X-Correlation-Id": correlationId },
+      headers: { "Cache-Control": "private, no-store", "X-Correlation-Id": correlationId },
     });
   } catch (error) {
     return cartErrorResponse(error, correlationId);

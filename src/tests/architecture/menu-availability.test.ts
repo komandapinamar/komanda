@@ -88,9 +88,6 @@ const PUBLIC_READ_ENTRY_POINTS = [
 /** Módulos que el camino público puede importar sin dejar de estar escaneados. */
 const SCAN_FEATURE_ROOT = "features";
 
-/** Máximo de lecturas por tenant que tolera el directorio público. */
-const MAX_READS_PER_TENANT = 6;
-
 /** Quita comentarios sin tocar strings ni template literals de SQL. */
 function stripComments(source: string) {
   return source.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|[^:])\/\/.*$/gm, "$1");
@@ -243,37 +240,18 @@ describe("menu availability invariant", () => {
     ).toEqual([]);
   });
 
-  it("listActiveDirectory no supera las lecturas por tenant", async () => {
+  it("el directorio lee la proyección en una sola consulta para todos los comercios", async () => {
     const source = await readFile(
       resolve(process.cwd(), `${PUBLIC_READ_ENTRY_POINTS[0]}.ts`),
       "utf8",
     );
     const region = methodRegion(source, /^\s*async listActiveDirectory\(/m, "listActiveDirectory");
-
-    const readiness = await readFile(
-      resolve(process.cwd(), "features/tenancy/application/tenant-readiness.service.ts"),
-      "utf8",
-    );
-    const readinessRegion = methodRegion(
-      readiness,
-      /^export async function fetchTenantReadiness\(/m,
-      "fetchTenantReadiness",
-    );
-
-    const loop = region.slice(region.indexOf("for (const tenant of"));
-    expect(loop.length, "No se encontró el bucle por tenant en listActiveDirectory.").toBeGreaterThan(0);
-
-    const readsInLoop = new Set(
-      [...loop.matchAll(/\.(?:from|leftJoin|innerJoin)\(\s*([A-Za-z_]\w*)/g)].map((m) => m[1]),
-    );
-    const readinessReads = new Set(
-      [...readinessRegion.matchAll(/\.from\(\s*([A-Za-z_]\w*)/g)].map((m) => m[1]),
-    );
-
-    const perTenant = new Set([...readsInLoop, ...readinessReads]);
-    expect(
-      perTenant.size,
-      `listActiveDirectory pasó a ${perTenant.size} lecturas por tenant. Si agregaste una, materializá el dato en tenants en vez de consultarlo N veces (BL-8). Si la sacaste, actualizá este número a propósito: menos es mejor y el objetivo sigue vigente.`,
-    ).toBeLessThanOrEqual(MAX_READS_PER_TENANT);
+    expect(region.match(/\.select\(/g)).toHaveLength(1);
+    expect(region).toContain("tenants.publicDirectoryEntry");
+    expect(region).toContain('eq(tenants.status, "active")');
+    expect(region).toContain("parseConfirmedLocation");
+    expect(region).not.toContain("fetchTenantReadiness");
+    expect(region).not.toContain("for (");
+    expect(region).not.toContain(".execute(");
   });
 });

@@ -1,5 +1,6 @@
 import "server-only";
 
+import { currentStorefrontRead } from "@/lib/observability/storefront";
 import { randomUUID } from "node:crypto";
 import type { Pool, QueryResult } from "pg";
 import {
@@ -76,10 +77,16 @@ export function observeDatabaseWrites(pool: Pool, schemaTables: ReadonlySet<stri
         if (typeof text !== "string" || (typeof input === "object" && "submit" in input)) {
           return Reflect.apply(query, receiver, args);
         }
+        const timing = currentStorefrontRead();
+        const started = timing ? performance.now() : 0;
         const statement = describeStatement(text);
         const identifiers = databaseLogContext();
 
         function completed(error?: DatabaseError, result?: QueryResult | QueryResult[]) {
+          if (timing) {
+            timing.sqlCount++;
+            timing.sqlMs += performance.now() - started;
+          }
           const results = Array.isArray(result) ? result : [result];
           for (const item of results) {
             const command = item?.command ?? statement.command;

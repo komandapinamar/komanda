@@ -28,6 +28,7 @@ export type MetricEvent =
   | "payment.verification_lag_alert"
   | "worker.iteration_completed"
   | "worker.iteration_failed"
+  | "storefront.purge"
   | "migration.reported"
   | "identity.password_reset.delivery_failed";
 

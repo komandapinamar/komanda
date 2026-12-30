@@ -9,6 +9,7 @@ const mediaClassName =
 
 export interface ReelMediaProps {
   image: string;
+  priority?: boolean;
   videoUrl?: string | null;
   comboMedia?: ComboMediaSlot[];
   alt: string;
@@ -17,6 +18,7 @@ export interface ReelMediaProps {
 
 export default function ReelMedia({
   image,
+  priority = false,
   videoUrl,
   comboMedia,
   alt,
@@ -37,6 +39,9 @@ export default function ReelMedia({
       slots.length === 2
         ? "grid-rows-2"
         : "grid-cols-2 grid-rows-2";
+    const firstImageIndex = slots.findIndex(
+      (slot) => slot.image && (!slot.videoUrl || failedSlotVideos[slot.itemId]),
+    );
     const firstVideoIndex = slots.findIndex(
       (slot) => Boolean(slot.videoUrl) && !failedSlotVideos[slot.itemId],
     );
@@ -87,6 +92,8 @@ export default function ReelMedia({
                   fill
                   unoptimized
                   src={slot.image}
+                  loading={priority && idx === firstImageIndex ? "eager" : "lazy"}
+                  fetchPriority={priority && idx === firstImageIndex ? "high" : "auto"}
                   alt={slot.name}
                   className={mediaClassName}
                 />
@@ -123,7 +130,15 @@ export default function ReelMedia({
           className={mediaClassName}
         />
       ) : image ? (
-        <Image fill unoptimized src={image} alt={alt} className={mediaClassName} />
+        <Image
+          fill
+          unoptimized
+          src={image}
+          alt={alt}
+          loading={priority ? "eager" : "lazy"}
+          fetchPriority={priority ? "high" : "auto"}
+          className={mediaClassName}
+        />
       ) : null}
     </div>
   );

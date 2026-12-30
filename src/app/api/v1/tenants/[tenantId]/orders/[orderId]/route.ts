@@ -19,7 +19,7 @@ export async function GET(request: Request, route: RouteContext) {
       correlationId,
     );
     return Response.json(await new OrderQueryService().get(context, orderId), {
-      headers: { "X-Correlation-Id": correlationId },
+      headers: { "Cache-Control": "private, no-store", "X-Correlation-Id": correlationId },
     });
   } catch (error) {
     return orderErrorResponse(error, correlationId);
@@ -42,7 +42,7 @@ export async function PATCH(request: Request, route: RouteContext) {
       body: await request.json(),
     });
     return Response.json(order, {
-      headers: { "X-Correlation-Id": correlationId },
+      headers: { "Cache-Control": "private, no-store", "X-Correlation-Id": correlationId },
     });
   } catch (error) {
     return orderErrorResponse(error, correlationId);

@@ -12,7 +12,7 @@ describe("OrdersShell OCP", () => {
         { preset: "express_retail" },
         React.createElement(OrdersShell, {
           tenantId: "t-1",
-          initialOrders: [],
+          initialCursor: "0", initialOrders: [],
         }),
       ),
     );
@@ -34,7 +34,7 @@ describe("OrdersShell OCP", () => {
         { preset: "gastronomy" },
         React.createElement(OrdersShell, {
           tenantId: "t-1",
-          initialOrders: [],
+          initialCursor: "0", initialOrders: [],
         }),
       ),
     );
@@ -58,7 +58,7 @@ describe("OrdersShell OCP", () => {
             { preset: "unsupported_retail" },
             React.createElement(OrdersShell, {
               tenantId: "t-1",
-              initialOrders: [],
+              initialCursor: "0", initialOrders: [],
             }),
           ),
         );

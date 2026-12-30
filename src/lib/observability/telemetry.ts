@@ -4,14 +4,7 @@ import { AsyncLocalStorage } from "node:async_hooks";
 import { createHmac } from "node:crypto";
 import { metrics, ROOT_CONTEXT, SpanStatusCode, trace, type Attributes } from "@opentelemetry/api";
 import { logs, SeverityNumber } from "@opentelemetry/api-logs";
-import { NodeSDK } from "@opentelemetry/sdk-node";
-import { resourceFromAttributes } from "@opentelemetry/resources";
-import { BatchSpanProcessor, TraceIdRatioBasedSampler } from "@opentelemetry/sdk-trace-base";
-import { PeriodicExportingMetricReader } from "@opentelemetry/sdk-metrics";
-import { OTLPTraceExporter } from "@opentelemetry/exporter-trace-otlp-proto";
-import { OTLPMetricExporter } from "@opentelemetry/exporter-metrics-otlp-proto";
-import { OTLPLogExporter } from "@opentelemetry/exporter-logs-otlp-proto";
-import { BatchLogRecordProcessor } from "@opentelemetry/sdk-logs";
+import type { NodeSDK } from "@opentelemetry/sdk-node";
 import { config, ConfigurationError } from "@/lib/config";
 import type { MetricFields } from "./metrics";
 
@@ -65,7 +58,7 @@ const exportedEvents = new Set([
   "outbox.consumer_skipped", "outbox.claim_stalled", "payment.verification_required",
   "payment.reconciled", "payment.reconciliation_failed", "payment.reconciliation_scanned",
   "payment.verification_lag_alert", "worker.iteration_completed", "worker.iteration_failed",
-  "migration.reported", "identity.password_reset.delivery_failed",
+  "storefront.purge", "migration.reported", "identity.password_reset.delivery_failed",
 ]);
 
 export function metricAttributes(event: string, fields: MetricFields): Attributes {
@@ -103,8 +96,12 @@ export function databaseLogContext() {
   return state.databaseContext.getStore();
 }
 
+export function databaseLoggingEnabled() {
+  return Boolean(state.databaseLog);
+}
+
 export function recordDatabaseLog(
-  event: "database.write" | "database.transaction",
+  event: "database.write" | "database.transaction" | "storefront.catalog" | "storefront.render",
   attributes: Attributes,
   identifiers: Identifiers | undefined,
 ) {
@@ -282,11 +279,30 @@ function configuration(serviceName: string) {
 
 export function initializeTelemetry(serviceName = config.telemetry.serviceName() ?? "komanda-web"): Promise<void> {
   if (state.starting) return state.starting;
-  state.starting = Promise.resolve().then(() => {
+  state.starting = Promise.resolve().then(async () => {
     let diagnostics: string | undefined;
     try {
       const settings = configuration(serviceName);
       if (!settings) return;
+      const [
+        { NodeSDK },
+        { resourceFromAttributes },
+        { BatchSpanProcessor, TraceIdRatioBasedSampler },
+        { PeriodicExportingMetricReader },
+        { OTLPTraceExporter },
+        { OTLPMetricExporter },
+        { OTLPLogExporter },
+        { BatchLogRecordProcessor },
+      ] = await Promise.all([
+        import("@opentelemetry/sdk-node"),
+        import("@opentelemetry/resources"),
+        import("@opentelemetry/sdk-trace-base"),
+        import("@opentelemetry/sdk-metrics"),
+        import("@opentelemetry/exporter-trace-otlp-proto"),
+        import("@opentelemetry/exporter-metrics-otlp-proto"),
+        import("@opentelemetry/exporter-logs-otlp-proto"),
+        import("@opentelemetry/sdk-logs"),
+      ]);
       const batch = new BatchSpanProcessor(new OTLPTraceExporter({
         url: `${settings.endpoint}/v1/traces`, headers: settings.headers, timeoutMillis: 2000,
       }), { maxQueueSize: 512, maxExportBatchSize: 64, scheduledDelayMillis: 5000, exportTimeoutMillis: 2000 });

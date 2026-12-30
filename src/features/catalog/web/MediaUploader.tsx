@@ -1,5 +1,6 @@
 "use client";
 
+import { previewUrl } from "@/features/catalog/domain/published-media";
 import Image from "next/image";
 import { useRef, useState } from "react";
 import { RiCameraLine, RiCloseLine, RiLoader4Line } from "@remixicon/react";
@@ -51,6 +52,7 @@ export function MediaUploader({
   allowBackgroundRemoval = false,
   onBusyChange,
 }: Props) {
+  const preview = value.assetId ? previewUrl(tenantId, value.assetId) : value.publicUrl;
   const inputRef = useRef<HTMLInputElement>(null);
   const [localImage, setLocalImage] = useState<{ assetId: string; file: File } | null>(null);
   const [busy, setBusy] = useState<keyof typeof progress | null>(null);
@@ -141,8 +143,8 @@ export function MediaUploader({
       if (localImage && localImage.assetId === value.assetId) {
         image = localImage.file;
       } else {
-        if (!value.publicUrl) throw new Error();
-        const response = await fetch(value.publicUrl, { credentials: "omit" });
+        if (!preview) throw new Error();
+        const response = await fetch(preview, { credentials: "same-origin", cache: "no-store" });
         if (!response.ok) throw new Error();
         image = await response.blob();
       }
@@ -176,7 +178,7 @@ export function MediaUploader({
           className="flex size-16 items-center justify-center overflow-hidden rounded-2xl border border-dashed border-white/25 bg-white/5 text-neutral-300 hover:border-white/70"
         >
           {busy ? <RiLoader4Line className="animate-spin" aria-label={progress[busy]} /> :
-            value.publicUrl ? <Image alt="" width={64} height={64} unoptimized className="size-full object-cover" src={value.publicUrl} /> :
+            preview ? <Image alt="" width={64} height={64} unoptimized className="size-full object-cover" src={preview} /> :
               <RiCameraLine size={22} />}
         </button>
         {value.assetId && (
@@ -217,7 +219,7 @@ export function MediaUploader({
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="mr-auto text-xs font-medium text-[#c2c2cc]">{label}</span>
         {busy ? <span role="status" className="text-xs text-[#c2c2cc]">{progress[busy]}</span> : null}
-        {value.publicUrl && !busy ? (
+        {preview && !busy ? (
           <button
             type="button"
             disabled={blocked}
@@ -243,20 +245,20 @@ export function MediaUploader({
           </button>
         ) : null}
       </div>
-      {value.publicUrl ? (
+      {preview ? (
         kind === "image" ? (
           <div className="relative h-32 w-full">
             <Image
               fill
               unoptimized
-              src={value.publicUrl}
+              src={preview}
               alt={originalImage ? "Producto sin fondo" : "Vista previa del producto"}
               className={`rounded-2xl border border-white/12 ${allowBackgroundRemoval ? "bg-black/20 object-contain" : "object-cover"}`}
             />
           </div>
         ) : (
           <video
-            src={value.publicUrl}
+            src={preview}
             controls
             muted
             className="h-32 w-full rounded-2xl border border-white/12 object-cover"
@@ -278,7 +280,7 @@ export function MediaUploader({
           Soltá {kind === "image" ? "la imagen" : "el video"} acá
         </div>
       ) : null}
-      {allowBackgroundRemoval && kind === "image" && value.assetId && (value.publicUrl || localImage?.assetId === value.assetId) ? (
+      {allowBackgroundRemoval && kind === "image" && value.assetId && (preview || localImage?.assetId === value.assetId) ? (
         <button
           type="button"
           disabled={blocked}

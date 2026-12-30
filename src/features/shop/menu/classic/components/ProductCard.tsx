@@ -1,6 +1,6 @@
 import { MenuItem } from "@/types/types";
 import { useState } from "react";
-import Image from "next/image";
+import { thumbnail, thumbnailSet } from "@/features/shop/menu/services/image-urls";
 
 export interface ProductCardProps {
   item: MenuItem;
@@ -92,7 +92,7 @@ export default function ProductCard({
                       {slot.videoUrl ? (
                         <video
                           src={slot.videoUrl}
-                          poster={slot.image ?? undefined}
+                          poster={slot.image ? thumbnail(slot.image) : undefined}
                           autoPlay
                           muted
                           playsInline
@@ -105,30 +105,36 @@ export default function ProductCard({
                           className="pointer-events-none size-full object-cover select-none"
                         />
                       ) : slot.image ? (
-                        <Image
-                          className="size-full object-cover"
-                          src={slot.image}
-                          alt={slot.name}
-                          width={64}
-                          height={64}
-                          loading="lazy"
-                          unoptimized
-                        />
+                        <picture>
+                          <source srcSet={thumbnailSet(slot.image)} sizes={spanFullRow ? "112px" : "56px"} />
+                          <img
+                            className="size-full object-cover"
+                            src={thumbnail(slot.image)}
+                            alt={slot.name}
+                            width={64}
+                            height={64}
+                            loading="lazy"
+                            decoding="async"
+                          />
+                        </picture>
                       ) : null}
                     </div>
                   );
                 })}
               </div>
             ) : hasImage ? (
-              <Image
-                className="size-full object-cover transition duration-300 group-hover:scale-105"
-                src={item.image}
-                alt={item.name}
-                width={128}
-                height={128}
-                loading="lazy"
-                unoptimized
-              />
+              <picture>
+                <source srcSet={thumbnailSet(item.image)} sizes="(min-width: 640px) 112px, 96px" />
+                <img
+                  className="size-full object-cover transition duration-300 group-hover:scale-105"
+                  src={thumbnail(item.image)}
+                  alt={item.name}
+                  width={112}
+                  height={112}
+                  loading="lazy"
+                  decoding="async"
+                />
+              </picture>
             ) : hasVideo ? (
               <video
                 src={item.videoUrl!}

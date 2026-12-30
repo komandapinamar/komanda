@@ -3,9 +3,9 @@ import { expect, test } from "@playwright/test";
 import {
   acceptanceEnabled,
   arrangeTenantPair,
+  attachTestPaymentAccount,
   createCart,
   createPublishedCatalog,
-  fakeMercadoPagoEnabled,
   setTenantOperational,
 } from "./support/acceptance";
 
@@ -52,7 +52,7 @@ test.describe("storefront checkout", () => {
   });
 
   test("isolates A/B carts, rejects stale checkout and hides suspended tenants", async ({
-    page,
+    page, baseURL,
   }) => {
     const pair = await arrangeTenantPair(page.request, "storefront");
     const catalogA = await createPublishedCatalog(
@@ -89,19 +89,7 @@ test.describe("storefront checkout", () => {
     );
     expect(changed.ok()).toBe(true);
 
-    // The provider must be connected before checkout can revalidate prices.
-    if (fakeMercadoPagoEnabled) {
-      const session = await page.request.post(
-        `/api/v1/tenants/${pair.tenantA.id}/integrations/mercadopago/oauth`,
-      );
-      expect(session.ok()).toBe(true);
-      const { authorizationUrl } = await session.json();
-      expect(new URL(authorizationUrl).pathname).toBe("/api/test-support/mercadopago/authorization");
-      const result = await page.request.get(authorizationUrl);
-      expect(result.url()).toContain("mercadopago=connected");
-    }
-
-    const staleCheckout = await page.request.post(
+    const pay = () => page.request.post(
       `/api/v1/storefronts/${pair.tenantA.slug}/carts/${cartA.id}/payment-sessions`,
       {
         headers: { "Idempotency-Key": randomUUID() },
@@ -111,12 +99,17 @@ test.describe("storefront checkout", () => {
         },
       },
     );
+    const disconnected = await pay();
+    expect(disconnected.status()).toBe(503);
+    expect((await disconnected.json()).code).toBe("PAYMENT_PROVIDER_UNAVAILABLE");
+    await attachTestPaymentAccount(pair.tenantA.id);
+    const staleCheckout = await pay();
     expect(staleCheckout.status()).toBe(409);
+    expect((await staleCheckout.json()).code).toBe("PAYMENT_SESSION_CONFLICT");
 
-    await page.setExtraHTTPHeaders({
-      "x-forwarded-host": `${pair.tenantA.slug}.localhost:3000`,
-    });
-    await page.goto("/order");
+    const storefront = new URL("/order", baseURL);
+    storefront.hostname = pair.tenantA.slug + ".localhost";
+    await page.goto(storefront.href);
     await expect(page.getByRole("heading", { name: "Producto Storefront A", exact: true })).toBeVisible();
     await expect(page.getByText("Producto Storefront B")).toHaveCount(0);
 

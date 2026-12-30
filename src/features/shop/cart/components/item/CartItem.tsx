@@ -8,6 +8,7 @@ import {
 } from "../../context/cart.context";
 import type { CartLine } from "@/types/types";
 import Image from "next/image";
+import { thumbnail } from "@/features/shop/menu/services/image-urls";
 import { useState } from "react";
 
 export default function CartItem({ cartLine }: { cartLine: CartLine }) {
@@ -48,7 +49,7 @@ export default function CartItem({ cartLine }: { cartLine: CartLine }) {
                     {slot.videoUrl ? (
                       <video
                         src={slot.videoUrl}
-                        poster={slot.image ?? undefined}
+                        poster={slot.image ? thumbnail(slot.image) : undefined}
                         autoPlay
                         muted
                         playsInline
@@ -62,7 +63,7 @@ export default function CartItem({ cartLine }: { cartLine: CartLine }) {
                       />
                     ) : slot.image ? (
                       <Image
-                        src={slot.image}
+                        src={thumbnail(slot.image)}
                         alt={slot.name}
                         fill
                         unoptimized
@@ -79,7 +80,7 @@ export default function CartItem({ cartLine }: { cartLine: CartLine }) {
               src={item.videoUrl}
               poster={
                 item.image && failedImage !== item.image
-                  ? item.image
+                  ? thumbnail(item.image)
                   : undefined
               }
               playsInline
@@ -96,7 +97,7 @@ export default function CartItem({ cartLine }: { cartLine: CartLine }) {
             />
           ) : item.image && failedImage !== item.image ? (
             <Image
-              src={item.image}
+              src={thumbnail(item.image)}
               alt={item.name}
               fill
               unoptimized

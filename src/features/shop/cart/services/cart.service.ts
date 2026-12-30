@@ -168,12 +168,18 @@ export function normalizeCartResponse(payload: CartApiResponse): OfficialCart {
   };
 }
 
+export class CartRequestError extends Error {
+  constructor(readonly status: number) {
+    super(`Cart request failed with status ${status}`);
+  }
+}
+
 async function requestCart(
   tenantSlug: string,
   path: string,
   options: RequestInit,
 ): Promise<OfficialCart> {
-  const response = await fetch(`/api/v1/storefronts/${tenantSlug}/carts${path}`, {
+  const response = await fetch(`/api/v1/storefronts/${encodeURIComponent(tenantSlug)}/carts${path}`, {
     ...options,
     headers: {
       "Content-Type": "application/json",
@@ -182,7 +188,7 @@ async function requestCart(
   });
 
   if (!response.ok) {
-    throw new Error(`Cart request failed with status ${response.status}`);
+    throw new CartRequestError(response.status);
   }
 
   const payload = (await response.json()) as CartApiResponse;
@@ -223,22 +229,15 @@ export async function createCart(
   });
 }
 
-function tenantSlugFromBrowser() {
-  const path = typeof window === "undefined" ? "" : window.location.pathname;
-  const match = path.match(/^\/storefronts\/([^/]+)/);
-  const slug = match?.[1];
-  if (!slug) throw new Error("An explicit tenant storefront is required.");
-  return slug;
-}
-
 export async function getCart(
-  tenantSlugOrCartId: string,
-  optionalCartId?: string,
+  tenantSlug: string,
+  cartId: string,
+  signal?: AbortSignal,
 ) {
-  const tenantSlug = optionalCartId ? tenantSlugOrCartId : tenantSlugFromBrowser();
-  const cartId = optionalCartId ?? tenantSlugOrCartId;
-  return requestCart(tenantSlug, `/${cartId}`, {
+  if (!tenantSlug || !cartId) throw new Error("An explicit storefront and cart are required.");
+  return requestCart(tenantSlug, `/${encodeURIComponent(cartId)}`, {
     method: "GET",
+    signal,
     cache: "no-store",
   });
 }

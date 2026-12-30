@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  isOpenAt,
   formatScheduledForDisplay,
   generateScheduledDaysAndSlots,
   OrderSchedulingError,
@@ -66,6 +67,19 @@ describe("Programar Pedidos (Scheduled Pickup Orders)", () => {
         now: fixedNow,
       }),
     ).toThrow(OrderSchedulingError);
+  });
+
+  it("uses the same local overnight shift for immediate pickup, slot generation and confirmation", () => {
+    const openingHours = { sunday: [{ open: "21:00", close: "02:00" }] };
+    const timezone = "America/Argentina/Buenos_Aires";
+    const now = new Date("2026-12-21T02:30:00Z");
+    const pickup = new Date("2026-12-21T04:00:00Z");
+    expect(isOpenAt(now, openingHours, timezone)).toBe(true);
+    expect(isOpenAt(pickup, openingHours, timezone)).toBe(true);
+    expect(isOpenAt(new Date("2026-12-21T05:01:00Z"), openingHours, timezone)).toBe(false);
+    const slots = generateScheduledDaysAndSlots({ now, openingHours, timezone });
+    expect(slots.flatMap((group) => group.slots.map((slot) => slot.iso))).toContain(pickup.toISOString());
+    expect(validateScheduledPickupTime(pickup, { now, openingHours, timezone })).toEqual(pickup);
   });
 
   it("enforces store openingHours when provided", () => {

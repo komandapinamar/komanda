@@ -9,6 +9,15 @@ export async function administrativeTenantContext(
   requiredClient?: "android",
 ) {
   const token = await sessionTokenFromRequest(request);
+  return authorizeTenantSession(token, tenantId, correlationId, requiredClient);
+}
+
+export async function authorizeTenantSession(
+  token: string | null,
+  tenantId: string,
+  correlationId: string,
+  requiredClient?: "android",
+) {
   if (!token) throw new Error("INVALID_SESSION");
   const authority = await coreSessionService().authorizeTenant(token, tenantId);
   if (requiredClient && authority.session.client !== requiredClient) {
