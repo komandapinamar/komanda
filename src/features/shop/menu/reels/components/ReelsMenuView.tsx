@@ -16,6 +16,7 @@ import { useOptionalCart } from "@/features/shop/cart/context/cart.context";
 import { useStartCheckout } from "@/features/shop/cart/hooks/useStartCheckout";
 import { useReelsMediaLifecycle } from "../hooks/useReelsMediaLifecycle";
 import { useBrowserChromeOffset } from "../hooks/useBrowserChromeOffset";
+import { useKitchenPace } from "../hooks/useKitchenPace";
 
 export interface ReelsMenuViewProps {
   categories: Category[];
@@ -113,6 +114,8 @@ export default function ReelsMenuView({
     return result;
   }, [categories, items]);
 
+  const kitchenPace = useKitchenPace(orderingAvailable && feedItems.length ? tenantSlug : undefined);
+
   const initialCategoryId = useMemo(() => {
     if (categories.length > 0) {
       return categories[0].documentId;
@@ -205,6 +208,7 @@ export default function ReelsMenuView({
                 <ReelItem
                   key={item.documentId}
                   item={item}
+                  kitchenPace={kitchenPace?.[item.documentId]}
                   categoryId={categoryId}
                   hasCartItems={itemCount > 0}
                   withCart={itemCount > 0}
