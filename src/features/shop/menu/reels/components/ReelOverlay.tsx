@@ -1,8 +1,11 @@
 import styles from "../Reels.module.css";
+import { RiFlashlightFill, RiTimeLine } from "@remixicon/react";
 import type { ReactNode } from "react";
+import type { KitchenPace } from "@/features/orders/domain/kitchen-pace";
 
 export interface ReelOverlayProps {
   hiddenForMedia?: boolean;
+  kitchenPace?: KitchenPace;
   price: number;
   title: string;
   description?: string | null;
@@ -28,6 +31,7 @@ export function formatReelPrice(
 
 export default function ReelOverlay({
   hiddenForMedia = false,
+  kitchenPace,
   price,
   title,
   description,
@@ -60,13 +64,27 @@ export default function ReelOverlay({
         className={`${styles.summary} ${isCartActive ? styles.withCart : ""}`}
       >
         <div className={`${styles.details} liquid-glass-card min-w-0 space-y-1.5 overflow-hidden rounded-[20px]`}>
-          {/* 1. PRECIO */}
-          <div
-            data-testid="reel-price"
-            className="inline-flex items-baseline gap-0.5 whitespace-nowrap rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-0.5 text-lg leading-tight font-semibold tracking-tight text-[#f4f3f1] tabular-nums"
-          >
-            <span className="text-sm font-medium text-[#9ec4b5]">$</span>
-            <span>{formattedPrice}</span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div
+              data-testid="reel-price"
+              className="inline-flex items-baseline gap-0.5 whitespace-nowrap rounded-full border border-white/12 bg-white/[0.06] px-2.5 py-0.5 text-lg leading-tight font-semibold tracking-tight text-[#f4f3f1] tabular-nums"
+            >
+              <span className="text-sm font-medium text-[#9ec4b5]">$</span>
+              <span>{formattedPrice}</span>
+            </div>
+            {kitchenPace && (
+              <span
+                data-testid="reel-kitchen-pace"
+                className={`inline-flex items-center gap-1 rounded-full border px-2 py-1 text-xs font-semibold whitespace-nowrap ${
+                  kitchenPace === "fast"
+                    ? "border-emerald-300/25 bg-emerald-950/90 text-emerald-200"
+                    : "border-amber-300/25 bg-amber-950/90 text-amber-200"
+                }`}
+              >
+                {kitchenPace === "fast" ? <RiFlashlightFill aria-hidden size={14} /> : <RiTimeLine aria-hidden size={14} />}
+                {kitchenPace === "fast" ? "Sale rápido" : "Con demora"}
+              </span>
+            )}
           </div>
 
           {/* 2. TÍTULO */}

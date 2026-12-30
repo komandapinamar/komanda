@@ -2,6 +2,7 @@
 
 import { useState, useCallback, useMemo } from "react";
 import type { MenuItem } from "@/types/types";
+import type { KitchenPace } from "@/features/orders/domain/kitchen-pace";
 import ReelMedia from "./ReelMedia";
 import ReelOverlay from "./ReelOverlay";
 import ReelActionRail from "./ReelActionRail";
@@ -11,6 +12,7 @@ import { useOptionalCart } from "@/features/shop/cart/context/cart.context";
 
 export interface ReelItemProps {
   item: MenuItem;
+  kitchenPace?: KitchenPace;
   categoryId?: string;
   hasCartItems?: boolean;
   withCart?: boolean;
@@ -24,6 +26,7 @@ export interface ReelItemProps {
 
 export default function ReelItem({
   item,
+  kitchenPace,
   categoryId,
   hasCartItems = false,
   withCart = false,
@@ -123,6 +126,7 @@ export default function ReelItem({
       </div>
       <ReelOverlay
         hiddenForMedia={holding}
+        kitchenPace={kitchenPace}
         price={item.price}
         title={item.name}
         description={item.description}
