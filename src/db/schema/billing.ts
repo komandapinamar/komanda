@@ -11,8 +11,10 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
+import type { InvoiceRecord } from "@/features/billing/domain/manual-invoice";
 import { tenantOrders } from "./commerce";
 import { tenantLocations, tenants } from "./platform";
 
@@ -63,8 +65,9 @@ export const billingDocuments = pgTable(
       .$type<FiscalDocumentType>()
       .default("ticket_interno")
       .notNull(),
-    pointOfSale: integer("point_of_sale").default(1).notNull(),
-    documentNumber: bigint("document_number", { mode: "bigint" }).notNull(),
+    pointOfSale: integer("point_of_sale").default(1),
+    documentNumber: bigint("document_number", { mode: "bigint" }),
+    facturaSdk: jsonb("factura_sdk").$type<InvoiceRecord>(),
     currency: text("currency").default("ARS").notNull(),
     netAmount: numeric("net_amount", { precision: 12, scale: 2 }).notNull(),
     vatAmount: numeric("vat_amount", { precision: 12, scale: 2 })
@@ -132,6 +135,16 @@ export const billingDocuments = pgTable(
       table.pointOfSale,
       table.documentType,
       table.documentNumber,
+    ),
+    uniqueIndex("billing_documents_manual_order_key")
+      .on(table.tenantId, table.orderId)
+      .where(sql`${table.facturaSdk} is not null`),
+    check(
+      "billing_documents_authorization_check",
+      sql`(${table.pointOfSale} is not null and ${table.documentNumber} is not null) or
+        (${table.pointOfSale} is null and ${table.documentNumber} is null and
+         ${table.documentType} = 'factura_b' and ${table.facturaSdk} is not null and
+         ${table.fiscalStatus} in ('pending_arca', 'rejected_arca'))`,
     ),
     index("billing_documents_tenant_issued_idx").on(
       table.tenantId,

@@ -2,7 +2,7 @@ import "server-only";
 
 import { randomUUID } from "node:crypto";
 import { and, asc, eq, isNotNull, lte, sql } from "drizzle-orm";
-import { db as defaultDb } from "@/db";
+import type { db as defaultDb } from "@/db";
 import { tenantOrders } from "@/db/schema";
 import {
   withPlatformServiceTransaction,
@@ -62,7 +62,6 @@ export function buildExpireCandidatesQuery(
 export async function expireUnpaidCashOrders(
   options: ExpireUnpaidCashOrdersOptions = {},
 ): Promise<ExpireUnpaidCashOrdersResult> {
-  const database = options.db ?? defaultDb;
   const now = options.now ?? (() => new Date());
   const currentTime = now();
   const correlationId = options.correlationId ?? randomUUID();

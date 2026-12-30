@@ -26,6 +26,11 @@ import {
   createVerifiedTenantContext,
   type TenantContext,
 } from "@/lib/tenant-context/types";
+import {
+  InvalidOwnerAccountError,
+  matchingOwnerCredential,
+  ownerCredential,
+} from "@/features/payments/infrastructure/mercadopago-owner";
 import { searchProjectionSyncService } from "@/features/search/application/search-sync.service";
 
 export class MercadoPagoIntegrationNotFoundError extends Error {}
@@ -170,11 +175,49 @@ export class MercadoPagoIntegrationService {
 
   getStatus(context: TenantContext) {
     return withTenantTransaction(context, async (transaction) => {
-      const account = await new IntegrationRepository(
-        transaction,
-        context.tenantId,
-      ).currentMercadoPago();
-      return serializeStatus(account);
+      const repository = new IntegrationRepository(transaction, context.tenantId);
+      const account = await repository.currentMercadoPago();
+      const owner = context.actor.kind === "user" && context.actor.role === "owner"
+        ? ownerCredential(context.tenantId) : null;
+      const status = {
+        ...serializeStatus(account),
+        ...(owner && { ownerAccountHint: sellerHint(owner.binding.userId) }),
+      };
+      if (account?.status !== "active" || account.expiresAt !== null) return status;
+      const stored = repository.readCredential(account);
+      if (!("kind" in stored)) return status;
+      return {
+        ...status,
+        connectionMode: "owner" as const,
+        ownerCredentialUnavailable: !matchingOwnerCredential(
+          context.tenantId, account.providerAccountId, stored,
+        ),
+      };
+    });
+  }
+
+  async connectOwner(context: TenantContext, version: number) {
+    const actor = context.actor;
+    if (context.source !== "administrative" || actor.kind !== "user" || actor.role !== "owner") {
+      throw new MercadoPagoIntegrationNotFoundError("Invalid actor.");
+    }
+    const owner = ownerCredential(context.tenantId);
+    if (!owner) throw new MercadoPagoIntegrationNotFoundError("Connection unavailable.");
+    const { sellerId } = await this.withDependencyMapping(() =>
+      this.oauth().verify(owner.accessToken),
+    );
+    if (sellerId !== owner.binding.userId) throw new InvalidOwnerAccountError();
+
+    return withTenantTransaction(context, async (transaction) => {
+      await this.requireOwnerTenantSlug(transaction, { ...actor, tenantId: context.tenantId });
+      const repository = new IntegrationRepository(transaction, context.tenantId);
+      const account = await repository.saveMercadoPago(owner.binding, version);
+      await searchProjectionSyncService.syncTenantEligibility(transaction, context.tenantId);
+      return {
+        ...serializeStatus(account),
+        connectionMode: "owner" as const,
+        ownerAccountHint: sellerHint(sellerId),
+      };
     });
   }
 
@@ -210,7 +253,7 @@ export class MercadoPagoIntegrationService {
 
     const context = oauthTenantContext(state, input.correlationId);
     return withTenantTransaction(context, async (transaction) => {
-      const tenantSlug = await this.requireOAuthTenantSlug(transaction, state);
+      const tenantSlug = await this.requireOwnerTenantSlug(transaction, state);
       const repository = new IntegrationRepository(transaction, state.tenantId);
       await repository.saveMercadoPago(tokens);
       await searchProjectionSyncService.syncTenantEligibility(transaction, state.tenantId);
@@ -223,7 +266,7 @@ export class MercadoPagoIntegrationService {
     const state = decodeOAuthState(encodedState, { allowExpired: true });
     if (!UUID_PATTERN.test(state.tenantId)) return null;
     return withTenantTransaction(oauthTenantContext(state, correlationId), (transaction) =>
-      this.requireOAuthTenantSlug(transaction, state),
+      this.requireOwnerTenantSlug(transaction, state),
     );
   }
 
@@ -238,20 +281,21 @@ export class MercadoPagoIntegrationService {
       }
 
       let remoteConfirmed = false;
-      const tokens = repository.decryptTokens(account);
-      try {
-        const remoteResult = await this.withDependencyMapping(() =>
-          this.oauth().revoke({
-            userId: account.providerAccountId,
-            accessToken: tokens.accessToken,
-          }),
-        );
-        remoteConfirmed = Boolean(remoteResult?.confirmed);
-      } catch (error) {
-        console.warn(
-          "[MercadoPagoIntegrationService] Remote revocation failed, continuing with local revocation:",
-          error instanceof Error ? error.message : error,
-        );
+      const tokens = repository.readCredential(account);
+      // An owner link has no delegated grant. Never revoke the application itself.
+      if (!("kind" in tokens)) {
+        try {
+          const remoteResult = await this.withDependencyMapping(() =>
+            this.oauth().revoke({
+              userId: account.providerAccountId,
+              accessToken: tokens.accessToken,
+            }),
+          );
+          remoteConfirmed = Boolean(remoteResult?.confirmed);
+        } catch {
+          // A provider outage must not block local revocation.
+          remoteConfirmed = false;
+        }
       }
       const revoked = await repository.revokeMercadoPago(version);
       if (!revoked) {
@@ -270,9 +314,9 @@ export class MercadoPagoIntegrationService {
     });
   }
 
-  private async requireOAuthTenantSlug(
+  private async requireOwnerTenantSlug(
     transaction: TenantTransaction,
-    state: OAuthStatePayload,
+    state: Pick<OAuthStatePayload, "tenantId" | "membershipId" | "userId">,
   ) {
     const [membership] = await transaction
       .select({ tenantSlug: tenants.slug })
@@ -284,6 +328,7 @@ export class MercadoPagoIntegrationService {
           eq(tenantMemberships.tenantId, state.tenantId),
           eq(tenantMemberships.userId, state.userId),
           eq(tenantMemberships.status, "active"),
+          eq(tenantMemberships.role, "owner"),
         ),
       )
       .limit(1);

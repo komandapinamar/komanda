@@ -59,16 +59,22 @@ export function catalogErrorResponse(error: unknown, correlationId: string) {
       correlationId,
     });
   }
-  if ((error as { code?: string }).code === "23505") {
-    const detail = (error as { detail?: string }).detail ?? "";
+  // Drizzle wraps PostgreSQL errors. Only the constraint identifies which field collided.
+  const pg = (error instanceof Error ? error.cause ?? error : error) as {
+    code?: string;
+    constraint?: string;
+    constraint_name?: string;
+  } | null;
+  if (pg?.code === "23505") {
+    const constraint = pg.constraint ?? pg.constraint_name;
     let message = "Item version conflict.";
-    if (detail.includes("catalog_items_tenant_name_active_uidx")) {
+    if (constraint === "catalog_items_tenant_name_active_uidx") {
       message = "Duplicate item name.";
-    } else if (detail.includes("catalog_combos_tenant_name_active_uidx")) {
+    } else if (constraint === "catalog_combos_tenant_name_active_uidx") {
       message = "Duplicate combo name.";
-    } else if (detail.includes("catalog_items_tenant_barcode_uidx")) {
+    } else if (constraint === "catalog_items_tenant_barcode_uidx") {
       message = "Duplicate barcode.";
-    } else if (detail.includes("catalog_categories_tenant_name_active_uidx")) {
+    } else if (constraint === "catalog_categories_tenant_name_active_uidx") {
       message = "Duplicate category name.";
     }
     return problemResponse({

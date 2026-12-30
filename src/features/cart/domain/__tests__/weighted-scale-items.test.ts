@@ -1,8 +1,10 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
 import { withTenantTransaction } from "@/db/tenant-transaction";
 import {
+  isScaleBarcode,
   isScaleEan13Prefix,
   normalizePluCode,
+  parseScaleBarcode,
   parseScaleEan13,
 } from "@/features/catalog/domain/catalog.rules";
 import {
@@ -58,18 +60,50 @@ describe("Weighted scale items — EAN-13 parser, PLU normalization, HTTP, Looku
     });
   });
 
+  describe("extended Express labels", () => {
+    it.each([
+      ["22543224507500", "54322", "45075.00"],
+      ["22543224007500", "54322", "40075.00"],
+      ["22785963000004", "78596", "30000.00"],
+      ["225432212345678", "54322", "123456.70"],
+      ["22001230000019", "00123", "0.10"],
+      ["220012399999999", "00123", "999999.90"],
+    ])("reads tenths before the trailing digit of %s", (code, pluCode, calculatedSubtotal) => {
+      expect(parseScaleBarcode(code, "express_retail")).toEqual({ pluCode, calculatedSubtotal });
+      expect(normalizePluCode(code, "express_retail")).toBe(pluCode);
+      expect(parseScaleBarcode(code)).toBeNull();
+      expect(isScaleBarcode(code, "gastronomy")).toBe(false);
+      expect(parseScaleBarcode(code, "gastronomy")).toBeNull();
+      expect(parseScaleEan13(code, "express_retail")).toBeNull();
+    });
+
+    it.each([
+      "2254322000004", "22543220000000", "22543220000001", "225432200000000", "225432200000009",
+      "2200000000019", "22000004507500", "220000012345678", "2299954420005",
+      "20543224507500", "22543224X07500", "2254322450750000",
+    ])("rejects invalid labels without extracting a PLU from the price of %s", (code) => {
+      expect(parseScaleBarcode(code, "express_retail")).toBeNull();
+      expect(normalizePluCode(code, "express_retail")).toBe("");
+    });
+  });
+
   describe("parseScaleEan13", () => {
-    it("decodes cents only for express retail labels with prefix 22", () => {
-      expect(parseScaleEan13("2299954420004", "express_retail")).toEqual({
-        pluCode: "99954",
-        calculatedSubtotal: "420.00",
-      });
-      expect(parseScaleEan13("2299954420370", "express_retail")?.calculatedSubtotal).toBe("420.37");
-      expect(parseScaleEan13("2299954000015", "express_retail")?.calculatedSubtotal).toBe("0.01");
-      expect(parseScaleEan13("2299954420004", "gastronomy")?.calculatedSubtotal).toBe("42000.00");
+    it.each([
+      ["2299954420004", "99954", "4200.00"],
+      ["2278596350009", "78596", "3500.00"],
+      ["2299954420370", "99954", "4203.70"],
+      ["2299954000015", "99954", "0.10"],
+    ])("validates the EAN check digit and reads tenths for Express %s", (code, pluCode, calculatedSubtotal) => {
+      expect(isScaleBarcode(code, "express_retail")).toBe(true);
+      expect(parseScaleEan13(code, "express_retail")).toEqual({ pluCode, calculatedSubtotal });
+      expect(parseScaleBarcode(code, "express_retail")).toEqual({ pluCode, calculatedSubtotal });
+      expect(normalizePluCode(code, "express_retail")).toBe(pluCode);
+      expect(parseScaleBarcode(code)).toBeNull();
+    });
+
+    it("keeps whole pesos outside Express 22", () => {
+      expect(parseScaleEan13("2299954400006", "gastronomy")?.calculatedSubtotal).toBe("40000.00");
       expect(parseScaleEan13("2099954420000", "express_retail")?.calculatedSubtotal).toBe("42000.00");
-      expect(parseScaleEan13("2299954420005", "express_retail")).toBeNull();
-      expect(parseScaleEan13("2299954000008", "express_retail")).toBeNull();
     });
 
     it("parses valid EAN-13 scale barcode (2000123024509 -> PLU 00123, subtotal 2450.00)", () => {
@@ -121,8 +155,15 @@ describe("Weighted scale items — EAN-13 parser, PLU normalization, HTTP, Looku
       addonGroups: [],
     };
 
-    it("keeps the subtotal in pesos at checkout without applying the scale conversion again", () => {
-      const label = parseScaleEan13("2299954420004", "express_retail");
+    it.each([
+      ["2000123024509", "12000.00", 245000],
+      ["2299954420004", "12000.00", 420000],
+      ["2278596350009", "50000.00", 350000],
+      ["22785963000004", "50000.00", 3000000],
+      ["22543224507500", "35000.00", 4507500],
+      ["225432212345678", "35000.00", 12345670],
+    ] as const)("keeps the encoded total at checkout for %s", (code, price, cents) => {
+      const label = parseScaleBarcode(code, "express_retail");
       const result = revalidateCartSelection(
         {
           kind: "item",
@@ -131,9 +172,9 @@ describe("Weighted scale items — EAN-13 parser, PLU normalization, HTTP, Looku
           optionIds: [],
           calculatedSubtotal: label?.calculatedSubtotal,
         },
-        { ...weightedCatalog, price: "4000.00" },
+        { ...weightedCatalog, price },
       );
-      expect(result.unitPriceCents).toBe(42000);
+      expect(result.unitPriceCents).toBe(cents);
     });
 
     const unitCatalog: RevalidationCatalog = {
@@ -300,6 +341,19 @@ describe("Weighted scale items — EAN-13 parser, PLU normalization, HTTP, Looku
       const notFound = await service.lookup(context, "2000456032004");
       expect(notFound).toEqual({ source: "none", suggestion: null });
       expect(fetchSpy).not.toHaveBeenCalled();
+    });
+
+    it("keeps invalid and unregistered scale labels out of the unit and discount lookup", async () => {
+      const express = createVerifiedTenantContext({ ...context, tenantPreset: "express_retail" });
+      const service = new BarcodeLookupService();
+      for (const code of [
+        "2299954420005", "22543220000001", "220000012345678",
+        "2299954420004", "2278596350009", "22785963000004", "22543224507500", "225432212345678",
+      ]) {
+        expect(await service.lookup(express, code, true)).toEqual({ source: "none", suggestion: null });
+      }
+      expect(mockFindWeightedItemByPlu.mock.calls).toEqual([["99954"], ["78596"], ["78596"], ["54322"], ["54322"]]);
+      expect(mockFindItemByBarcode).not.toHaveBeenCalled();
     });
 
     it("does not return a weighted item when a raw 5-digit PLU is queried on the non-scale path", async () => {

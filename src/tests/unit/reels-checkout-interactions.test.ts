@@ -271,6 +271,35 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
       expect(html).toContain("+$500");
     });
 
+    it("keeps photo and text options together in one column, in catalog order", () => {
+      const item: MenuItem = {
+        ...mockConfigurableItem,
+        modifierGroups: [{
+          id: "dips",
+          name: "Salsas",
+          required: false,
+          options: [
+            { id: "pesto", name: "Pesto", imageUrl: "/pesto.jpg", priceDelta: 700 },
+            { id: "ranch", name: "Ranch", priceDelta: 0 },
+            { id: "hot", name: "Miel picante", imageUrl: "/hot.jpg", priceDelta: 500 },
+          ],
+        }],
+      };
+      const html = renderToStaticMarkup(
+        React.createElement(ProductModifierSheet, { item, onConfirm: vi.fn(), onClose: vi.fn() })
+      );
+
+      expect(html).toMatch(/data-testid="modifier-options-group" class="[^"]*flex-col/);
+      expect(html.match(/data-testid="modifier-option-[^"]+"/g)).toEqual([
+        'data-testid="modifier-option-pesto"',
+        'data-testid="modifier-option-ranch"',
+        'data-testid="modifier-option-hot"',
+      ]);
+      expect(html).toContain('src="/pesto.jpg"');
+      expect(html).toContain('src="/hot.jpg"');
+      expect(html).toContain("Incluido");
+    });
+
     it("confirms configured item with options and calculated price when CTA is clicked", () => {
       const onConfirm = vi.fn();
       const onClose = vi.fn();
@@ -327,6 +356,7 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
       );
 
       expect(html).toContain('data-testid="floating-cart-bar"');
+      expect(html).toContain('disabled=""');
       expect(html).toContain("translate-y-32");
       expect(html).toContain("opacity-0");
       expect(html).toContain("pointer-events-none");
@@ -341,6 +371,8 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
       );
 
       expect(html).toContain('data-testid="floating-cart-bar"');
+      expect(html).toContain('aria-label="Ver pedido, 2 productos, total $20.000"');
+      expect(html).toContain(">Ver pedido<");
       expect(html).toContain("translate-y-0");
       expect(html).toContain("opacity-100");
       expect(html).toContain('data-testid="floating-cart-count"');
@@ -416,7 +448,7 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
       expect(html).toContain("touch-action:manipulation");
     });
 
-    it("applies pb-28 to ReelOverlay when cart is active (withCart / hasCartItems)", () => {
+    it("reserves space for the bar only when the cart has items", () => {
       const htmlWithCart = renderToStaticMarkup(
         React.createElement(ReelOverlay, {
           price: 14500,
@@ -425,8 +457,7 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
         })
       );
 
-      expect(htmlWithCart).toContain("pb-28");
-      expect(htmlWithCart).not.toContain("pb-8");
+      expect(htmlWithCart).toContain('data-with-cart="true"');
 
       const htmlWithoutCart = renderToStaticMarkup(
         React.createElement(ReelOverlay, {
@@ -436,8 +467,7 @@ describe("Reels Checkout and Interactions (Epic 3)", () => {
         })
       );
 
-      expect(htmlWithoutCart).toContain("pb-8");
-      expect(htmlWithoutCart).not.toContain("pb-28");
+      expect(htmlWithoutCart).toContain('data-with-cart="false"');
     });
   });
 

@@ -35,18 +35,17 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
     null,
   );
 
+  function updateSearch(term: string) {
+    setSearchTerm(term);
+    setSearchResults(null);
+    setSearchError(null);
+    setIsSearching(Boolean(term.trim()));
+  }
+
   // Debounced server search with AbortController (AD-7)
   useEffect(() => {
     const trimmed = searchTerm.trim();
-    if (!trimmed) {
-      setSearchResults(null);
-      setSearchError(null);
-      setIsSearching(false);
-      return;
-    }
-
-    setIsSearching(true);
-    setSearchError(null);
+    if (!trimmed) return;
 
     const controller = new AbortController();
     const timeoutId = setTimeout(async () => {
@@ -63,13 +62,14 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
         }
 
         const json = await response.json();
+        if (controller.signal.aborted) return;
         if (json.success && json.data) {
           setSearchResults(json.data);
         } else {
           throw new Error(json.error?.message || "Error al buscar productos.");
         }
       } catch (err: unknown) {
-        if ((err as Error)?.name === "AbortError") {
+        if (controller.signal.aborted || (err as Error)?.name === "AbortError") {
           return;
         }
         setSearchResults(null);
@@ -160,7 +160,7 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
                     type="search"
                     aria-label="Buscá productos, negocios o ubicaciones"
                     value={searchTerm}
-                    onChange={(e) => setSearchTerm(e.target.value)}
+                    onChange={(e) => updateSearch(e.target.value)}
                     placeholder="Buscá productos, negocios o ubicaciones..."
                     className="h-12 w-full rounded-full border border-white/15 bg-[#101013] pl-11 pr-10 text-sm text-[#f4f3f1] placeholder:text-[#a8a8b3] focus:border-white/35 focus:outline-none focus:ring-2 focus:ring-white/20"
                   />
@@ -183,7 +183,7 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
                   {hasSearchQuery && (
                     <button
                       type="button"
-                      onClick={() => setSearchTerm("")}
+                      onClick={() => updateSearch("")}
                       className="font-medium text-[#f4f3f1] underline underline-offset-4 transition hover:text-white cursor-pointer"
                     >
                       Limpiar
@@ -402,7 +402,7 @@ export function PublicDirectoryView({ tenants, rootDomain }: Props) {
                     </p>
                     <button
                       type="button"
-                      onClick={() => setSearchTerm("")}
+                      onClick={() => updateSearch("")}
                       className="mt-2 inline-flex h-9 items-center justify-center rounded-full border border-white/20 bg-white/10 px-4 text-xs font-medium text-[#f4f3f1] transition hover:bg-white/15 cursor-pointer"
                     >
                       Restablecer búsqueda

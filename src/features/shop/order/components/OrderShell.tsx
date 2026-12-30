@@ -1,9 +1,9 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import CartAside from "@/features/shop/cart/components/CartAside";
 import MobileCartDrawer from "@/features/shop/cart/components/MobileCartDrawer";
-import { buildPublicDirectoryUrl } from "@/features/tenancy/utils/storefront-url";
+import { usePublicDirectoryUrl } from "@/features/tenancy/web/usePublicDirectoryUrl";
 
 export interface OrderShellProps {
   children?: ReactNode;
@@ -16,11 +16,7 @@ export default function OrderShell({
   showCart = true,
   tenantSlug,
 }: OrderShellProps) {
-  const [directoryUrl, setDirectoryUrl] = useState("/");
-
-  useEffect(() => {
-    setDirectoryUrl(buildPublicDirectoryUrl({ tenantSlug }));
-  }, [tenantSlug]);
+  const directoryUrl = usePublicDirectoryUrl(tenantSlug);
 
   return (
     <div className="min-h-[100dvh] bg-[var(--color-accent-primary)]">

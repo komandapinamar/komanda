@@ -53,7 +53,7 @@ export type OverviewData = Pick<
   busiestHour: number | null;
   financial: Pick<
     DashboardAnalyticsData["financial"],
-    "totalRevenue" | "avgOrderValue"
+    "totalRevenue" | "avgOrderValue" | "issuedInvoicesCount"
   >;
 };
 

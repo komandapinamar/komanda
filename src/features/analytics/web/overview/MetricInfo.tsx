@@ -11,7 +11,7 @@ const descriptions: Record<CardKey, [string, string]> = {
   operation: ["Muestra los pedidos que están pendientes en cocina.", "Analítica → Rendimiento de cocina."],
 };
 
-export function MetricInfo({ section }: { section: CardKey }) {
+export function MetricInfo({ section, showInvoices }: { section: CardKey; showInvoices?: boolean }) {
   const [description, destination] = descriptions[section];
   return (
     <TooltipTrigger delay={160} closeDelay={140}>
@@ -22,6 +22,7 @@ export function MetricInfo({ section }: { section: CardKey }) {
         <OverlayArrow className={styles.metricTooltipArrow}><span /></OverlayArrow>
         <div className={styles.metricTooltipBody}>
           <p>{description}</p>
+          {showInvoices && <p>Se cuentan las facturas autorizadas por ARCA según su fecha de emisión.</p>}
           <p>{destination}</p>
         </div>
       </Tooltip>

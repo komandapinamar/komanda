@@ -1,7 +1,12 @@
 "use client";
 
+import Image from "next/image";
 import { useCallback, FormEvent, useEffect, useMemo, useState } from "react";
+import { arrayMove, SortableContext, rectSortingStrategy, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import { CatalogOrdering, SortableEntry } from "./CatalogOrdering";
 import { useRouter } from "next/navigation";
+import { RiArrowLeftLine, RiTableLine } from "@remixicon/react";
+import { Button } from "@/components/base/buttons/button";
 import type { CatalogImportRow } from "@/features/catalog/domain/catalog-import";
 import styles from "./CatalogLayout.module.css";
 import { ProductSheet, type SheetPatch } from "./ProductSheet";
@@ -49,10 +54,11 @@ export function CatalogEditor({
   const [itemModalOpen, setItemModalOpen] = useState(false);
   const [newCategory, setNewCategory] = useState("");
 
-  const [dropCategory, setDropCategory] = useState<string | null>(null);
+  const [ordering, setOrdering] = useState(false);
   const [sheet, setSheet] = useState(false);
   const [pending, setPending] = useState(0);
-  const [publishing, setPublishing] = useState(false);
+  const [batchPublishing, setPublishing] = useState(false);
+  const publishing = batchPublishing || ordering;
   const dismiss = useCallback(() => setMessage(null), []);
   async function mutate<T>(url: string, init?: RequestInit) {
     setPending(n => n + 1);
@@ -90,6 +96,47 @@ export function CatalogEditor({
   );
   const selectedCategory = activeCategories.find((category) => category.id === categoryId);
   const draftItems = visibleItems.filter((item) => item.status === "draft");
+
+  async function reorder(kind: "category" | "item", from: string, to: string) {
+    if (isReadOnly || publishing || pending) return;
+    const list = kind === "category" ? activeCategories : visibleItems;
+    const start = list.findIndex(row => row.id === from);
+    const end = list.findIndex(row => row.id === to);
+    if (start < 0 || end < 0 || start === end) return;
+    const entries = arrayMove<{ id: string; version: number }>(list, start, end)
+      .map(({ id, version }) => ({ id, version }));
+    type Position = { id: string; version: number; sortOrder: number };
+    function apply(positions: Position[]) {
+      const order = new Map(positions.map(row => [row.id, row]));
+      function ordered<T extends Item | Category>(current: T[]) {
+        const affected = current.filter(row => order.has(row.id))
+          .map(row => ({ ...row, ...order.get(row.id)! }))
+          .sort((a, b) => a.sortOrder - b.sortOrder);
+        let index = 0;
+        return current.map(row => order.has(row.id) ? affected[index++] : row);
+      }
+      if (kind === "category") setCategories(ordered);
+      else setItems(ordered);
+    }
+
+    setOrdering(true);
+    apply(entries.map((row, sortOrder) => ({ ...row, sortOrder })));
+    try {
+      const result = await mutate<{ data: Position[] }>(`/api/v1/tenants/${tenantId}/catalog/reorder`, {
+        method: "POST", headers: catalogHeaders(),
+        body: JSON.stringify({ entries, categoryId: kind === "item" ? categoryId : undefined }),
+      });
+      apply(result.data);
+      setMessage("Orden guardado.");
+    } catch (error) {
+      if (kind === "category") setCategories(categories);
+      else setItems(items);
+      await reloadCatalog();
+      setMessage(error instanceof Error ? error.message : "No se pudo guardar el orden.");
+    } finally {
+      setOrdering(false);
+    }
+  }
 
   function openItemModal(item: Item | null) {
     setEditing(item);
@@ -330,9 +377,9 @@ export function CatalogEditor({
 
   function updateItem(item: Item) {
     setItems((current) =>
-      current.some((entry) => entry.id === item.id)
+      current.some((entry) => entry.id === item.id && entry.categoryId === item.categoryId)
         ? current.map((entry) => (entry.id === item.id ? item : entry))
-        : [...current, item],
+        : [...current.filter(entry => entry.id !== item.id), item],
     );
     if (item.status === "active" && !items.some((entry) => entry.status === "active")) {
       router.refresh();
@@ -386,6 +433,12 @@ export function CatalogEditor({
       ) : null}
 
       {!sheet && tab === "menu" ? (
+        <CatalogOrdering onMove={reorder} onTransfer={(id, target) => {
+          const item = visibleItems.find(row => row.id === id);
+          if (item && item.categoryId !== target && !publishing && !pending) {
+            void saveFields(item, { categoryId: target });
+          }
+        }}>
         <section className={styles.panels}>
           <aside className="liquid-glass-card h-fit rounded-3xl p-5" data-business-tour-area="Categorías" data-business-tour-description="Creá una categoría para organizar los productos que vas a vender.">
             <div className="mb-3 flex items-center justify-between border-b border-white/[0.08] pb-3">
@@ -395,31 +448,12 @@ export function CatalogEditor({
               </span>
             </div>
             <div className="space-y-1">
+              <SortableContext items={activeCategories} strategy={verticalListSortingStrategy}>
               {activeCategories.map((category) => (
-                <div
-                  key={category.id}
-                  onDragOver={event => {
-                     if (isReadOnly || publishing || !event.dataTransfer.types.includes("application/komanda-product")) return;
-                    event.preventDefault();
-                    event.dataTransfer.dropEffect = "move";
-                    setDropCategory(category.id);
-                  }}
-                  onDragLeave={event => {
-                    if (!(event.relatedTarget instanceof Node) || !event.currentTarget.contains(event.relatedTarget)) {
-                      setDropCategory(null);
-                    }
-                  }}
-                  onDrop={event => {
-                     setDropCategory(null);
-                     event.preventDefault();
-                     if (isReadOnly || publishing) return;
-                    const product = items.find(entry => entry.id === event.dataTransfer.getData("application/komanda-product"));
-                    if (product && product.categoryId !== category.id) void saveFields(product, { categoryId: category.id });
-                  }}
-                  className={`group flex items-center gap-2 rounded-2xl px-3 py-2 transition ${
-                    dropCategory === category.id ? "bg-emerald-400/15 ring-1 ring-emerald-300/60" : categoryId === category.id
-                      ? "border border-white/15 bg-white/[0.08]"
-                      : "hover:bg-white/[0.04]"
+                <SortableEntry key={category.id} kind="category" entry={category}
+                  readOnly={isReadOnly} disabled={publishing || pending > 0}
+                  className={`group flex items-center gap-2 rounded-2xl px-3 py-1.5 ${
+                    categoryId === category.id ? "border border-white/15 bg-white/[0.08]" : "hover:bg-white/[0.04]"
                   }`}
                 >
                   <button
@@ -453,8 +487,9 @@ export function CatalogEditor({
                       Borrar
                     </button>
                   ) : null}
-                </div>
+                </SortableEntry>
               ))}
+              </SortableContext>
             </div>
             {!isReadOnly ? (
               <form
@@ -503,21 +538,24 @@ export function CatalogEditor({
                  </div>
               ) : null}
             </header>
-            {!isReadOnly && visibleItems.length > 0 && activeCategories.length > 1 && <p className="mb-3 hidden text-xs text-text-secondary [@media(pointer:fine)]:block">Arrastrá un producto a otra categoría para moverlo.</p>}
+            {!isReadOnly && (visibleItems.length > 1 || activeCategories.length > 1) && (
+              <p className="mb-3 text-xs text-text-secondary">
+                Arrastrá para ordenar. También podés soltar un producto en otra categoría.
+              </p>
+            )}
             {visibleItems.length ? (
               <div className={styles.cards}>
+                <SortableContext items={visibleItems} strategy={rectSortingStrategy}>
                 {visibleItems.map((item) => (
-                  <article
-                    key={item.id}
-                    id={`producto-${item.id}`}
-                     draggable={!isReadOnly && !publishing}
-                    onDragEnd={() => setDropCategory(null)}
-                    onDragStart={event => event.dataTransfer.setData("application/komanda-product", item.id)}
-                    className="scroll-mt-4 [&[draggable=true]]:cursor-grab overflow-hidden rounded-2xl border border-white/12 bg-[#101013]/90"
+                  <SortableEntry key={item.id} kind="item" entry={item}
+                    readOnly={isReadOnly} disabled={publishing || pending > 0}
+                    className="scroll-mt-4 overflow-hidden rounded-2xl border border-white/12 bg-[#101013]/90"
                   >
                     <div className="relative h-40 bg-[#18181c]">
                       {item.imageUrl ? (
-                        <img
+                        <Image
+                          fill
+                          unoptimized
                           src={item.imageUrl}
                           alt=""
                           loading="lazy"
@@ -623,8 +661,9 @@ export function CatalogEditor({
                         </div>
                       ) : null}
                     </div>
-                  </article>
+                  </SortableEntry>
                 ))}
+                </SortableContext>
               </div>
             ) : (
               <div className="rounded-2xl border border-dashed border-white/15 bg-[#101013]/90 p-10 text-center">
@@ -639,6 +678,7 @@ export function CatalogEditor({
             )}
           </div>
         </section>
+        </CatalogOrdering>
       ) : null}
       {!sheet && tab === "addons" ? (
         <AddonPanel
@@ -663,14 +703,15 @@ export function CatalogEditor({
         />
       ) : null}
       {sheet && <ProductSheet items={items.filter(i => i.status !== "archived")} categories={activeCategories} save={saveFields} readOnly={isReadOnly} />}
-      <footer className={styles.actions} aria-label="Herramientas del catálogo">
+      <footer className={`${styles.actions} liquid-glass-card rounded-2xl`} aria-label="Herramientas del catálogo">
+        <span className="mr-auto text-body-medium">Herramientas del catálogo</span>
         {!isReadOnly && <CatalogImportPanel notify={setMessage} importRows={importRows} />}
-        <button type="button" aria-pressed={sheet} onClick={() => {
+        <Button variant="secondary" leadingIcon={sheet ? RiArrowLeftLine : RiTableLine} aria-pressed={sheet} onClick={() => {
           setSheet(!sheet);
           document.getElementById("cargar-productos")?.scrollIntoView({ block: "start" });
-        }} className="rounded-lg border border-separator-border px-4 py-2 text-sm font-semibold hover:bg-white/5">
+        }}>
           {sheet ? "Volver al catálogo" : "Editar en planilla"}
-        </button>
+        </Button>
       </footer>
       {!isReadOnly ? (
         <ItemModal

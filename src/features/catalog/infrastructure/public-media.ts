@@ -43,6 +43,14 @@ async function publishedAsset(tenantId: string, assetId: string) {
             where i.tenant_id = ${tenantId} and i.status = 'active' and c.status = 'active'
               and (i.image_asset_id = ${assetId} or i.video_asset_id = ${assetId})
           ) or exists (
+            select 1 from addon_options o
+            join addon_groups g on g.tenant_id = o.tenant_id and g.id = o.group_id
+            join item_addon_groups link on link.tenant_id = g.tenant_id and link.addon_group_id = g.id
+            join catalog_items i on i.tenant_id = link.tenant_id and i.id = link.item_id
+            join catalog_categories c on c.tenant_id = i.tenant_id and c.id = i.category_id
+            where o.tenant_id = ${tenantId} and o.image_asset_id = ${assetId}
+              and o.status = 'active' and g.status = 'active' and i.status = 'active' and c.status = 'active'
+          ) or exists (
             select 1 from catalog_combos b
             join catalog_categories c on c.tenant_id = b.tenant_id and c.id = b.category_id
             where b.tenant_id = ${tenantId} and b.status = 'active' and c.status = 'active'

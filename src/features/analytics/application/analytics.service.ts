@@ -114,7 +114,11 @@ export class AnalyticsService {
     });
   }
 
-  private async metricsContext(transaction: TenantTransaction, input: MetricsInput) {
+  private async metricsContext(
+    transaction: TenantTransaction,
+    input: MetricsInput,
+    { from, to, filter }: ReturnType<typeof metricsRange>,
+  ) {
     let location: ReturnType<typeof parseConfirmedLocation> = null;
     let locationId = input.context.locationId;
     if (!locationId) {
@@ -133,19 +137,24 @@ export class AnalyticsService {
       location = parseConfirmedLocation(loc?.address);
     }
 
-    const { analyticsPaused, mpAnalyticsPaused } = await analyticsState(transaction, input.context.tenantId);
+    const { analyticsPaused, mpAnalyticsPaused, preset } = await analyticsState(transaction, input.context.tenantId);
     const analyticsRepo = new AnalyticsRepository(transaction, input.context.tenantId);
     const billingRepo = new BillingRepository(transaction, input.context.tenantId);
 
-    return { location, locationId, analyticsPaused, mpAnalyticsPaused, analyticsRepo, billingRepo };
+    const salesFilter = { from, to, locationId, source: filter.source };
+    const invoices = preset === "gastronomy"
+      ? { issuedInvoicesCount: await analyticsRepo.getIssuedInvoicesCount(salesFilter) }
+      : {};
+    return { location, locationId, analyticsPaused, mpAnalyticsPaused, analyticsRepo, billingRepo, salesFilter, invoices };
   }
 
   async getOverviewMetrics(input: MetricsInput) {
-    const { filter, from, to } = metricsRange(input);
+    const range = metricsRange(input);
+    const { filter, from, to } = range;
     return withTenantTransaction(input.context, async (transaction) => {
-      const { location, locationId, analyticsPaused, analyticsRepo, billingRepo } =
-        await this.metricsContext(transaction, input);
-      const summary = await analyticsRepo.getOverviewStats({ from, to, locationId, source: filter.source });
+      const { location, analyticsPaused, analyticsRepo, billingRepo, salesFilter, invoices } =
+        await this.metricsContext(transaction, input, range);
+      const summary = await analyticsRepo.getOverviewStats(salesFilter);
       const revenueTimeline = await billingRepo.getRevenueTimeline(
         from,
         to,
@@ -154,6 +163,7 @@ export class AnalyticsService {
       );
       return {
         ...summary,
+        financial: { ...summary.financial, ...invoices },
         location,
         analyticsPaused,
         dateRange: { from: from.toISOString(), to: to.toISOString(), granularity: filter.granularity },
@@ -163,22 +173,18 @@ export class AnalyticsService {
   }
 
   async getDashboardMetrics(input: MetricsInput) {
-    const { filter, from, to } = metricsRange(input);
+    const range = metricsRange(input);
+    const { filter, from, to } = range;
     return withTenantTransaction(input.context, async (transaction) => {
-      const { location, locationId, analyticsPaused, mpAnalyticsPaused, analyticsRepo, billingRepo } =
-        await this.metricsContext(transaction, input);
+      const { location, locationId, analyticsPaused, mpAnalyticsPaused, analyticsRepo, billingRepo, salesFilter, invoices } =
+        await this.metricsContext(transaction, input, range);
       const dwellMetrics = await analyticsRepo.getDwellMetrics(from, to);
       const dwellTimeline = await analyticsRepo.getDwellTimeline(
         from,
         to,
         filter.granularity === "hour" ? "hour" : "day",
       );
-      const { tenderBreakdown, ...financialSummary } = await analyticsRepo.getFinancialSummary({
-        from,
-        to,
-        locationId,
-        source: filter.source,
-      });
+      const { tenderBreakdown, ...financialSummary } = await analyticsRepo.getFinancialSummary(salesFilter);
       const revenueTimeline = await billingRepo.getRevenueTimeline(
         from,
         to,
@@ -291,7 +297,7 @@ export class AnalyticsService {
         },
         dwell: dwellMetrics,
         dwellTimeline,
-        financial: financialSummary,
+        financial: { ...financialSummary, ...invoices },
         revenueTimeline,
         topProducts: {
           byQuantity: topProductsByQty,

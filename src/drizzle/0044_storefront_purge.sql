@@ -26,6 +26,16 @@ CREATE TRIGGER purge_items AFTER DELETE OR UPDATE OF status, category_id, image_
 ON public.catalog_items FOR EACH ROW WHEN (OLD.status = 'active')
 EXECUTE FUNCTION public.request_storefront_purge();
 --> statement-breakpoint
+CREATE TRIGGER purge_addon_options AFTER DELETE OR UPDATE OF status, image_asset_id, group_id, tenant_id
+ON public.addon_options FOR EACH ROW WHEN (OLD.status = 'active' AND OLD.image_asset_id IS NOT NULL)
+EXECUTE FUNCTION public.request_storefront_purge();
+--> statement-breakpoint
+CREATE TRIGGER purge_addon_groups AFTER DELETE OR UPDATE OF status, tenant_id ON public.addon_groups
+FOR EACH ROW WHEN (OLD.status = 'active') EXECUTE FUNCTION public.request_storefront_purge();
+--> statement-breakpoint
+CREATE TRIGGER purge_item_addon_groups AFTER DELETE OR UPDATE OF item_id, addon_group_id, tenant_id
+ON public.item_addon_groups FOR EACH ROW EXECUTE FUNCTION public.request_storefront_purge();
+--> statement-breakpoint
 CREATE TRIGGER purge_combos AFTER DELETE OR UPDATE OF status, category_id, image_asset_id, tenant_id
 ON public.catalog_combos FOR EACH ROW WHEN (OLD.status = 'active')
 EXECUTE FUNCTION public.request_storefront_purge();

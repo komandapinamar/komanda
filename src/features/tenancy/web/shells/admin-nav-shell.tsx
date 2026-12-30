@@ -9,12 +9,12 @@ export function AdminNavShell({
   tenantSlug,
   role,
   menuUrl,
-  email,
+  account,
 }: {
   tenantSlug: string;
   role: Role;
   menuUrl: string;
-  email: string;
+  account: string;
 }) {
   const { preset } = useTenantPreset();
   if (preset !== "gastronomy" && preset !== "express_retail") {
@@ -24,7 +24,7 @@ export function AdminNavShell({
     <TenantAdminNav
       menuUrl={menuUrl}
       items={getAdminNavItems(tenantSlug, role, preset)}
-      email={email}
+      account={account}
     />
   );
 }

@@ -16,23 +16,16 @@ import type {
 import { SESSION_ACTIVITY_INTERVAL_MS } from "@/features/identity/application/session.service";
 
 export class DatabaseSessionRepository implements SessionRepository {
-  async findCredentialByEmail(normalizedEmail: string) {
+  async findCredential(identifier: string) {
     return withPlatformServiceTransaction(
       { serviceId: "identity-login", correlationId: randomUUID() },
       async (transaction) => {
         const [user] = await transaction
-          .select()
+          .select({ userId: users.id, passwordHash: users.passwordHash, status: users.status })
           .from(users)
-          .where(eq(users.normalizedEmail, normalizedEmail))
+          .where(eq(identifier.includes("@") ? users.normalizedEmail : users.username, identifier))
           .limit(1);
-        return user
-          ? {
-              userId: user.id,
-              email: user.email,
-              passwordHash: user.passwordHash,
-              status: user.status,
-            }
-          : null;
+        return user ?? null;
       },
     );
   }
@@ -77,8 +70,10 @@ export class DatabaseSessionRepository implements SessionRepository {
         if (!user) return null;
         return {
           sessionId: session.id,
+          client: typeof session.metadata.client === "string" ? session.metadata.client : undefined,
           userId: user.id,
           email: user.email,
+          username: user.username,
           userStatus: user.status,
           expiresAt: session.expiresAt,
           revokedAt: session.revokedAt,

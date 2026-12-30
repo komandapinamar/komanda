@@ -60,9 +60,10 @@ test.describe("tenant order dashboard", () => {
       const url = new URL(request.url());
       return url.pathname === ordersPath + "/events" && url.searchParams.get("cursor") === snapshot.eventCursor;
     });
+    const closeTour = page.getByRole("dialog").getByRole("button", { name: "Cerrar", exact: true });
+    await page.addLocatorHandler(closeTour, () => closeTour.click());
     await page.goto(`/admin/businesses/${pair.tenantA.slug}/orders`);
     await subscribed;
-    await page.getByRole("dialog").getByRole("button", { name: "Cerrar", exact: true }).click();
     const destination = new URL("/order", process.env.KOMANDA_PUBLIC_BASE_URL ?? baseURL);
     destination.hostname = pair.tenantA.slug + "." + destination.hostname;
     await expect(page.locator('a[target="_blank"]').filter({ hasText: "Abrir menú" }))

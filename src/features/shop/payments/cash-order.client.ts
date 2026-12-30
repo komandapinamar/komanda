@@ -7,7 +7,6 @@ export type CreateCashOrderPayload = {
   customer: {
     name: string;
     phone?: string;
-    whatsappReadyOptIn?: boolean;
   };
   notes?: string;
   scheduledFor?: string | null;
@@ -32,7 +31,6 @@ export async function createCashOrder(
         customer: {
           name: payload.customer.name.trim(),
           phone: payload.customer.phone?.trim() || undefined,
-          ...(payload.customer.whatsappReadyOptIn === true ? { whatsappReadyOptIn: true } : {}),
         },
         notes: payload.notes?.trim() || undefined,
         ...(payload.scheduledFor ? { scheduledFor: payload.scheduledFor } : {}),

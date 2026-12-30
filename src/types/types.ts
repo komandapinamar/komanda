@@ -35,6 +35,7 @@ export type ProductModifierOption = {
   id: string;
   name: string;
   description?: string | null;
+  imageUrl?: string | null;
   priceDelta?: number;
 };
 
@@ -131,7 +132,6 @@ export type CustomerInfo = {
   name: string;
   email?: string;
   phone?: string;
-  whatsappReadyOptIn?: boolean;
 };
 
 export type OrderSource = "mercadopago_webhook" | "admin_direct" | "storefront_cash";

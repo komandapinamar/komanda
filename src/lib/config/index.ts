@@ -196,6 +196,12 @@ const identity = {
 } satisfies Record<string, VariableSpec>;
 
 const payments = {
+  MERCADOPAGO_OWNER_TENANT_ID: { description: "UUID del negocio que puede cobrar con la cuenta de la aplicación." },
+  MERCADOPAGO_OWNER_SELLER_ID: { description: "ID del vendedor titular de la aplicación." },
+  MERCADOPAGO_OWNER_ACCESS_TOKEN: {
+    secret: true,
+    description: "Access Token de la cuenta titular de Mercado Pago.",
+  },
   MERCADOPAGO_CLIENT_ID: { description: "Client ID de Mercado Pago." },
   MERCADOPAGO_CLIENT_SECRET: {
     secret: true,
@@ -210,18 +216,23 @@ const payments = {
   },
   AFIPSDK_ACCESS_TOKEN: {
     secret: true,
-    description: "Token de AFIP SDK.",
+    description: "Token de AFIP SDK Web Services o de Factura SDK.",
   },
-  AFIPSDK_CUIT: { description: "CUIT emisor para AFIP." },
+  AFIPSDK_CUIT: { description: "CUIT emisor de la factura." },
+  AFIPSDK_TENANT_ID: { description: "Único comercio habilitado para facturar desde el POS." },
+  AFIPSDK_ENV: { description: "Ambiente de facturación (dev o prod)." },
+  AFIPSDK_POINT_OF_SALE: { description: "Punto de venta exclusivo para WSFE." },
+  AFIPSDK_CERT: { secret: true, description: "Certificado PEM para WSFE." },
+  AFIPSDK_KEY: { secret: true, description: "Clave privada PEM para WSFE." },
 } satisfies Record<string, VariableSpec>;
 
 const messaging = {
   AWS_WHATSAPP_PHONE_NUMBER_ID: { description: "AWS origination phone-number-id." },
   WHATSAPP_META_API_VERSION: { description: "Supported Graph API version." },
   KOMANDA_WHATSAPP_READY_TEMPLATE: { description: "Template de pedido listo." },
-  KOMANDA_WHATSAPP_OWNER_CASH_TEMPLATE: {
-    description: "Template de aviso al dueno.",
-  },
+  KOMANDA_TELEGRAM_BOT_TOKEN: { secret: true, description: "Token del bot de avisos de caja." },
+  KOMANDA_TELEGRAM_BOT_USERNAME: { description: "Usuario público del bot de avisos de caja." },
+  KOMANDA_TELEGRAM_WEBHOOK_SECRET: { secret: true, description: "Secreto del webhook de Telegram." },
 } satisfies Record<string, VariableSpec>;
 
 const jobs = {
@@ -334,6 +345,15 @@ function samplingRatio(): number {
 export const config = {
   environment: (): Environment => resolveEnvironment(),
   isProduction: () => resolveEnvironment() === "prod",
+  facturaSdk: () => ({
+    environment: optional("AFIPSDK_ENV"),
+    allowedTenant: optional("AFIPSDK_TENANT_ID")?.toLowerCase(),
+    issuerCuit: optional("AFIPSDK_CUIT"),
+    token: optional("AFIPSDK_ACCESS_TOKEN"),
+    pointOfSale: optional("AFIPSDK_POINT_OF_SALE"),
+    cert: optional("AFIPSDK_CERT"),
+    key: optional("AFIPSDK_KEY"),
+  }),
   core: {
     publicBaseUrl: () => optional("KOMANDA_PUBLIC_BASE_URL"),
     coreUrl: () => optional("KOMANDA_CORE_URL"),

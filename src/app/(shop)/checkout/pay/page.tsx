@@ -18,11 +18,7 @@ import type {
   OfficialCartLine,
 } from "@/types/types";
 import OfficialCartSkeleton from "@/features/shop/checkout/components/skeleton/Skeleton";
-import {
-  buildCheckoutPayload,
-  normalizeOptionalPhone,
-} from "@/features/shop/checkout/components/checkout-payload";
-import { normalizeWhatsAppRecipient } from "@/features/orders/domain/whatsapp-consent";
+import { buildCheckoutPayload } from "@/features/shop/checkout/components/checkout-payload";
 import {
   formatScheduledForDisplay,
   generateScheduledDaysAndSlots,
@@ -33,14 +29,10 @@ import {
   normalizeOpeningHours,
   type OpeningHours,
 } from "@/features/tenancy/domain/opening-hours";
-import { buildPublicDirectoryUrl } from "@/features/tenancy/utils/storefront-url";
+import { usePublicDirectoryUrl } from "@/features/tenancy/web/usePublicDirectoryUrl";
 
 const initialFormValues: CheckoutFormValues = {
-  customer: {
-    name: "",
-    phone: "",
-    whatsappReadyOptIn: false,
-  },
+  customer: { name: "" },
   notes: "",
 };
 
@@ -227,7 +219,7 @@ export default function CheckoutPayPage() {
   } = useCart();
   const [formValues, setFormValues] = useState(initialFormValues);
   const [paymentMethod, setPaymentMethod] = useState<"mercadopago" | "cash">("mercadopago");
-  const [preferredTiming, setDeliveryTiming] = useState<"asap" | "scheduled">("asap");
+  const [preferredTiming, setPreferredTiming] = useState<"asap" | "scheduled">("asap");
   const [fallbackHours, setFallbackHours] =
     useState<OpeningHours | null>(null);
   const [fallbackTimezone, setFallbackTimezone] = useState<string | undefined>(
@@ -238,7 +230,8 @@ export default function CheckoutPayPage() {
   const submittingRef = useRef(false);
   const [officialCart, setOfficialCart] = useState<OfficialCart | null>(null);
   const [cartError, setCartError] = useState<string | null>(null);
-  const [isLoadingCart, setIsLoadingCart] = useState(false);
+  const [validationAttempt, setValidationAttempt] = useState(0);
+  const isLoadingCart = !officialCart && !cartError;
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
 
@@ -261,13 +254,12 @@ export default function CheckoutPayPage() {
       }) : [],
     [officialCart, effectiveOpeningHours, effectiveTimezone],
   );
-  const [chosenDay, setSelectedDayKey] = useState("");
-  const [chosenSlot, setSelectedSlotIso] = useState("");
-  const activeDay = scheduledDays.find((day) => day.dateKey === chosenDay) ?? scheduledDays[0];
-  const selectedDayKey = activeDay?.dateKey ?? "";
-  const selectedSlotIso = activeDay?.slots.find((slot) => slot.iso === chosenSlot)?.iso ??
-    activeDay?.slots[0]?.iso ?? "";
-  const directoryUrl = isHydrated ? buildPublicDirectoryUrl({ tenantSlug }) : "/";
+  const [preferredDay, setPreferredDay] = useState("");
+  const [preferredSlot, setPreferredSlot] = useState("");
+  const activeDay = scheduledDays.find((day) => day.dateKey === preferredDay) ?? scheduledDays[0];
+  const selectedSlotIso = activeDay?.slots.find((slot) => slot.iso === preferredSlot)?.iso
+    ?? activeDay?.slots[0]?.iso ?? "";
+  const directoryUrl = usePublicDirectoryUrl(tenantSlug);
 
   const needsSchedule = !!officialCart &&
     (officialCart.openingHours === undefined || !officialCart.timezone);
@@ -288,58 +280,57 @@ export default function CheckoutPayPage() {
     return () => controller.abort();
   }, [tenantSlug, needsSchedule]);
 
-  const resolveOfficialCart = useCallback(
-    async (signal?: AbortSignal) => {
-      setIsLoadingCart(true);
-      setCartError(null);
-      try {
-        let cart = cartId ? recentCart(cartId) : null;
-        if (!cart && cartId) {
-          try {
-            cart = await getCart(tenantSlug, cartId, signal);
-            if (!signal?.aborted) applyOfficialCart(cart);
-          } catch (error) {
-            // Rebuild only a missing or expired cart. Navigation cancellations
-            // and transient failures must never create another cart.
-            if (!(error instanceof CartRequestError && error.status === 404)) throw error;
-          }
-        }
-        if (signal?.aborted) return;
-        cart ??= await syncCart();
-        if (signal?.aborted) return;
-        setOfficialCart(cart);
-        if (!cart) setCartError("Revisá los productos del carrito y volvé a intentar.");
-      } catch {
-        if (signal?.aborted) return;
-        setOfficialCart(null);
-        setCartError("Revisá tu conexión y volvé a intentar.");
-      } finally {
-        if (!signal?.aborted) setIsLoadingCart(false);
-      }
-    },
-    [applyOfficialCart, cartId, recentCart, syncCart, tenantSlug],
-  );
-
   useEffect(() => {
     if (!isHydrated || !snapshot.length || isSubmitting || officialCart?.id === cartId) return;
     const controller = new AbortController();
-    void resolveOfficialCart(controller.signal);
+    const { signal } = controller;
+
+    async function resolveOfficialCart() {
+      if (cartId) {
+        const recent = recentCart(cartId);
+        if (recent) return recent;
+        try {
+          const stored = await getCart(tenantSlug, cartId, signal);
+          if (!signal.aborted) applyOfficialCart(stored);
+          return stored;
+        } catch (error) {
+          // Only a missing or expired cart justifies creating a replacement.
+          if (!(error instanceof CartRequestError && error.status === 404)) throw error;
+        }
+      }
+      return signal.aborted ? null : syncCart();
+    }
+
+    void resolveOfficialCart().then((cart) => {
+      if (signal.aborted) return;
+      setOfficialCart(cart);
+      setCartError(cart ? null : "Revisá los productos del carrito y volvé a intentar.");
+    }).catch(() => {
+      if (signal.aborted) return;
+      setOfficialCart(null);
+      setCartError("Revisá tu conexión y volvé a intentar.");
+    });
     return () => controller.abort();
-  }, [cartId, isHydrated, isSubmitting, officialCart?.id, resolveOfficialCart, snapshot.length]);
+  }, [
+    applyOfficialCart, cartId, isHydrated, isSubmitting, officialCart?.id, recentCart,
+    snapshot.length, syncCart, tenantSlug, validationAttempt,
+  ]);
 
-  const handleRetryValidation = useCallback(async () => {
-    await resolveOfficialCart();
-  }, [resolveOfficialCart]);
+  function handleRetryValidation() {
+    setCartError(null);
+    setValidationAttempt((attempt) => attempt + 1);
+  }
 
+  const officialCartId = officialCart?.id;
   const handleApplyDiscountInCheckout = useCallback(
     async (code: string) => {
-      if (!officialCart?.id) {
+      if (!officialCartId) {
         return { success: false, error: "Carrito no validado." };
       }
       try {
         const nextCart = await applyCartDiscount(
           tenantSlug,
-          officialCart.id,
+          officialCartId,
           code,
         );
         setOfficialCart(nextCart);
@@ -353,19 +344,19 @@ export default function CheckoutPayPage() {
         };
       }
     },
-    [applyOfficialCart, officialCart, tenantSlug],
+    [applyOfficialCart, officialCartId, tenantSlug],
   );
 
   const handleRemoveDiscountInCheckout = useCallback(async () => {
-    if (!officialCart?.id) return;
+    if (!officialCartId) return;
     try {
-      const nextCart = await removeCartDiscount(tenantSlug, officialCart.id);
+      const nextCart = await removeCartDiscount(tenantSlug, officialCartId);
       setOfficialCart(nextCart);
       applyOfficialCart(nextCart);
     } catch {
       setSubmitError("No se pudo quitar el cupón. Volvé a intentarlo.");
     }
-  }, [applyOfficialCart, officialCart, tenantSlug]);
+  }, [applyOfficialCart, officialCartId, tenantSlug]);
 
   const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -384,11 +375,7 @@ export default function CheckoutPayPage() {
       return;
     }
 
-    const customerPhone = normalizeOptionalPhone(formValues.customer.phone);
-    if (formValues.customer.whatsappReadyOptIn && !normalizeWhatsAppRecipient(customerPhone)) {
-      setSubmitError("Ingresá un celular argentino válido para recibir avisos por WhatsApp.");
-      return;
-    }
+    const customer = { name: customerName };
     const orderNotes = formValues.notes.trim();
     const scheduledForValue =
       deliveryTiming === "scheduled" ? selectedSlotIso.trim() : null;
@@ -424,11 +411,7 @@ export default function CheckoutPayPage() {
         const order = await createCashOrder(tenantSlug, {
           cartId: officialCart.id,
           cartVersion: officialCart.version,
-          customer: {
-            name: customerName,
-            phone: customerPhone,
-            whatsappReadyOptIn: formValues.customer.whatsappReadyOptIn === true,
-          },
+          customer,
           notes: orderNotes || undefined,
           scheduledFor: scheduledForValue,
         });
@@ -462,7 +445,7 @@ export default function CheckoutPayPage() {
         const payload = buildCheckoutPayload({
           cartId: officialCart.id,
           cartVersion: officialCart.version,
-          customer: { name: customerName, phone: customerPhone, whatsappReadyOptIn: formValues.customer.whatsappReadyOptIn === true },
+          customer,
           notes: orderNotes,
           scheduledFor: scheduledForValue,
         });
@@ -580,75 +563,22 @@ export default function CheckoutPayPage() {
               Tus datos para retirar
             </h2>
 
-            <div className="grid gap-4 sm:grid-cols-2">
-              <label className="block space-y-1.5">
-                <span className="text-xs font-medium text-[#c2c2cc]">
-                  Nombre *
-                </span>
-                <input
-                  required
-                  type="text"
-                  autoComplete="name"
-                  placeholder="Ej: Juan"
-                  value={formValues.customer.name}
-                  onChange={(event) =>
-                    setFormValues((current) => ({
-                      ...current,
-                      customer: {
-                        ...current.customer,
-                        name: event.target.value,
-                      },
-                    }))
-                  }
-                  className={inputClass}
-                />
-              </label>
-
-              <label className="block space-y-1.5">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-medium text-[#c2c2cc]">
-                    Celular
-                  </span>
-                  <span className="text-[11px] text-[#9b9ba4]">Opcional</span>
-                </div>
-                <input
-                  type="tel"
-                  inputMode="tel"
-                  autoComplete="tel"
-                  placeholder="Ej: 11 2345 6789"
-                  value={formValues.customer.phone ?? ""}
-                  onChange={(event) =>
-                    setFormValues((current) => ({
-                      ...current,
-                      customer: {
-                        ...current.customer,
-                        phone: event.target.value,
-                      },
-                    }))
-                  }
-                  className={inputClass}
-                />
-              </label>
-            </div>
-
-            <label className="flex cursor-pointer items-center gap-2.5 rounded-2xl border border-white/10 bg-[#101013]/70 px-3.5 py-2.5 text-xs text-[#d4d4dc]">
-              <input
-                type="checkbox"
-                checked={formValues.customer.whatsappReadyOptIn === true}
-                onChange={(event) =>
-                  setFormValues((current) => ({
-                    ...current,
-                    customer: {
-                      ...current.customer,
-                      whatsappReadyOptIn: event.target.checked,
-                    },
-                  }))
-                }
-                className="accent-[#f4f3f1]"
-              />
-              <span>
-                Avisarme por WhatsApp cuando mi pedido esté listo (requiere celular argentino).
+            <label className="block space-y-1.5">
+              <span className="text-xs font-medium text-[#c2c2cc]">
+                Nombre *
               </span>
+              <input
+                required
+                type="text"
+                autoComplete="name"
+                placeholder="Ej: Juan"
+                value={formValues.customer.name}
+                onChange={(event) => {
+                  const name = event.currentTarget.value;
+                  setFormValues((current) => ({ ...current, customer: { name } }));
+                }}
+                className={inputClass}
+              />
             </label>
 
             <div>
@@ -742,7 +672,7 @@ export default function CheckoutPayPage() {
                 type="button"
                 data-testid="schedule-mode-asap"
                 disabled={!isOpenNow}
-                onClick={() => setDeliveryTiming("asap")}
+                onClick={() => setPreferredTiming("asap")}
                 className={`rounded-2xl border p-4 text-left transition cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 ${
                   deliveryTiming === "asap"
                     ? "border-white/30 bg-white/[0.08] text-[#f4f3f1]"
@@ -769,13 +699,7 @@ export default function CheckoutPayPage() {
               <button
                 type="button"
                 data-testid="schedule-mode-scheduled"
-                onClick={() => {
-                  setDeliveryTiming("scheduled");
-                  if (!selectedDayKey && scheduledDays[0]) {
-                    setSelectedDayKey(scheduledDays[0].dateKey);
-                    setSelectedSlotIso(scheduledDays[0].slots[0]?.iso ?? "");
-                  }
-                }}
+                onClick={() => setPreferredTiming("scheduled")}
                 className={`rounded-2xl border p-4 text-left transition cursor-pointer ${
                   deliveryTiming === "scheduled"
                     ? "border-white/30 bg-white/[0.08] text-[#f4f3f1]"
@@ -814,14 +738,14 @@ export default function CheckoutPayPage() {
               >
                 <div className="flex flex-wrap gap-2">
                   {scheduledDays.map((day) => {
-                    const isActiveDay = day.dateKey === selectedDayKey;
+                    const isActiveDay = day.dateKey === activeDay?.dateKey;
                     return (
                       <button
                         key={day.dateKey}
                         type="button"
                         onClick={() => {
-                          setSelectedDayKey(day.dateKey);
-                          setSelectedSlotIso(day.slots[0]?.iso ?? "");
+                          setPreferredDay(day.dateKey);
+                          setPreferredSlot(day.slots[0]?.iso ?? "");
                         }}
                         className={`rounded-full px-3.5 py-1.5 text-xs font-medium transition cursor-pointer ${
                           isActiveDay
@@ -835,33 +759,30 @@ export default function CheckoutPayPage() {
                   })}
                 </div>
 
-                {(() => {
-                  if (!activeDay) return null;
-                  return (
-                    <div className="space-y-2">
-                      <label className="block text-xs text-[#c2c2cc]">
-                        Horario ({activeDay.label})
-                        <select
-                          data-testid="schedule-slot-select"
-                          value={selectedSlotIso}
-                          onChange={(e) => setSelectedSlotIso(e.target.value)}
-                          className="mt-1.5 h-10 w-full rounded-xl border border-white/15 bg-[#141416] px-3 text-sm font-medium text-[#f4f3f1] tabular-nums focus:border-white/40 focus:outline-none"
-                        >
-                          {activeDay.slots.map((slot) => (
-                            <option key={slot.iso} value={slot.iso}>
-                              {activeDay.label} a las {slot.label} hs
-                            </option>
-                          ))}
-                        </select>
-                      </label>
-                      {selectedSlotIso ? (
-                        <p className="text-xs font-medium text-emerald-400">
-                          Retiro programado: {formatScheduledForDisplay(selectedSlotIso, { timezone: effectiveTimezone })} hs
-                        </p>
-                      ) : null}
-                    </div>
-                  );
-                })()}
+                {activeDay && (
+                  <div className="space-y-2">
+                    <label className="block text-xs text-[#c2c2cc]">
+                      Horario ({activeDay.label})
+                      <select
+                        data-testid="schedule-slot-select"
+                        value={selectedSlotIso}
+                        onChange={(e) => setPreferredSlot(e.target.value)}
+                        className="mt-1.5 h-10 w-full rounded-xl border border-white/15 bg-[#141416] px-3 text-sm font-medium text-[#f4f3f1] tabular-nums focus:border-white/40 focus:outline-none"
+                      >
+                        {activeDay.slots.map((slot) => (
+                          <option key={slot.iso} value={slot.iso}>
+                            {activeDay.label} a las {slot.label} hs
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    {selectedSlotIso ? (
+                      <p className="text-xs font-medium text-emerald-400">
+                        Retiro programado: {formatScheduledForDisplay(selectedSlotIso, { timezone: effectiveTimezone })} hs
+                      </p>
+                    ) : null}
+                  </div>
+                )}
               </div>
             ) : null}
           </div>

@@ -30,7 +30,7 @@ export async function loadPublication(transaction: TenantTransaction, tenantId: 
         eq(catalogCategories.status, "active"),
       ),
     )
-    .orderBy(asc(catalogCategories.sortOrder), asc(catalogCategories.id));
+    .orderBy(asc(catalogCategories.sortOrder), asc(catalogCategories.name), asc(catalogCategories.id));
   const items = await transaction
     .select({
       item: catalogItems,
@@ -58,7 +58,7 @@ export async function loadPublication(transaction: TenantTransaction, tenantId: 
         eq(catalogItems.status, "active"),
       ),
     )
-    .orderBy(asc(catalogItems.sortOrder), asc(catalogItems.id));
+    .orderBy(asc(catalogItems.sortOrder), asc(catalogItems.name), asc(catalogItems.id));
   const combos = await transaction
     .select({ combo: catalogCombos, media: mediaAssets })
     .from(catalogCombos)
@@ -83,12 +83,17 @@ export async function loadPublication(transaction: TenantTransaction, tenantId: 
       and(eq(addonGroups.tenantId, tenantId), eq(addonGroups.status, "active")),
     );
   const options = await transaction
-    .select()
+    .select({ option: addonOptions, media: mediaAssets })
     .from(addonOptions)
+    .leftJoin(mediaAssets, and(
+      eq(mediaAssets.tenantId, addonOptions.tenantId),
+      eq(mediaAssets.id, addonOptions.imageAssetId),
+      eq(mediaAssets.status, "ready"),
+    ))
     .where(
       and(eq(addonOptions.tenantId, tenantId), eq(addonOptions.status, "active")),
     )
-    .orderBy(asc(addonOptions.sortOrder), asc(addonOptions.id));
+    .orderBy(asc(addonOptions.sortOrder), asc(addonOptions.name), asc(addonOptions.id));
   const itemGroups = await transaction
     .select()
     .from(itemAddonGroups)
@@ -105,7 +110,10 @@ export async function loadPublication(transaction: TenantTransaction, tenantId: 
   const linesByCombo = Map.groupBy(comboLines, (line) => line.comboId);
   const activeItems = new Set(items.map(({ item }) => item.id));
   const linksByItem = Map.groupBy(itemGroups, (link) => link.itemId);
-  const optionsByGroup = Map.groupBy(options, (option) => option.groupId);
+  const optionsByGroup = Map.groupBy(options.map(({ option, media }) => ({
+    ...option,
+    imageUrl: media ? mediaUrl(media) : null,
+  })), (option) => option.groupId);
   const groupsById = new Map(groups.map((group) => [
     group.id,
     { ...group, options: optionsByGroup.get(group.id) ?? [] },

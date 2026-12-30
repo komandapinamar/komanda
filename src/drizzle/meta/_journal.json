@@ -272,14 +272,42 @@
       "idx": 39,
       "version": "7",
       "when": 1797897600000,
-      "tag": "0039_storefront_publication",
+      "tag": "0039_member_usernames",
       "breakpoints": true
     },
     {
       "idx": 40,
       "version": "7",
-      "when": 1797897601000,
-      "tag": "0040_storefront_purge",
+      "when": 1798142400000,
+      "tag": "0040_addon_option_image",
+      "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798322400000,
+      "tag": "0041_manual_invoice",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798412400000,
+      "tag": "0042_telegram_cash_alerts",
+      "breakpoints": true
+    },
+    {
+      "idx": 43,
+      "version": "7",
+      "when": 1798675200000,
+      "tag": "0043_storefront_publication",
+      "breakpoints": true
+    },
+    {
+      "idx": 44,
+      "version": "7",
+      "when": 1798675201000,
+      "tag": "0044_storefront_purge",
       "breakpoints": true
     }
   ]

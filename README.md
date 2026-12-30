@@ -26,6 +26,41 @@ Fulfillment
    ↓
 Analytics
 
+## Factura B manual desde el POS
+
+El POS consulta un pedido y solicita la emisión solo al confirmar **Factura B**.
+Crear, cobrar o entregar el pedido conserva el flujo de tickets internos.
+La [Factura B](https://afipsdk.com/docs/facturasdk/invoice-b/) usa el tipo 6.
+Todos los productos de este comercio llevan IVA del 21 % incluido en el precio.
+El servidor desglosa neto e IVA sobre el total cobrado después de descuentos.
+Por ejemplo, en una venta de $1.210 informa $1.000 netos y $210 de IVA, con
+alícuota 5. Los precios de los productos conservan el IVA incluido.
+El botón **Imprimir** recupera el mismo comprobante sin enviarlo a emitir otra vez.
+
+### AFIP SDK y Web Services de ARCA
+
+Aplicá la migración `0041_manual_invoice` y configurá las variables solo en el servidor web. El POS nunca recibe claves. El token de [AFIP SDK Web Services](https://afipsdk.com/docs/web-services/integracion/api/) se usa tal como lo entrega el proveedor.
+
+| Variable | Valor |
+| --- | --- |
+| `AFIPSDK_TENANT_ID` | UUID del único comercio habilitado |
+| `AFIPSDK_CUIT` | Los 11 dígitos del CUIT emisor |
+| `AFIPSDK_ENV` | `dev` para homologación o `prod` para producción |
+| `AFIPSDK_ACCESS_TOKEN` | Secreto del proyecto AFIP SDK |
+| `AFIPSDK_POINT_OF_SALE` | Número del punto de venta de Web Services dedicado a Komanda |
+| `AFIPSDK_CERT`, `AFIPSDK_KEY` | Certificado PEM y clave privada PEM del emisor en Secret Manager |
+
+1. Probá primero en una base separada con `AFIPSDK_ENV=dev`. Solo el CUIT de prueba compartido por AFIP SDK, `20409378472`, admite omitir ambos archivos. Usá un punto de venta habilitado en homologación. Confirmá un pedido cobrado y verificá que el historial recupera el mismo CAE y que otro pedido sigue sin facturar.
+2. Para producción, ingresá a ARCA con clave fiscal. En **Administración de puntos de venta y domicilios**, agregá un [punto de venta para Web Services](https://www.arca.gob.ar/facturacion/documentos/puntos-de-venta.pdf) exclusivo de Komanda. Para responsable inscripto corresponde **Factura Electrónica - RI IVA - Aplicativo y Webservices**. Conservá el número asignado. No compartas la secuencia con otro emisor de comprobantes.
+3. Seguí la [guía de certificados de ARCA](https://www.arca.gob.ar/ws/documentacion/certificados.asp). Generá la clave privada y el pedido de certificado (CSR) en un entorno seguro. Subí únicamente el CSR a **Administración de Certificados Digitales**, descargá el certificado y asociá su alias al servicio **Facturación Electrónica** (`wsfe`) en **Administrador de Relaciones de Clave Fiscal**.
+4. Guardá el certificado y la clave como secretos separados. El backend los envía por HTTPS al endpoint de autenticación de AFIP SDK para obtener un ticket de WSFE. No los guardes en el repositorio ni en el POS. Activá `KOMANDA_ENV=prod` y `AFIPSDK_ENV=prod` con el modo de prueba apagado. Una confirmación en este entorno solicita un CAE real.
+
+El servidor reserva la fecha argentina y el número antes de solicitar el CAE. Ante una interrupción, abrí ese pedido en el historial. La consulta busca el CAE sin solicitar otra emisión. Si sigue incierto, la confirmación manual consulta de nuevo y solo reenvía con el mismo número si ARCA informa que falta y sigue siendo el siguiente. Hasta resolverlo, el resto de los pedidos del punto recibe `INVOICE_POINT_BUSY`. Si el comprobante difiere, conciliá el punto y número con ARCA antes de continuar. WSFE no proporciona un enlace de PDF. La impresión usa el CAE, el vencimiento y el QR guardados. Una devolución de caja no emite una nota de crédito.
+
+### Compatibilidad con Factura SDK
+
+Los tokens `fsk_dev_` y `fsk_prod_` conservan la [integración de Factura SDK](https://afipsdk.com/docs/facturasdk/invoices/) con el emisor, el certificado y el punto configurados en ese producto. Se conserva la clave de idempotencia por pedido. No cambies de proveedor, CUIT o punto durante una emisión pendiente. Compartí el PDF, cuando esté disponible, únicamente con el destinatario.
+
 ## Background Workers
 
 The outbox dispatcher is deployed separately from Next.js and Fastify and never serves traffic.
@@ -42,6 +77,11 @@ npm run outbox:dispatch -- --once
 
 Continuous mode is the default (`OUTBOX_DISPATCH_INTERVAL_MS`). On
 `SIGTERM`/`SIGINT` the dispatcher finishes the active round and closes its pool.
+
+For Express / Kiosk, the same process runs a separate loop for
+[new cash order alerts via Telegram](TELEGRAM.md). Both paid and pending
+orders qualify. Alerts leave payment, fulfillment and revenue unchanged.
+They do not require AWS or WhatsApp credentials.
 
 Mercado Pago payments are processed synchronously by the signed webhook. The
 endpoint reads the authoritative payment, commits the update, then returns HTTP
@@ -117,9 +157,18 @@ release or a forward fix; the legacy system is not a rollback target.
 
 # MercadoPago API
 
-Each tenant connects its seller account with OAuth. Payment sessions and signed
-webhooks use the tenant integration and the public site origin
-(`KOMANDA_PUBLIC_BASE_URL`).
+Merchants normally connect through OAuth. To receive payments on the account
+that owns the application, configure one business UUID in
+`MERCADOPAGO_OWNER_TENANT_ID`, the expected numeric seller ID in
+`MERCADOPAGO_OWNER_SELLER_ID`, and the application's production
+`MERCADOPAGO_OWNER_ACCESS_TOKEN` in the server's secret manager. Supply them
+to every process that initiates or reconciles payments or receives webhooks.
+
+The business owner must explicitly connect the application account in Settings.
+Komanda checks the seller with Mercado Pago before binding the account. Rotating
+the token requires a new verification. Disconnecting removes the local link and
+leaves the application credential intact. Both modes use the tenant's integration,
+signed webhooks and the public origin (`KOMANDA_PUBLIC_BASE_URL`).
 
 ## Local Printing
 

@@ -1,10 +1,14 @@
+import { randomUUID } from "node:crypto";
 import { Pool } from "pg";
 import { describe, expect, it } from "vitest";
 import bcrypt from "bcrypt";
 import {
   MemberService,
   UserAlreadyMemberError,
-} from "@/features/members/application/member.service";import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
+  MemberUserNotFoundError,
+  UsernameTakenError,
+} from "@/features/members/application/member.service";
+import { createVerifiedTenantContext } from "@/lib/tenant-context/types";
 
 // S01: adding a member to tenant B must never touch an identity that already
 // exists globally. This test runs against real PostgreSQL with the real
@@ -24,8 +28,7 @@ describe("member invitation identity isolation", () => {
 
       const tenantA = "00000000-0000-4000-8000-0000000000a1";
       const tenantB = "00000000-0000-4000-8000-0000000000b1";
-      const sharedEmail = `shared-${Date.now()}@example.test`;
-      const normalizedSharedEmail = sharedEmail.toLowerCase();
+      const username = `shared-${Date.now()}`;
       const ownerPassword = "owner-password-original";
       const attackerPassword = "attacker-password-chosen";
 
@@ -45,10 +48,10 @@ describe("member invitation identity isolation", () => {
 
         const victimHash = await bcrypt.hash(ownerPassword, 4);
         const victim = await owner.query<{ id: string }>(
-          `insert into users (email, normalized_email, password_hash, status, email_verified_at)
-           values ($1, $2, $3, 'active', now())
+          `insert into users (username, password_hash, status)
+           values ($1, $2, 'active')
            returning id`,
-          [sharedEmail, normalizedSharedEmail, victimHash],
+          [username, victimHash],
         );
         const victimId = victim.rows[0].id;
 
@@ -102,15 +105,29 @@ describe("member invitation identity isolation", () => {
         expect(before.rows[0].password_hash).toBe(victimHash);
         expect(before.rows[0].password_plain).toBeNull();
 
-        const member = await new MemberService().addMember(context, {
-          email: sharedEmail,
+        const service = new MemberService();
+        await expect(service.addMember(context, {
+          username: username.toUpperCase(),
           password: attackerPassword,
+          role: "admin",
+        })).rejects.toBeInstanceOf(UsernameTakenError);
+        expect(await service.listMembers(context)).not.toContainEqual(
+          expect.objectContaining({ username }),
+        );
+        await expect(service.addMember(context, {
+          username: `missing-${Date.now()}`, existing: true, role: "employee",
+        })).rejects.toBeInstanceOf(MemberUserNotFoundError);
+
+        const member = await service.addMember(context, {
+          username: `  ${username.toUpperCase()}  `,
+          existing: true,
           role: "employee",
         });
 
         // A membership exists for the invited identity...
         expect(member).not.toHaveProperty("password");
-        expect(member.email).toBe(sharedEmail);
+        expect(member.username).toBe(username);
+        expect(member.email).toBeNull();
         expect(member.role).toBe("employee");
 
         const memberships = await owner.query<{ tenant_id: string }>(
@@ -171,7 +188,7 @@ describe("member invitation identity isolation", () => {
         // leaves the identity untouched.
         await expect(
           new MemberService().addMember(context, {
-            email: sharedEmail,
+            username,
             password: attackerPassword,
             role: "admin",
           }),
@@ -186,6 +203,11 @@ describe("member invitation identity isolation", () => {
         );
         expect(afterConflict.rows[0].password_hash).toBe(victimHash);
         expect(afterConflict.rows[0].password_plain).toBeNull();
+        expect(await service.listMembers(context)).toContainEqual(member);
+
+        await owner.query("update tenant_memberships set status = 'revoked' where id = $1", [member.id]);
+        const reactivated = await service.addMember(context, { username, existing: true, role: "admin" });
+        expect(reactivated).toMatchObject({ id: member.id, role: "admin", status: "active" });
       } finally {
         await Promise.all([owner.end(), runtime.end()]);
       }
@@ -201,7 +223,7 @@ describe("member invitation identity isolation", () => {
       if (!ownerUrl || !runtimeUrl) throw new Error("Test database URLs are required.");
 
       const tenant = "00000000-0000-4000-8000-0000000000d1";
-      const email = `fresh-${Date.now()}@example.test`;
+      const username = `fresh-${Date.now()}`;
       const password = "fresh-member-password";
 
       const owner = new Pool({ connectionString: ownerUrl });
@@ -244,7 +266,7 @@ describe("member invitation identity isolation", () => {
         });
 
         const member = await new MemberService().addMember(context, {
-          email,
+          username: username.toUpperCase(),
           password,
           role: "employee",
         });
@@ -253,7 +275,10 @@ describe("member invitation identity isolation", () => {
         const row = await owner.query<{
           password_hash: string;
           password_plain: string | null;
-        }>("select password_hash, password_plain from users where id = $1", [
+          username: string;
+          email: string | null;
+          normalized_email: string | null;
+        }>("select username, email, normalized_email, password_hash, password_plain from users where id = $1", [
           (
             await owner.query<{ user_id: string }>(
               "select user_id from tenant_memberships where id = $1",
@@ -262,6 +287,7 @@ describe("member invitation identity isolation", () => {
           ).rows[0].user_id,
         ]);
 
+        expect(row.rows[0]).toMatchObject({ username, email: null, normalized_email: null });
         expect(row.rows[0].password_plain).toBeNull();
         expect(row.rows[0].password_hash).not.toContain(password);
         expect(row.rows[0].password_hash).toMatch(/^\$2[aby]\$/);
@@ -269,18 +295,65 @@ describe("member invitation identity isolation", () => {
 
         // The API surface never returns a credential again.
         const listed = await new MemberService().listMembers(context);
-        expect(listed.length).toBeGreaterThan(0);
+        expect(listed).toContainEqual(member);
+        expect(listed).toContainEqual(expect.objectContaining({
+          username: null, email: expect.stringMatching(/^owner-d-/), role: "owner",
+        }));
         for (const entry of listed) {
           expect(entry).not.toHaveProperty("password");
         }
         const serialized = JSON.stringify(listed);
         expect(serialized).not.toContain(password);
+        expect(serialized).not.toContain(row.rows[0].password_hash);
       } finally {
         await Promise.all([owner.end(), runtime.end()]);
       }
     },
     60_000,
   );
+
+  databaseTest("a concurrent username collision grants membership to exactly one tenant", async () => {
+    const ownerUrl = process.env.DATABASE_DIRECT_URL;
+    if (!ownerUrl) throw new Error("Test database URLs are required.");
+    const owner = new Pool({ connectionString: ownerUrl });
+    const username = `caja-${randomUUID().slice(0, 8)}`;
+    const ids = [randomUUID(), randomUUID()];
+    const service = new MemberService();
+    try {
+      await owner.query(
+        `insert into tenants (id, name, slug, normalized_slug)
+         values ($1, 'Store A', $3, $3), ($2, 'Store B', $4, $4)`,
+        [...ids, `${username}-a`, `${username}-b`],
+      );
+      const contexts = ids.map((tenantId) => createVerifiedTenantContext({
+        tenantId,
+        correlationId: randomUUID(),
+        source: "administrative",
+        actor: { kind: "system", process: "member-identity-test" },
+      }));
+      const attempts = await Promise.allSettled(contexts.map((context, index) =>
+        service.addMember(context, {
+          username: index ? username.toUpperCase() : username,
+          password: `password-${index}`,
+          role: "employee",
+        }),
+      ));
+      const winner = attempts.findIndex((attempt) => attempt.status === "fulfilled");
+      expect(winner).toBeGreaterThanOrEqual(0);
+      expect(attempts[1 - winner]).toMatchObject({ status: "rejected", reason: { code: "USERNAME_TAKEN" } });
+      expect(await service.listMembers(contexts[1 - winner])).toEqual([]);
+      const { rows } = await owner.query(
+        `select m.tenant_id, u.password_hash from users u
+         join tenant_memberships m on m.user_id = u.id where u.username = $1`,
+        [username],
+      );
+      expect(rows).toHaveLength(1);
+      expect(rows[0].tenant_id).toBe(ids[winner]);
+      expect(await bcrypt.compare(`password-${winner}`, rows[0].password_hash)).toBe(true);
+    } finally {
+      await owner.end();
+    }
+  });
 
   // Revoking a membership must never destroy an identity that another tenant
   // still owns. This is not currently a defect: `deleteUserIfUnassigned` only

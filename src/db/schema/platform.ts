@@ -115,8 +115,9 @@ export const users = pgTable(
   "users",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    email: text("email").notNull(),
-    normalizedEmail: text("normalized_email").notNull(),
+    username: text("username"),
+    email: text("email"),
+    normalizedEmail: text("normalized_email"),
     passwordHash: text("password_hash"),
     businessWelcomeSeen: boolean("business_welcome_seen").default(false).notNull(),
     businessTourSeen: boolean("business_tour_seen").default(false).notNull(),
@@ -131,7 +132,15 @@ export const users = pgTable(
     }),
     ...timestamps,
   },
-  (table) => [uniqueIndex("users_normalized_email_uidx").on(table.normalizedEmail)],
+  (table) => [
+    uniqueIndex("users_normalized_email_uidx").on(table.normalizedEmail),
+    uniqueIndex("users_username_uidx").on(table.username),
+    check("users_identifier_check", sql`
+      (${table.email} is null) = (${table.normalizedEmail} is null)
+      and (${table.email} is not null or ${table.username} is not null)
+    `),
+    check("users_username_check", sql`${table.username} ~ '^[a-z0-9][a-z0-9._-]{2,31}$'`),
+  ],
 );
 
 export const userSessions = pgTable(
@@ -248,6 +257,10 @@ export const tenantSettings = pgTable(
     menuTheme: text("menu_theme").$type<"classic" | "reels">().default("classic").notNull(),
     slackCashAlertWebhookUrl: text("slack_cash_alert_webhook_url"),
     ownerCashAlertWhatsAppPhone: text("owner_cash_alert_whatsapp_phone"),
+    ownerCashAlertTelegramChatId: text("owner_cash_alert_telegram_chat_id"),
+    ownerCashAlertTelegramLinkedAt: timestamp("owner_cash_alert_telegram_linked_at", { withTimezone: true }),
+    telegramLinkDigest: text("telegram_link_digest"),
+    telegramLinkExpiresAt: timestamp("telegram_link_expires_at", { withTimezone: true }),
     branding: jsonb("branding").$type<Record<string, unknown>>().default({}).notNull(),
     version: integer("version").default(1).notNull(),
     updatedAt: timestamp("updated_at", { withTimezone: true, mode: "date" })
@@ -272,6 +285,16 @@ export const tenantSettings = pgTable(
     check(
       "tenant_settings_owner_cash_whatsapp_phone_check",
       sql`${table.ownerCashAlertWhatsAppPhone} is null or ${table.ownerCashAlertWhatsAppPhone} ~ '^549[1-9][0-9]{9}$'`,
+    ),
+    check(
+      "tenant_settings_telegram_chat_check",
+      sql`(${table.ownerCashAlertTelegramChatId} is null) = (${table.ownerCashAlertTelegramLinkedAt} is null)
+        and (${table.ownerCashAlertTelegramChatId} is null or ${table.ownerCashAlertTelegramChatId} ~ '^[1-9][0-9]{0,15}$')`,
+    ),
+    check(
+      "tenant_settings_telegram_link_check",
+      sql`(${table.telegramLinkDigest} is null) = (${table.telegramLinkExpiresAt} is null)
+        and (${table.telegramLinkDigest} is null or (${table.ownerCashAlertTelegramChatId} is null and ${table.telegramLinkDigest} ~ '^[a-f0-9]{64}$'))`,
     ),
   ],
 );

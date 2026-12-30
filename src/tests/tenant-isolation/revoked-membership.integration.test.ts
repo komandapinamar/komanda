@@ -8,7 +8,7 @@ import {
 describe("Revoked membership isolation", () => {
   it("denies access immediately after revocation", async () => {
     const repository: SessionRepository = {
-      findCredentialByEmail: vi.fn(),
+      findCredential: vi.fn(),
       insertSession: vi.fn(),
       findSessionByDigest: vi.fn(async () => ({
         sessionId: "session-id",
@@ -44,7 +44,7 @@ describe("Revoked membership isolation", () => {
 
   it("allows access with active membership through same flow", async () => {
     const repository: SessionRepository = {
-      findCredentialByEmail: vi.fn(),
+      findCredential: vi.fn(),
       insertSession: vi.fn(),
       findSessionByDigest: vi.fn(async () => ({
         sessionId: "session-id",

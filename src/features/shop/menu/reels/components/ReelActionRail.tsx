@@ -1,5 +1,6 @@
 "use client";
 
+import styles from "../Reels.module.css";
 import { useCallback, type MouseEvent } from "react";
 import type { MenuItem } from "@/types/types";
 
@@ -88,22 +89,22 @@ export default function ReelActionRail({
               : `Agregar ${item.name} al carrito`
           }
           onClick={handleAddClick}
-          className={`relative flex h-[52px] w-[52px] flex-col items-center justify-center rounded-full border transition-all duration-200 active:scale-90 cursor-pointer shadow-lg ${
+          className={`${styles.add} relative flex flex-col items-center justify-center rounded-full border transition duration-200 active:scale-90 cursor-pointer shadow-lg ${
             isInCart
-              ? "bg-[#ff4d2d] border-[#ff4d2d] text-white shadow-[0_6px_24px_rgba(255,77,45,0.5)] scale-105"
-              : "liquid-glass-pill border-white/20 text-[#f4f3f1] hover:border-white/35 hover:scale-105"
+              ? "bg-[#ff4d2d] border-[#ff4d2d] text-white shadow-[0_6px_24px_rgba(255,77,45,0.5)]"
+              : "liquid-glass-pill border-white/20 text-[#f4f3f1] hover:border-white/35"
           }`}
         >
           {isInCart && quantity > 0 ? (
             <span
               data-testid="action-cart-badge"
-              className="absolute -top-1.5 -right-1.5 h-5 min-w-[20px] rounded-full bg-white px-1 text-center text-[11px] font-bold leading-5 text-[#141416] shadow"
+              className="absolute -top-2 right-0 h-6 min-w-6 rounded-full bg-white px-1 text-center text-sm font-bold leading-6 text-[#141416] shadow"
             >
               {quantity}
             </span>
           ) : null}
           <svg
-            className="h-5 w-5 transition-transform"
+            className="size-[43%] transition-transform"
             viewBox="0 0 24 24"
             fill="none"
             stroke="currentColor"
@@ -117,7 +118,7 @@ export default function ReelActionRail({
           </svg>
           <span
             data-testid="action-add-label"
-            className="mt-0.5 text-[10px] font-semibold leading-none tracking-tight"
+            className="mt-0.5 text-sm font-semibold leading-none tracking-tight"
           >
             +1
           </span>

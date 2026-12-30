@@ -25,6 +25,17 @@ describe("Express Retail barcode scanning", () => {
     expect(readProductBarcode("2000123024509", "unit")).toBeNull();
     expect(readProductBarcode("2000123024500", "weighted")).toBeNull();
     expect(readProductBarcode("0012345678905", "weighted")).toBeNull();
+    for (const [label, plu] of [
+      ["2299954420004", "99954"], ["2278596350009", "78596"], ["22785963000004", "78596"],
+      ["22543224507500", "54322"], ["225432212345678", "54322"],
+    ] as const) {
+      expect(readProductBarcode(label, "weighted")).toBe(plu);
+      expect(readProductBarcode(label, "unit")).toBeNull();
+    }
+    expect(readProductBarcode("22543220000001", "weighted")).toBeNull();
+    expect(readProductBarcode("2299954420005", "weighted")).toBeNull();
+    expect(readProductBarcode("2299954420005", "unit")).toBeNull();
+    expect(readProductBarcode("77912345678901", "unit")).toBe("77912345678901");
   });
 });
 

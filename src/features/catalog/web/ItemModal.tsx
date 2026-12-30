@@ -1,4 +1,5 @@
 import { type FormEvent, useState } from "react";
+import { normalizePluCode } from "@/features/catalog/domain/catalog.rules";
 import type { Item, Category, AddonGroup, MediaValue } from "./catalog-editor-types";
 import { catalogHeaders, normalizeMoneyInput, type catalogFetch } from "./catalog-client";
 import { inputClass, MediaUploader } from "./catalog-form";
@@ -92,13 +93,8 @@ function ItemForm({
       setError("Ingresá un precio válido, por ejemplo 3500 o 3500,50.");
       return;
     }
-    const rawDigits = barcode.trim().replace(/\D/g, "");
-    const normalizedPlu = /^(2[0-9])\d{11}$/.test(rawDigits)
-      ? rawDigits.slice(2, 7)
-      : rawDigits
-        ? rawDigits.slice(-5).padStart(5, "0")
-        : "";
-    if (isExpress && itemType === "weighted" && !/^(?!00000)\d{5}$/.test(normalizedPlu)) {
+    const normalizedPlu = normalizePluCode(barcode, "express_retail");
+    if (isExpress && itemType === "weighted" && !normalizedPlu) {
       setError("Ingresá un Código PLU numérico válido de hasta 5 dígitos (ej. 00123).");
       return;
     }

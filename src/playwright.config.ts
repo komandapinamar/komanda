@@ -58,6 +58,9 @@ export default defineConfig({
             OBJECT_STORAGE_ACCESS_KEY_ID: "test-only",
             OBJECT_STORAGE_SECRET_ACCESS_KEY: "test-only",
           } : {}),
+          KOMANDA_TELEGRAM_BOT_USERNAME: "komanda_e2e_bot",
+          KOMANDA_TELEGRAM_WEBHOOK_SECRET: "telegram-e2e-only-webhook-secret-83",
+          KOMANDA_TELEGRAM_BOT_TOKEN: "",
         },
       },
 });

@@ -1,3 +1,4 @@
+import Image from "next/image";
 import styles from "./CatalogLayout.module.css";
 import { CatalogIndex } from "./CatalogIndex";
 import { type FormEvent, useState, useMemo } from "react";
@@ -41,6 +42,8 @@ export function ComboPanel({
     Record<string, number>
   >({});
   const [saving, setSaving] = useState(false);
+  const [imageBusy, setImageBusy] = useState(false);
+  const busy = saving || imageBusy;
 
   const availableItems = useMemo(
     () => items.filter((item) => item.status !== "archived"),
@@ -103,6 +106,7 @@ export function ComboPanel({
 
   async function save(event: FormEvent) {
     event.preventDefault();
+    if (busy) return;
     const normalized = normalizeMoneyInput(price);
     const selectedEntries = Object.entries(selectedQuantities).filter(
       ([, qty]) => qty > 0,
@@ -285,6 +289,7 @@ export function ComboPanel({
               <button
                 type="button"
                 onClick={resetForm}
+                disabled={busy}
                 className="text-xs font-medium text-[#c2c2cc] underline underline-offset-2 hover:text-white cursor-pointer"
               >
                 Cancelar
@@ -329,6 +334,8 @@ export function ComboPanel({
             kind="image"
             value={image}
             onChange={setImage}
+            onBusyChange={setImageBusy}
+            disabled={saving}
           />
           <div className="max-h-56 space-y-2 overflow-y-auto rounded-2xl border border-white/12 bg-[#101013]/90 p-3.5">
             <p className="text-[11px] font-medium uppercase tracking-wider text-[#c2c2cc]">
@@ -381,7 +388,7 @@ export function ComboPanel({
             })}
           </div>
           <button
-            disabled={saving}
+            disabled={busy}
             className="inline-flex h-10 w-full items-center justify-center rounded-full bg-[#f4f3f1] px-4 text-xs font-medium text-[#141416] transition hover:bg-white disabled:opacity-50 cursor-pointer"
           >
             {saving
@@ -433,7 +440,10 @@ export function ComboPanel({
                           </p>
                         </div>
                         {combo.imageUrl ? (
-                          <img
+                          <Image
+                            width={48}
+                            height={48}
+                            unoptimized
                             src={combo.imageUrl}
                             alt={combo.name}
                             loading="lazy"
@@ -467,7 +477,7 @@ export function ComboPanel({
                         {combo.status !== "active" ? (
                           <button
                             type="button"
-                            disabled={saving}
+                            disabled={busy}
                             onClick={() =>
                               void updateComboStatus(combo, "active")
                             }
@@ -478,7 +488,7 @@ export function ComboPanel({
                         ) : (
                           <button
                             type="button"
-                            disabled={saving}
+                            disabled={busy}
                             onClick={() =>
                               void updateComboStatus(combo, "unavailable")
                             }
@@ -489,7 +499,7 @@ export function ComboPanel({
                         )}
                         <button
                           type="button"
-                          disabled={saving}
+                          disabled={busy}
                           onClick={() => startEdit(combo)}
                           className="text-xs font-medium text-[#f4f3f1] underline underline-offset-2 transition hover:text-white disabled:opacity-50 cursor-pointer"
                         >
@@ -497,7 +507,7 @@ export function ComboPanel({
                         </button>
                         <button
                           type="button"
-                          disabled={saving}
+                          disabled={busy}
                           aria-label={`Eliminar combo ${combo.name}`}
                           onClick={() => void archiveCombo(combo)}
                           className="ml-auto text-xs font-medium text-red-400 transition hover:text-red-300 disabled:opacity-50 cursor-pointer"

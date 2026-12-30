@@ -5,6 +5,8 @@ import {
   MemberService,
   LastOwnerError,
   UserAlreadyMemberError,
+  UsernameTakenError,
+  MemberUserNotFoundError,
 } from "@/features/members/application/member.service";
 import {
   AddMemberSchema,
@@ -102,11 +104,27 @@ export async function POST(request: Request, route: RouteContext) {
     const member = await new MemberService().addMember(context, input);
     return Response.json(member, { status: 201 });
   } catch (error) {
+    if (error instanceof UsernameTakenError) {
+      return problemResponse({
+        status: 409,
+        title: "Ese nombre de usuario ya está en uso. Elegí otro o agregá la cuenta existente.",
+        code: error.code,
+        correlationId,
+      });
+    }
+    if (error instanceof MemberUserNotFoundError) {
+      return problemResponse({
+        status: 422,
+        title: "No encontramos una cuenta activa con ese nombre de usuario.",
+        code: error.code,
+        correlationId,
+      });
+    }
     if (error instanceof UserAlreadyMemberError) {
       return problemResponse({
         status: 409,
-        title: "User is already a member",
-        code: "USER_ALREADY_MEMBER",
+        title: "Ese usuario ya es miembro de este negocio.",
+        code: error.code,
         correlationId,
       });
     }

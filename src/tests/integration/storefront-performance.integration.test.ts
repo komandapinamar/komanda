@@ -8,7 +8,8 @@ import { withTenantIdTransaction } from "@/db/tenant-transaction";
 import { CartService } from "@/features/cart/application/cart.service";
 import { CartRepository } from "@/features/cart/infrastructure/cart.repository";
 import { backfillMedia } from "@/features/catalog/application/media-backfill";
-import { imageVersion, mediaUrl, variantKey, IMAGE_WIDTHS } from "@/features/catalog/domain/published-media";
+import { CatalogRepository } from "@/features/catalog/infrastructure/catalog.repository";
+import { imageVersion, mediaUrl, previewUrl, variantKey, IMAGE_WIDTHS } from "@/features/catalog/domain/published-media";
 import { legacyMedia, publicImage } from "@/features/catalog/infrastructure/public-media";
 import { CreateCashOrderService, OrderConflictError } from "@/features/orders/application/create-cash-order.service";
 import { OrderSchedulingError } from "@/features/orders/domain/order-scheduling";
@@ -187,6 +188,47 @@ describe.runIf(process.env.DATABASE_TEST_INTEGRATION === "1")("published menus a
       });
       expect(order.total).toBe("460.00");
       expect((await db.query("select stock_quantity from catalog_items where id=$1", [item])).rows[0].stock_quantity).toBe(0);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it("publishes add-on photos only through an active product and purges withdrawn links", async () => {
+    const { id, slug, item, category, group, option, db, cleanup } = await arrangeStorefront({ addons: true });
+    const asset = { id: randomUUID(), tenantId: id, mimeType: "image/png", checksumSha256: "a".repeat(64) };
+    const url = mediaUrl(asset);
+    const image = () => publicImage(new Request(url, { headers: { "If-None-Match": "*" } }), {
+      tenantId: id, assetId: asset.id, version: imageVersion(asset), filename: "1280.webp",
+    });
+    const publishedOption = async () => (await (await catalog(slug)).json())
+      .categories[0].items[0].addonGroups[0].options[0];
+    try {
+      await db.query(`insert into media_assets(id,tenant_id,storage_key,mime_type,byte_size,checksum_sha256,status,public_url)
+        values($1,$2,$3,'image/png',100,$4,'ready',$5)`,
+        [asset.id, id, buildTenantStorageKey(id, asset.id, asset.mimeType), asset.checksumSha256, url]);
+      expect((await publishedOption()).imageUrl).toBeNull();
+      await db.query("update addon_options set image_asset_id=$2 where id=$1", [option, asset.id]);
+      expect((await publishedOption()).imageUrl).toBe(url);
+      expect((await image()).status).toBe(304);
+      for (const [table, row, status] of [
+        ["addon_options", option, "unavailable"], ["addon_groups", group, "draft"],
+        ["catalog_items", item, "archived"], ["catalog_categories", category, "archived"],
+      ]) {
+        await db.query("update tenants set storefront_purge_token=null where id=$1", [id]);
+        await db.query(`update ${table} set status=$2 where id=$1`, [row, status]);
+        expect((await image()).status).toBe(404);
+        expect((await db.query("select storefront_purge_token from tenants where id=$1", [id]))
+          .rows[0].storefront_purge_token).toBeTruthy();
+        await db.query(`update ${table} set status='active' where id=$1`, [row]);
+        expect((await image()).status).toBe(304);
+      }
+      await db.query("update tenants set storefront_purge_token=null where id=$1", [id]);
+      await db.query("delete from item_addon_groups where tenant_id=$1 and item_id=$2", [id, item]);
+      expect((await image()).status).toBe(404);
+      expect((await db.query("select storefront_purge_token from tenants where id=$1", [id]))
+        .rows[0].storefront_purge_token).toBeTruthy();
+      const groups = await withTenantIdTransaction(id, (tx) => new CatalogRepository(tx, id).listAddonGroupsWithOptions());
+      expect(groups[0].options[0].imageUrl).toBe(previewUrl(id, asset.id));
     } finally {
       await cleanup();
     }

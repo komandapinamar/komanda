@@ -17,9 +17,7 @@ import {
   createCashOrderSchema,
   type CreateCashOrderResponse,
 } from "@/features/orders/domain/cash-order.schemas";
-import {
-  validateScheduledPickupTime,
-} from "@/features/orders/domain/order-scheduling";
+import { validateScheduledPickupTime } from "@/features/orders/domain/order-scheduling";
 import { OrderRepository } from "@/features/orders/infrastructure/order.repository";
 import {
   PublicTenantService,

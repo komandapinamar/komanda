@@ -1,6 +1,7 @@
 import { includedAt, includedCashMovement, includedOrder, includedMpSettlement } from "./analytics-collection";
-import { and, asc, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import {
+  billingDocuments,
   cashRegisterMovements,
   catalogCategories,
   catalogItems,
@@ -15,6 +16,7 @@ import {
 import type { TenantTransaction } from "@/db/tenant-transaction";
 import {
   extractCustomerIdentifier,
+  type AnalyticsDateFilterInput,
   type CustomerRecurrenceSummary,
   type IngestTelemetryBatchInput,
   type KitchenDelaysSummary,
@@ -294,6 +296,34 @@ export class AnalyticsRepository {
       isFeeInclusiveOfTax: row?.isFeeInclusiveOfTax ?? false,
       releaseSchedule,
     };
+  }
+
+  async getIssuedInvoicesCount({ from, to, locationId, source }: {
+    from: Date;
+    to: Date;
+    locationId?: string;
+    source: AnalyticsDateFilterInput["source"];
+  }) {
+    // Count fiscal documents separately so multiple documents never multiply sales totals.
+    const [summary] = await this.transaction
+      .select({ total: count() })
+      .from(billingDocuments)
+      .innerJoin(tenantOrders, and(
+        eq(tenantOrders.tenantId, billingDocuments.tenantId),
+        eq(tenantOrders.id, billingDocuments.orderId),
+      ))
+      .where(and(
+        eq(billingDocuments.tenantId, this.tenantId),
+        eq(billingDocuments.fiscalStatus, "approved_arca"),
+        inArray(billingDocuments.documentType, ["factura_a", "factura_b", "factura_c"]),
+        gte(billingDocuments.issuedAt, from),
+        lte(billingDocuments.issuedAt, to),
+        locationId ? eq(billingDocuments.locationId, locationId) : undefined,
+        source !== "all" ? eq(tenantOrders.source, source) : undefined,
+        includedOrder(this.tenantId),
+        includedAt(this.tenantId, billingDocuments.createdAt),
+      ));
+    return summary.total;
   }
 
   private financialConditions(input: {

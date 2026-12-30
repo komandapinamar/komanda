@@ -1,6 +1,6 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
-import { withTenantTransaction } from "@/db/tenant-transaction";
+import { withTenantTransaction, type TenantTransaction } from "@/db/tenant-transaction";
 import { tenants, tenantLocations, tenantSettings, cashRegisterMovements } from "@/db/schema";
 import { appendAuditEvent } from "@/lib/audit/audit.service";
 import { appendOutboxEvent } from "@/lib/outbox/outbox.service";
@@ -8,12 +8,12 @@ import type { TenantContext } from "@/lib/tenant-context/types";
 import { CartRepository } from "@/features/cart/infrastructure/cart.repository";
 import { centsToMoney, moneyToCents, revalidateCartSelection } from "@/features/cart/domain/cart.rules";
 import { OrderConflictError, OrderNotFoundError } from "./order-errors";
-import { OrderRepository } from "@/features/orders/infrastructure/order.repository";
+import { OrderRepository, type OrderView } from "@/features/orders/infrastructure/order.repository";
 import { PrintJobService } from "@/features/printing/application/print-job.service";
 import { BillingRepository } from "@/features/billing/infrastructure/billing.repository";
 import { DiscountRepository } from "@/features/discounts/infrastructure/discount.repository";
 import { calculateDiscountAmounts } from "@/features/discounts/domain/discount.rules";
-import { canNotifyOwnerOfCashOrder } from "@/features/orders/domain/owner-cash-whatsapp";
+import { OUTBOX_EVENT_TYPES } from "@/lib/outbox/outbox-event-types";
 import { committedEvent, observeOperation, operationIdentifiers } from "@/lib/observability/telemetry";
 
 const customerSchema = z
@@ -102,6 +102,27 @@ export const createDirectOrderSchemaFromItems = z
   })
   .strict();
 
+async function enqueueCashOrderAlert(transaction: TenantTransaction, context: TenantContext, order: OrderView) {
+  if (order.source !== "admin_direct" || order.tender !== "cash" ||
+      (order.paymentStatus !== "paid" && order.paymentStatus !== "pending")) return;
+
+  const [settings] = await transaction.select({ linkedAt: tenantSettings.ownerCashAlertTelegramLinkedAt })
+    .from(tenantSettings)
+    .innerJoin(tenants, eq(tenants.id, tenantSettings.tenantId))
+    .where(and(
+      eq(tenantSettings.tenantId, context.tenantId),
+      eq(tenants.preset, "express_retail"),
+      ne(tenants.status, "suspended"),
+    )).limit(1);
+  if (!settings?.linkedAt) return;
+  await appendOutboxEvent(transaction, context, {
+    aggregateType: "order",
+    aggregateId: order.id,
+    eventType: OUTBOX_EVENT_TYPES.ORDER_TELEGRAM_OWNER_CASH_CREATED,
+    payload: { orderId: order.id },
+  });
+}
+
 export class CreateOrderService {
   async createDirect(
     context: TenantContext,
@@ -188,6 +209,7 @@ export class CreateOrderService {
             ? String(order.customer.name)
             : undefined,
         });
+        await enqueueCashOrderAlert(transaction, context, order);
       }
 
       operationIdentifiers({ orderId: order.id });
@@ -416,23 +438,7 @@ export class CreateOrderService {
           });
         }
 
-        const [tenant] = await transaction.select({ preset: tenants.preset }).from(tenants)
-          .where(eq(tenants.id, context.tenantId)).limit(1);
-        const [settings] = await transaction.select({ phone: tenantSettings.ownerCashAlertWhatsAppPhone })
-          .from(tenantSettings).where(eq(tenantSettings.tenantId, context.tenantId)).limit(1);
-        if (canNotifyOwnerOfCashOrder({
-          preset: tenant?.preset,
-          tender: order.tender,
-          paymentStatus: order.paymentStatus,
-          phone: settings?.phone,
-        })) {
-          await appendOutboxEvent(transaction, context, {
-            aggregateType: "order",
-            aggregateId: order.id,
-            eventType: "order.whatsapp_owner_cash_pending",
-            payload: { orderId: order.id },
-          });
-        }
+        await enqueueCashOrderAlert(transaction, context, order);
       }
 
       operationIdentifiers({ orderId: order.id });

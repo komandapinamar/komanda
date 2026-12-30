@@ -303,7 +303,7 @@ export class DatabaseProvisioningRepository {
         ),
       )
       .limit(1);
-    if (!tenant || !membership || !user || !location || !snapshot) {
+    if (!tenant || !membership || !user?.email || !location || !snapshot) {
       throw new Error("Provisioning replay aggregate is incomplete.");
     }
 
