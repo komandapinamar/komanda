@@ -328,6 +328,14 @@ export async function createDirectOrder(
   }>(response);
 }
 
+export function ageKitchenOrders(tenantId: string, orderIds: string[]) {
+  return withOwnerClient(client => client.query(
+    `update orders set created_at = now() - interval '25 minutes', approved_at = now() - interval '25 minutes'
+     where tenant_id = $1 and id = any($2::uuid[]) and fulfillment_status = 'approved'`,
+    [tenantId, orderIds],
+  ));
+}
+
 export function expirePrintLease(jobId: string) {
   return withOwnerClient((client) =>
     client.query(

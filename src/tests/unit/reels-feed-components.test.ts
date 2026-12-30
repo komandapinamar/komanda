@@ -260,6 +260,31 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
   });
 
   describe("ReelItem Component Composition", () => {
+    it("keeps the first photo prioritized when the kitchen reports a delay", () => {
+      const html = renderToStaticMarkup(React.createElement(ReelItem, {
+        item: mockItemWithoutVideo,
+        priority: true,
+        kitchenPace: "delayed",
+      }));
+
+      expect(html).toMatch(/<img\b[^>]*fetchpriority="high"/i);
+      expect(html).toMatch(/<img\b[^>]*loading="eager"/i);
+      expect(html).toContain("Con demora");
+    });
+
+    it.each([
+      ["fast", "Sale rápido"],
+      ["delayed", "Con demora"],
+    ] as const)("shows the %s kitchen signal next to the price", (kitchenPace, label) => {
+      const html = renderToStaticMarkup(
+        React.createElement(ReelItem, { item: mockItemWithVideo, kitchenPace }),
+      );
+
+      expect(html).toContain('data-testid="reel-kitchen-pace"');
+      expect(html.indexOf(label)).toBeGreaterThan(html.indexOf('data-testid="reel-price"'));
+      expect(html.indexOf(label)).toBeLessThan(html.indexOf('data-testid="reel-title"'));
+    });
+
     it("fills the feed with scroll-snap-align: start and ARIA semantics", () => {
       const html = renderToStaticMarkup(
         React.createElement(ReelItem, {
@@ -269,6 +294,7 @@ describe("Reels Immersive Feed Components (Epic 2)", () => {
       );
 
       expect(html).toContain('data-testid="reel-item"');
+      expect(html).not.toContain('data-testid="reel-kitchen-pace"');
       expect(html).toContain('role="region"');
       expect(html).toContain(
         `aria-label="Plato: ${mockItemWithVideo.name}, Precio: $${mockItemWithVideo.price}"`

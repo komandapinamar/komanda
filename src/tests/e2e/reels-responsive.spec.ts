@@ -31,17 +31,17 @@ test("Reels keeps the selected dish and touch controls in view across resizes", 
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/order");
 
-  const pills = page.getByTestId("reels-category-nav").getByRole("button");
-  await expectActivePill(pills.first(), "left");
   // Next can retain a hidden copy of the streamed menu during hydration.
   const menu = page.getByTestId("reels-menu-view").filter({ visible: true });
+  const pills = menu.getByTestId("reels-category-nav").getByRole("button");
+  await expectActivePill(pills.first(), "left");
   const reels = menu.getByTestId("reel-item");
   const item = reels.nth(1);
   await item.evaluate((node) => node.scrollIntoView({ behavior: "instant", block: "start" }));
   const category = pills.nth(1);
   await expectActivePill(category, "center");
   const add = item.getByTestId("action-btn-add");
-  const bar = page.getByTestId("floating-cart-bar");
+  const bar = menu.getByTestId("floating-cart-bar");
   await add.tap();
   await expect(bar).toBeVisible();
   await expect(bar).toContainText("Ver pedido");
@@ -50,7 +50,7 @@ test("Reels keeps the selected dish and touch controls in view across resizes", 
     await page.setViewportSize({ width, height });
     await expect(item).toBeInViewport({ ratio: 0.99 });
     await expectActivePill(category, "center");
-    for (const control of [page.getByTestId("reels-view-list-btn"), category, add, bar]) {
+    for (const control of [menu.getByTestId("reels-view-list-btn"), category, add, bar]) {
       await expect(control).toBeInViewport({ ratio: 0.99 });
       const box = (await control.boundingBox())!;
       expect(box.width).toBeGreaterThanOrEqual(44);
@@ -85,5 +85,5 @@ test("Reels keeps the selected dish and touch controls in view across resizes", 
   await expectActivePill(category, "center");
 
   await bar.tap();
-  await expect(page.getByTestId("cart-ticket")).toBeInViewport();
+  await expect(menu.getByTestId("cart-ticket")).toBeInViewport();
 });
