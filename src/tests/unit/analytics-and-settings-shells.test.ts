@@ -9,6 +9,7 @@ vi.mock("next/navigation", () => ({
 
 import { TenantPresetProvider } from "@/features/tenancy/web/tenant-preset-context";
 import { AnalyticsShell } from "@/features/tenancy/web/shells/analytics-shell";
+import { RevenueCard } from "@/features/analytics/web/overview/RevenueCard";
 import { SettingsShell } from "@/features/tenancy/web/shells/settings-shell";
 import type { DashboardAnalyticsData } from "@/features/analytics/web/analytics-types";
 import type { TenantSettingsView } from "@/features/tenancy/web/TenantSettingsPanel";
@@ -75,6 +76,27 @@ describe("AnalyticsShell & SettingsShell OCP", () => {
       ),
     );
     expect(html).toContain("Pausar analíticas");
+    expect(html).not.toContain("Facturas emitidas");
+  });
+
+  it.each([0, 12345])("shows %i authorized invoices separately from paid orders on both gastronomy dashboards", (count) => {
+    const data = {
+      ...dummyAnalyticsData,
+      financial: { ...dummyAnalyticsData.financial, issuedInvoicesCount: count },
+    };
+    const analytics = renderToString(React.createElement(
+      TenantPresetProvider,
+      { preset: "gastronomy" },
+      React.createElement(AnalyticsShell, { tenantId: "t-1", initialData: data }),
+    ));
+    const home = renderToString(React.createElement(RevenueCard, {
+      data, range: 7, loading: false, error: false, changeRange: vi.fn(),
+    }));
+    for (const html of [analytics, home]) {
+      expect(html).toContain("Facturas emitidas");
+      expect(html).toContain(`>${count.toLocaleString("es-AR")}</dd>`);
+    }
+    expect(analytics).toContain("Autorizadas por ARCA");
   });
 
   it("shows how to resume business analytics while paused", () => {

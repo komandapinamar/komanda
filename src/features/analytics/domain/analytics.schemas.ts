@@ -82,6 +82,7 @@ export const financialSummarySchema = z.object({
   subtotal: z.string(),
   totalDiscounts: z.string(),
   paidOrdersCount: z.number().int().nonnegative(),
+  issuedInvoicesCount: z.number().int().nonnegative().optional(),
   avgOrderValue: z.string(),
   revenueBySource: z.array(revenueBySourceItemSchema),
   netCollections: z.string(), // M-53

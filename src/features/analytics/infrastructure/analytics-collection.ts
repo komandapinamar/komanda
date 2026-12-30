@@ -46,7 +46,7 @@ const pauseState = {
 };
 
 export async function analyticsState(tx: TenantTransaction, tenantId: string) {
-  const [state] = await tx.select(pauseState)
+  const [state] = await tx.select({ ...pauseState, preset: tenants.preset })
     .from(tenants).where(eq(tenants.id, tenantId));
   if (!state) throw new Error("Missing analytics tenant");
   return state;
