@@ -1,8 +1,9 @@
 import { includedOrder } from "@/features/analytics/infrastructure/analytics-collection";
-import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, lt, lte, sql } from "drizzle-orm";
 import {
   billingDocuments,
   catalogCategories,
+  catalogCombos,
   catalogItems,
   orderLines,
   tenantOrders,
@@ -193,26 +194,39 @@ export class BillingRepository {
   async getTopSellingProducts(input: {
     from: Date;
     to: Date;
+    locationId?: string;
     categoryId?: string;
     source?: string;
     sortBy?: "quantity" | "revenue";
-    limit?: number;
+    limit?: number | "all";
   }) {
+    const fullReport = input.limit === "all";
     const conditions = [
       eq(tenantOrders.tenantId, this.tenantId),
       includedOrder(this.tenantId),
       gte(tenantOrders.createdAt, input.from),
-      lte(tenantOrders.createdAt, input.to),
+      // Postgres timestamps may carry microseconds within the last requested millisecond.
+      fullReport ? lt(tenantOrders.createdAt, new Date(input.to.getTime() + 1)) : lte(tenantOrders.createdAt, input.to),
       eq(tenantOrders.paymentStatus, "paid"),
       sql`${tenantOrders.fulfillmentStatus} != 'cancelled'`,
     ];
 
+    if (input.locationId) {
+      conditions.push(eq(tenantOrders.locationId, input.locationId));
+    }
     if (input.source && input.source !== "all") {
       conditions.push(eq(tenantOrders.source, input.source as OrderSource));
     }
 
+    // Keep renamed products together while preserving the snapshot for uncatalogued lines.
+    const productName = fullReport
+      ? sql<string>`coalesce(${catalogItems.name}, ${catalogCombos.name}, ${orderLines.name})`
+      : orderLines.name;
+    const categoryId = fullReport
+      ? sql`coalesce(${catalogItems.categoryId}, ${catalogCombos.categoryId})`
+      : catalogItems.categoryId;
     if (input.categoryId) {
-      conditions.push(eq(catalogItems.categoryId, input.categoryId));
+      conditions.push(eq(catalogCategories.id, input.categoryId));
     }
 
     const orderColumn =
@@ -220,9 +234,9 @@ export class BillingRepository {
         ? sql`sum(${orderLines.lineTotal}) desc`
         : sql`sum(${orderLines.quantity}) desc`;
 
-    const rows = await this.transaction
+    const query = this.transaction
       .select({
-        productName: orderLines.name,
+        productName,
         sourceItemId: orderLines.sourceItemId,
         sourceComboId: orderLines.sourceComboId,
         categoryName: catalogCategories.name,
@@ -245,22 +259,28 @@ export class BillingRepository {
         ),
       )
       .leftJoin(
+        catalogCombos,
+        and(
+          eq(catalogCombos.tenantId, orderLines.tenantId),
+          eq(catalogCombos.id, orderLines.sourceComboId),
+        ),
+      )
+      .leftJoin(
         catalogCategories,
         and(
-          eq(catalogCategories.tenantId, catalogItems.tenantId),
-          eq(catalogCategories.id, catalogItems.categoryId),
+          eq(catalogCategories.tenantId, orderLines.tenantId),
+          eq(catalogCategories.id, categoryId),
         ),
       )
       .where(and(...conditions))
       .groupBy(
-        orderLines.name,
+        productName,
         orderLines.sourceItemId,
         orderLines.sourceComboId,
         catalogCategories.name,
       )
-      .orderBy(orderColumn)
-      .limit(input.limit ?? 10);
+      .orderBy(orderColumn, productName, orderLines.sourceItemId, orderLines.sourceComboId);
 
-    return rows;
+    return input.limit === "all" ? query : query.limit(input.limit ?? 10);
   }
 }
