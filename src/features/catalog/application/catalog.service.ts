@@ -208,11 +208,14 @@ export class CatalogService {
     });
   }
 
-  listItems(context: TenantContext) {
+  listItems(context: TenantContext, { includeAddonGroups = false } = {}) {
     return withTenantTransaction(context, async (transaction) => {
       const repository = new CatalogRepository(transaction, context.tenantId);
       await requireCatalogManagement(repository);
-      return repository.listItems();
+      const items = await repository.listItems();
+      if (!includeAddonGroups || items.length === 0) return items;
+      const groups = await repository.listActiveItemAddonGroups();
+      return items.map(item => ({ ...item, addonGroups: groups.get(item.id) ?? [] }));
     });
   }
 
