@@ -25,7 +25,9 @@ export type CreateKioskPaymentSessionRequest = z.infer<
 >;
 
 export const kioskDiscountPreviewSchema = z.object({
-  items: z.array(kioskPaymentItemSchema).min(1),
+  items: z.array(kioskPaymentItemSchema.extend({
+    optionIds: z.array(z.string().uuid()).max(50).default([]),
+  })).min(1),
   discountCode: z.string().trim().min(1).max(50),
   tender: z.enum(["cash", "mercadopago"]).optional(),
 });

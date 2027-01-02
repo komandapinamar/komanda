@@ -327,7 +327,7 @@ export class KioskPaymentService {
             kind: "item",
             resourceId: itemReq.catalogItemId,
             quantity: itemReq.quantity,
-            optionIds: [],
+            optionIds: itemReq.optionIds,
             calculatedSubtotal: itemReq.calculatedSubtotal,
           },
           catalog,

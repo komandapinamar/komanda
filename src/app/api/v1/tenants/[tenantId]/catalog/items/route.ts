@@ -11,7 +11,8 @@ export async function GET(request: Request, route: RouteContext) {
   try {
     const { tenantId } = await route.params;
     const context = await administrativeTenantContext(request, tenantId, correlationId);
-    return Response.json({ data: await new CatalogService().listItems(context) });
+    const includeAddonGroups = new URL(request.url).searchParams.get("include") === "addonGroups";
+    return Response.json({ data: await new CatalogService().listItems(context, { includeAddonGroups }) });
   } catch (error) {
     return catalogErrorResponse(error, correlationId);
   }

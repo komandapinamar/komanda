@@ -175,6 +175,50 @@ export class CatalogRepository {
       .orderBy(asc(catalogItems.sortOrder), asc(catalogItems.name));
   }
 
+  async listActiveItemAddonGroups() {
+    // Keep required groups even when their last available option was paused.
+    const rows = await this.transaction
+      .select({
+        itemId: itemAddonGroups.itemId,
+        group: {
+          id: addonGroups.id, name: addonGroups.name,
+          minSelected: addonGroups.minSelected, maxSelected: addonGroups.maxSelected,
+        },
+        option: { id: addonOptions.id, name: addonOptions.name, priceDelta: addonOptions.priceDelta },
+      })
+      .from(itemAddonGroups)
+      .innerJoin(addonGroups, and(
+        eq(addonGroups.tenantId, itemAddonGroups.tenantId),
+        eq(addonGroups.id, itemAddonGroups.addonGroupId),
+        eq(addonGroups.status, "active"),
+      ))
+      .leftJoin(addonOptions, and(
+        eq(addonOptions.tenantId, addonGroups.tenantId),
+        eq(addonOptions.groupId, addonGroups.id),
+        eq(addonOptions.status, "active"),
+      ))
+      .where(eq(itemAddonGroups.tenantId, this.tenantId))
+      .orderBy(
+        asc(itemAddonGroups.itemId), asc(itemAddonGroups.sortOrder), asc(addonGroups.id),
+        asc(addonOptions.sortOrder), asc(addonOptions.name), asc(addonOptions.id),
+      );
+
+    type Row = typeof rows[number];
+    type Group = Row["group"] & { options: NonNullable<Row["option"]>[] };
+    const byItem = new Map<string, Group[]>();
+    for (const { itemId, group, option } of rows) {
+      const groups = byItem.get(itemId) ?? [];
+      const last = groups.at(-1);
+      if (last?.id === group.id) {
+        if (option) last.options.push(option);
+      } else {
+        groups.push({ ...group, options: option ? [option] : [] });
+        byItem.set(itemId, groups);
+      }
+    }
+    return byItem;
+  }
+
   listExistingItemNames(names: string[]) {
     return this.transaction
       .select({ normalizedName: catalogItems.normalizedName })

@@ -86,6 +86,7 @@ describe("catalog tenant isolation", () => {
 
         const addonGroup = await service.createAddonGroup(contextA, {
           name: "Extras",
+          status: "active",
           minSelected: 0,
           maxSelected: 1,
           options: [{ name: "Queso", priceDelta: "1.00" }],
@@ -235,6 +236,14 @@ describe("catalog tenant isolation", () => {
           categories: [], items: [], skipped: 4,
         });
         expect(await service.listItems(contextB)).toEqual([]);
+        expect(await service.listItems(contextA, { includeAddonGroups: true })).toContainEqual(
+          expect.objectContaining({ id: product.id, addonGroups: [expect.objectContaining({ id: addonGroup.id })] }),
+        );
+        const productB = await service.createItem(contextB, {
+          categoryId: categoryB.id, name: "Producto B", price: "10.00", currency: "ARS",
+        });
+        expect(await service.listItems(contextB, { includeAddonGroups: true }))
+          .toMatchObject([{ id: productB.id, addonGroups: [] }]);
 
         expect(() => service.importMenu(contextA, {
           rows: [
