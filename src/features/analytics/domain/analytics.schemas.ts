@@ -22,6 +22,7 @@ export const analyticsDateFilterSchema = z.object({
   to: z.string().datetime().optional(),
   granularity: z.enum(["hour", "day", "week", "month"]).default("day"),
   categoryId: z.string().uuid().optional(),
+  includeProductSales: z.boolean().optional(),
   source: z.enum(["all", "mercadopago_webhook", "admin_direct"]).default("all"),
 });
 

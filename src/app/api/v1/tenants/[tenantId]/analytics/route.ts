@@ -36,6 +36,7 @@ export async function GET(request: Request, route: RouteContext) {
         granularity,
         categoryId,
         source,
+        includeProductSales: url.searchParams.get("includeProductSales") === "true",
       },
     });
 

@@ -152,22 +152,21 @@ export class AnalyticsService {
         filter.granularity === "hour" ? "hour" : "day",
         filter.source,
       );
-      const topProductsByQty = await billingRepo.getTopSellingProducts({
+      const productFilter = {
         from,
         to,
         categoryId: filter.categoryId,
         source: filter.source,
+        locationId: filter.includeProductSales ? locationId : undefined,
+      };
+      const productsByQty = await billingRepo.getTopSellingProducts({
+        ...productFilter,
         sortBy: "quantity",
-        limit: 10,
+        limit: filter.includeProductSales ? "all" : 10,
       });
-      const topProductsByRevenue = await billingRepo.getTopSellingProducts({
-        from,
-        to,
-        categoryId: filter.categoryId,
-        source: filter.source,
-        sortBy: "revenue",
-        limit: 10,
-      });
+      const topProductsByRevenue = filter.includeProductSales
+        ? productsByQty.toSorted((a, b) => Number(b.totalRevenue) - Number(a.totalRevenue)).slice(0, 10)
+        : await billingRepo.getTopSellingProducts({ ...productFilter, sortBy: "revenue", limit: 10 });
 
       const kitchenDelays = await analyticsRepo.getKitchenDelaysSummary(
         from,
@@ -260,8 +259,9 @@ export class AnalyticsService {
         dwellTimeline,
         financial: { ...financialSummary, ...invoices },
         revenueTimeline,
+        ...(filter.includeProductSales ? { productSales: productsByQty } : {}),
         topProducts: {
-          byQuantity: topProductsByQty,
+          byQuantity: productsByQty.slice(0, 10),
           byRevenue: topProductsByRevenue,
         },
         kitchenDelays,
